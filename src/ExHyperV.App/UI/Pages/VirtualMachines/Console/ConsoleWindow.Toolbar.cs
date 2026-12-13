@@ -26,9 +26,6 @@ public sealed partial class ConsoleWindow
     private static readonly SolidColorBrush VideoBackdrop = new(Color.FromArgb(255, 13, 13, 13));
     private static readonly SolidColorBrush TitleChromeBackdrop = new(Color.FromArgb(173, 32, 32, 32));
     private static readonly SolidColorBrush TransparentBackdrop = new(Color.FromArgb(0, 0, 0, 0));
-    private bool SavePrimary => Appearance.Settings.DefaultPowerAction == "Save";
-    private VmPowerAction PrimaryPower => powerState != VmState.Running ? VmPowerAction.Start :
-        SavePrimary ? VmPowerAction.Save : VmPowerAction.Stop;
 
     private static void Tip(FrameworkElement control, string text)
     {
@@ -74,14 +71,17 @@ public sealed partial class ConsoleWindow
         Tip(Switcher, vm.Name);
         Tip(CapsuleSwitcher, vm.Name);
         PowerIcon.FontFamily = CapsulePowerIcon.FontFamily = running ? AppFonts.FluentSystem : AppFonts.FluentFilled;
-        PowerIcon.Glyph = CapsulePowerIcon.Glyph = !running ? "\uF610" : SavePrimary ? "\uF680" : "\uF60F";
+        // \u8FD0\u884C\u4E2D\u7535\u6E90\u6309\u94AE\u53EA\u5F39\u51FA\u7535\u6E90\u83DC\u5355\uFF0C\u4E0D\u76F4\u63A5\u6267\u884C\u5173\u673A / \u4FDD\u5B58\uFF0C\u907F\u514D\u8BEF\u89E6\uFF1B\u672A\u8FD0\u884C\u65F6\u4ECD\u4E3A\u4E00\u952E\u542F\u52A8\u3002
+        PowerIcon.Glyph = CapsulePowerIcon.Glyph = !running ? "\uF610" : "\uF60F";
         bool turnOffPending = busyPower && activePowerAction == VmPowerAction.TurnOff;
-        Power.IsEnabled = !busyPower && powerState is VmState.PoweredOff or VmState.Saved or VmState.Suspended or VmState.Running;
         PowerDrop.IsEnabled = running && !turnOffPending;
-        CapsulePower.IsEnabled = running ? PowerDrop.IsEnabled : Power.IsEnabled;
-        string powerTip = L10n.Get(!running ? "Dash_Power_Start" : SavePrimary ? "Dash_Power_SaveState" : "Dash_Power_ShutDown");
+        Power.IsEnabled = running
+            ? PowerDrop.IsEnabled
+            : !busyPower && powerState is VmState.PoweredOff or VmState.Saved or VmState.Suspended;
+        CapsulePower.IsEnabled = Power.IsEnabled;
+        string powerTip = L10n.Get(!running ? "Dash_Power_Start" : "Console_FsItem_Power");
         Tip(Power, powerTip);
-        Tip(CapsulePower, !running ? powerTip : L10n.Get("Console_FsItem_Power"));
+        Tip(CapsulePower, powerTip);
         string displayedBackend = connecting ? sessionState.Target.ToString() : (sessionState.ActiveBackend ?? sessionState.Target.ToString());
         bool showingEnhanced = connecting ? TargetEnhanced : IsEnhanced;
         var displayedSize = liveSize ?? (showingEnhanced ? ResolvePreferredEnhancedSize() : (connecting ? switchPreservedSize : null));
@@ -770,7 +770,7 @@ public sealed partial class ConsoleWindow
 
     private void OnPowerMenu(object sender, RoutedEventArgs args)
     {
-        if (ReferenceEquals(sender, CapsulePower) && powerState != VmState.Running)
+        if (powerState != VmState.Running)
         {
             RunPower(VmPowerAction.Start);
             return;
@@ -788,13 +788,9 @@ public sealed partial class ConsoleWindow
                 IconFontFamily: filled ? AppFonts.FluentFilled : AppFonts.FluentSystem,
                 IsDanger: action == VmPowerAction.TurnOff));
         }
-        if (SavePrimary) Add(VmPowerAction.Stop, "Dash_Power_ShutDown", "\uF60F");
-        else Add(VmPowerAction.Save, "Dash_Power_SaveState", "\uF680");
-        if (ReferenceEquals(sender, CapsulePower))
-        {
-            if (SavePrimary) Add(VmPowerAction.Save, "Dash_Power_SaveState", "\uF680");
-            else Add(VmPowerAction.Stop, "Dash_Power_ShutDown", "\uF60F");
-        }
+        // \u4E3B\u6309\u94AE\u4E0D\u518D\u76F4\u63A5\u6267\u884C\u9ED8\u8BA4\u7535\u6E90\u52A8\u4F5C\uFF0C\u56E0\u6B64\u83DC\u5355\u59CB\u7EC8\u5217\u51FA\u5168\u90E8\u64CD\u4F5C\u3002
+        Add(VmPowerAction.Stop, "Dash_Power_ShutDown", "\uF60F");
+        Add(VmPowerAction.Save, "Dash_Power_SaveState", "\uF680");
         Add(VmPowerAction.Restart, "Dash_Power_Restart", "\uF13E");
         Add(VmPowerAction.Suspend, "Dash_Power_Pause", "\uF5AC", filled: true, separatorAfter: true);
         Add(VmPowerAction.TurnOff, "Dash_Power_ForceTurnOff", "\uF60F");
@@ -921,7 +917,7 @@ public sealed partial class ConsoleWindow
         }
     }
 
-    private void OnPrimaryPower(object sender, RoutedEventArgs e) => RunPower(PrimaryPower);
+    private void OnPrimaryPower(object sender, RoutedEventArgs e) => OnPowerMenu(sender, e);
 
     private void RunPower(VmPowerAction action)
     {
