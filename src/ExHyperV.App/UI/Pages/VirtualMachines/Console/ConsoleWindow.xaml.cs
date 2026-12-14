@@ -52,6 +52,9 @@ public sealed partial class ConsoleWindow : Window
     private static AppAppearance Appearance => ((App)Application.Current).Appearance;
     // Title strip height in DIPs; matches the standard 32px caption buttons. Fallback before layout.
     private const double TitleBarHeight = 32;
+    // Dark-theme window frame (DWMWA_BORDER_COLOR) while focused / unfocused. Light theme keeps the system colour.
+    private static readonly Windows.UI.Color DarkFrameBorderActive = Windows.UI.Color.FromArgb(255, 0x5A, 0x5A, 0x5A);
+    private static readonly Windows.UI.Color DarkFrameBorderInactive = Windows.UI.Color.FromArgb(255, 0x3A, 0x3A, 0x3A);
     // Set once the user toggles this window's theme; from then on the global theme no longer overrides it.
     // Lives only as long as the window.
     private ElementTheme? themeOverride;
@@ -776,6 +779,17 @@ public sealed partial class ConsoleWindow : Window
             NativeTheme.SyncWindow(hwnd, own == ElementTheme.Dark, theme.HighContrast);
         else
             NativeTheme.Sync(hwnd, Appearance.Settings.Theme, theme.HighContrast);
+        SyncFrameBorder();
+    }
+
+    // Dark mode draws a near-black 1px frame that merges with the focus shadow and makes it look
+    // heavier than in light mode; a grey frame keeps the edge reading like the light window.
+    private void SyncFrameBorder()
+    {
+        if (closed) return;
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        bool darkFrame = Root.ActualTheme == ElementTheme.Dark && !theme.HighContrast;
+        NativeTheme.SetBorderColor(hwnd, darkFrame ? (active ? DarkFrameBorderActive : DarkFrameBorderInactive) : null);
     }
 
     private void OnLanguage(object? sender, EventArgs e) { Localize(); Render(); }
@@ -809,6 +823,7 @@ public sealed partial class ConsoleWindow : Window
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
         active = args.WindowActivationState != WindowActivationState.Deactivated;
+        SyncFrameBorder();
         pointerOverSurface = active && IsCursorPhysicallyInsideSurface();
         if (!active)
         {
