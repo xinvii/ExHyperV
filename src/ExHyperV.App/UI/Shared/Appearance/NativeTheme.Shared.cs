@@ -68,17 +68,6 @@ internal static unsafe partial class NativeTheme
     }
 
     private const int DwmwaUseImmersiveDarkMode = 20;
-    private const int DwmwaBorderColor = 34;
-    private const uint DwmwaColorDefault = 0xFFFFFFFF;
-
-    // 1px window border drawn by DWM (Windows 11). Null restores the system colour.
-    internal static void SetBorderColor(nint window, Windows.UI.Color? color)
-    {
-        // DWMWA_BORDER_COLOR exists from Windows 11 (build 22000); failures are ignored.
-        if (window == 0 || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
-        uint value = color is { } c ? (uint)(c.R | (c.G << 8) | (c.B << 16)) : DwmwaColorDefault;
-        _ = DwmSetWindowAttribute(window, DwmwaBorderColor, &value, sizeof(uint));
-    }
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("dwmapi.dll")]
