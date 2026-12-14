@@ -5,7 +5,7 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 internal enum ConsoleIconKind
 {
     None, Power, Play, Pause, Restart, Save, Speaker, SpeakerMute, Mic, MicOff, Keyboard, Screenshot,
-    Zoom, Desktop, Caret, CaretRight, LockRatio, LockRatioOn, FullScreen, FullScreenExit, Moon, Sun, Pin, Info, OpenNew
+    Zoom, Desktop, Caret, CaretRight, Check, LockRatio, LockRatioOn, FullScreen, FullScreenExit, Moon, Sun, Pin, Info, OpenNew
 }
 
 internal static class ConsoleIconPaths
@@ -65,6 +65,8 @@ internal static class ConsoleIconPaths
         ConsoleIconKind.Caret => [S("M 3,6 L 8,10 L 13,6")],
         // Points right; rotated 90° to point down while its menu is open (resolution buttons).
         ConsoleIconKind.CaretRight => [S("M 6,13 L 10,8 L 6,3")],
+        // Selected menu item mark.
+        ConsoleIconKind.Check => [S("M 3,8 L 6.571,11 L 13,5")],
         ConsoleIconKind.LockRatio => [
             // Figma Icon/Lock aspect ratio: 2..14 box, radius 1.333, corner marks.
             S("M 3.333,2 L 12.667,2 A 1.333,1.333 0 0 1 14,3.333 L 14,12.667 A 1.333,1.333 0 0 1 12.667,14 L 3.333,14 A 1.333,1.333 0 0 1 2,12.667 L 2,3.333 A 1.333,1.333 0 0 1 3.333,2 Z"),

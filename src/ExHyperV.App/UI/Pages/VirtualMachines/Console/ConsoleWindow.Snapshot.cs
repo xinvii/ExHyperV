@@ -239,6 +239,15 @@ public sealed partial class ConsoleWindow
             Zoom.IsEnabled = true;
             ConsoleGlowButton.ForceState(Zoom, hover: true, press: false);
         }
+        else if (key == "console-zoom-menu")
+        {
+            Activate();
+            Root.UpdateLayout();
+            Zoom.IsEnabled = true;
+            OnZoomMenu(Zoom, new RoutedEventArgs());
+            await Task.Delay(300);
+            HoverMenuItem(2);
+        }
         else if (key == "console-switcher-menu")
         {
             Activate();
@@ -256,6 +265,7 @@ public sealed partial class ConsoleWindow
                 new VmListItem(Guid.NewGuid(), "win2025-lab", VmState.PoweredOff, "") { OsIconName = "windows" },
             ]);
             await Task.Delay(800);
+            HoverMenuItem(2);
             DumpMenuMetrics(key);
         }
         else if (key is "console-power-menu" or "console-resolution-menu")
@@ -291,6 +301,7 @@ public sealed partial class ConsoleWindow
                 OnClick = static () => { }
             }));
             await Task.Delay(300);
+            HoverMenuItem(2);
             DumpMenuMetrics(key);
         }
         else if (key == "console-power-confirm" && Root.XamlRoot != null)
@@ -310,6 +321,14 @@ public sealed partial class ConsoleWindow
             _ = dlg.ShowAsync();
             await Task.Delay(180);
         }
+    }
+
+    // Shows the pointer-over look on the index-th item of the open menu (a screenshot has no pointer).
+    private void HoverMenuItem(int index)
+    {
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot))
+            if (popup.Child is FrameworkElement child && FindAll<Button>(child).Skip(index).FirstOrDefault() is { } item)
+                VisualStateManager.GoToState(item, "PointerOver", false);
     }
 
     // Snapshot check against Figma: the open menu's panel, rows and text positions in DIPs.

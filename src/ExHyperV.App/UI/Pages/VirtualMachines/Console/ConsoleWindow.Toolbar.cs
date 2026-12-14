@@ -473,6 +473,11 @@ public sealed partial class ConsoleWindow
     {
         var panel = new StackPanel { Spacing = 2, RequestedTheme = theme };
         var itemStyle = Application.Current.Resources["VmSelectorButtonStyle"] as Style;
+        var optionList = options as IReadOnlyCollection<CompactMenuOption> ?? options.ToList();
+        options = optionList;
+        // Figma: the selected item is marked with a check on the right (no fill); every row of such a
+        // menu keeps the check column so the other columns stay lined up.
+        bool hasChecks = optionList.Any(o => o.Selected);
         var dividerBrush = ConsoleBrush("ConsoleMenuSeparator", theme);
         var textBrush = ConsoleBrush("ConsoleMenuText", theme);
         foreach (var option in options)
@@ -520,22 +525,38 @@ public sealed partial class ConsoleWindow
             {
                 buttonContent = labelText;
             }
-            if (!string.IsNullOrEmpty(option.Trailing))
+            if (!string.IsNullOrEmpty(option.Trailing) || hasChecks)
             {
-                var withTrailing = new Grid { ColumnSpacing = 12 };
+                // Columns: label | aspect (12 after the label) | check (8 after the aspect, 10 from the right).
+                var withTrailing = new Grid();
                 withTrailing.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 withTrailing.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 withTrailing.Children.Add((UIElement)buttonContent);
-                var trailing = new TextBlock
+                if (!string.IsNullOrEmpty(option.Trailing))
                 {
-                    Text = option.Trailing,
-                    FontSize = 12.5,
-                    Foreground = AspectTextBrush,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    HorizontalAlignment = HorizontalAlignment.Right
-                };
-                Grid.SetColumn(trailing, 1);
-                withTrailing.Children.Add(trailing);
+                    var trailing = new TextBlock
+                    {
+                        Text = option.Trailing,
+                        FontSize = 12.5,
+                        Foreground = AspectTextBrush,
+                        Margin = new Thickness(12, 0, 0, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        HorizontalAlignment = HorizontalAlignment.Right
+                    };
+                    Grid.SetColumn(trailing, 1);
+                    withTrailing.Children.Add(trailing);
+                }
+                if (hasChecks)
+                {
+                    withTrailing.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(MenuIconSize + 8) });
+                    if (option.Selected)
+                    {
+                        var check = new ConsoleStrokeIcon { Kind = ConsoleIconKind.Check, IconSize = MenuIconSize,
+                            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                        Grid.SetColumn(check, 2);
+                        withTrailing.Children.Add(check);
+                    }
+                }
                 buttonContent = withTrailing;
             }
             var button = new Button
@@ -548,10 +569,9 @@ public sealed partial class ConsoleWindow
                 // Figma 2.0/Menu item: 10 side padding, icon 16, 12 between icon and text (text at +38).
                 Padding = new Thickness(MenuItemPadding, 0, MenuItemPadding, 0),
                 Foreground = textBrush,
-                Background = option.Selected ? SelectedFill : null,
                 IsEnabled = option.Enabled,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = string.IsNullOrEmpty(option.Trailing) ? HorizontalAlignment.Left : HorizontalAlignment.Stretch
+                HorizontalContentAlignment = string.IsNullOrEmpty(option.Trailing) && !hasChecks ? HorizontalAlignment.Left : HorizontalAlignment.Stretch
             };
             if (option.IsDanger)
             {
@@ -654,9 +674,10 @@ public sealed partial class ConsoleWindow
         var list = options as IReadOnlyCollection<CompactMenuOption> ?? options.ToList();
         options = list;
         var panel = BuildCompactMenuPanel(list, Dismiss, ownedTips, theme);
-        // Figma panel widths include border 1 + padding 4 on each side: resolution 160; power, zoom and
+        // Figma panel widths include border 1 + padding 4 on each side: resolution 182 (with the check
+        // column); power, zoom and
         // session mode 110 (MinWidth, so a longer translation still fits).
-        if (list.Any(o => !string.IsNullOrEmpty(o.Trailing))) panel.Width = 160 - 2 * MenuContentInset;
+        if (list.Any(o => !string.IsNullOrEmpty(o.Trailing))) panel.Width = 182 - 2 * MenuContentInset;
         else if (anchor.Name is "Power" or "CapsulePower" or "Zoom" or "CapsuleZoom" or "SessionMode" or "CapsuleMode")
             panel.MinWidth = 110 - 2 * MenuContentInset;
         flyout = new Flyout
