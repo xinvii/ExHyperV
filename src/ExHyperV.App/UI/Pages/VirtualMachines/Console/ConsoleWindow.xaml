@@ -20,22 +20,6 @@
                 <Setter Property="CornerRadius" Value="5"/>
                 <Setter Property="Foreground" Value="White"/>
             </Style>
-            <Style x:Key="Regular" TargetType="FontIcon">
-                <Setter Property="FontFamily" Value="ms-appx:///Assets/Fonts/FluentSystemIcons-Regular.ttf#FluentSystemIcons-Regular"/>
-                <Setter Property="FontSize" Value="16"/>
-            </Style>
-            <Style x:Key="Filled" TargetType="FontIcon" BasedOn="{StaticResource Regular}">
-                <Setter Property="FontFamily" Value="ms-appx:///Assets/Fonts/FluentSystemIcons-Filled.ttf#FluentSystemIcons-Filled"/>
-            </Style>
-            <Style x:Key="Caret" TargetType="FontIcon">
-                <Setter Property="FontFamily" Value="Segoe Fluent Icons"/>
-                <Setter Property="FontSize" Value="9"/>
-                <Setter Property="Glyph" Value="&#xE70D;"/>
-            </Style>
-            <Style x:Key="SegoeIcon" TargetType="FontIcon">
-                <Setter Property="FontFamily" Value="Segoe Fluent Icons"/>
-                <Setter Property="FontSize" Value="16"/>
-            </Style>
         </Grid.Resources>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <local:HostCursorGrid x:Name="TitleStrip" Height="40" Background="#AD202020" Padding="6,0,0,0">
@@ -46,45 +30,45 @@
             <Button x:Name="Switcher" Style="{StaticResource Tool}" MinWidth="96" MaxWidth="248" Padding="7,0" Margin="0,0,4,0"
                     HorizontalContentAlignment="Stretch" Click="OnSwitcher">
                 <Grid ColumnSpacing="6">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/><ColumnDefinition Width="9"/></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/></Grid.ColumnDefinitions>
                     <Image x:Name="SwitchIcon" Width="16" Height="16"/>
                     <TextBlock Grid.Column="1" x:Name="SwitchName" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <FontIcon Grid.Column="2" Style="{StaticResource Caret}"/>
+                    <local:ConsoleStrokeIcon Grid.Column="2" Kind="Caret" IconSize="12"/>
                 </Grid>
             </Button>
             <StackPanel x:Name="Actions" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Width="48">
-                    <Button x:Name="Power" Style="{StaticResource Tool}" Width="30" Click="OnPrimaryPower"><FontIcon x:Name="PowerIcon" Style="{StaticResource Regular}"/></Button>
-                    <Button x:Name="PowerDrop" Style="{StaticResource Tool}" Width="18" Click="OnPowerMenu"><FontIcon Style="{StaticResource Caret}"/></Button>
+                    <Button x:Name="Power" Style="{StaticResource Tool}" Width="30" Click="OnPrimaryPower"><local:ConsoleStrokeIcon x:Name="PowerIcon"/></Button>
+                    <Button x:Name="PowerDrop" Style="{StaticResource Tool}" Width="18" Click="OnPowerMenu"><local:ConsoleStrokeIcon Kind="Caret" IconSize="12"/></Button>
                 </StackPanel>
                 <Button x:Name="Resolution" Style="{StaticResource Tool}" Padding="5,0" Click="OnResolutionMenu">
                     <StackPanel Orientation="Horizontal" Spacing="3">
-                        <FontIcon Style="{StaticResource Regular}" Glyph="&#xEB26;"/>
+                        <local:ConsoleStrokeIcon Kind="Desktop"/>
                         <TextBlock x:Name="ResolutionLabel" Width="66" TextAlignment="Center" FontSize="12" Typography.NumeralAlignment="Tabular"/>
-                        <FontIcon Style="{StaticResource Caret}"/>
+                        <local:ConsoleStrokeIcon Kind="Caret" IconSize="12"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="Zoom" Style="{StaticResource Tool}" Padding="5,0" Click="OnZoomMenu">
                     <StackPanel Orientation="Horizontal" Spacing="3">
-                        <FontIcon Style="{StaticResource Regular}" Glyph="&#xF8C5;"/>
+                        <local:ConsoleStrokeIcon Kind="Zoom"/>
                         <TextBlock x:Name="ZoomLabel" Width="36" TextAlignment="Center" FontSize="12" Typography.NumeralAlignment="Tabular"/>
-                        <FontIcon Style="{StaticResource Caret}"/>
+                        <local:ConsoleStrokeIcon Kind="Caret" IconSize="12"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="SessionMode" Style="{StaticResource Tool}" Padding="6,0" Click="OnSessionModeMenu">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                         <TextBlock x:Name="SessionModeLabel" MinWidth="48" TextAlignment="Center" FontSize="12"/>
-                        <FontIcon Style="{StaticResource Caret}"/>
+                        <local:ConsoleStrokeIcon Kind="Caret" IconSize="12"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="Audio" Style="{StaticResource Tool}" Width="28" Click="OnMute"><FontIcon x:Name="AudioIcon" Style="{StaticResource Regular}"/></Button>
-                <Button x:Name="Mic" Style="{StaticResource Tool}" Width="28" Click="OnMicToggle"><FontIcon x:Name="MicIcon" Style="{StaticResource SegoeIcon}" Glyph="&#xF781;"/></Button>
-                <Button x:Name="Sas" Style="{StaticResource Tool}" Width="28" Click="OnSas"><FontIcon Style="{StaticResource SegoeIcon}" Glyph="&#xE765;"/></Button>
+                <Button x:Name="Audio" Style="{StaticResource Tool}" Width="28" Click="OnMute"><local:ConsoleStrokeIcon x:Name="AudioIcon" Kind="Speaker"/></Button>
+                <Button x:Name="Mic" Style="{StaticResource Tool}" Width="28" Click="OnMicToggle"><local:ConsoleStrokeIcon x:Name="MicIcon" Kind="MicOff"/></Button>
+                <Button x:Name="Sas" Style="{StaticResource Tool}" Width="28" Click="OnSas"><local:ConsoleStrokeIcon Kind="Keyboard"/></Button>
                 <Button x:Name="Fps" Style="{StaticResource Tool}" Padding="6,0" Click="OnFpsToggle">
                     <TextBlock x:Name="FpsButtonLabel" FontSize="12" VerticalAlignment="Center"/>
                 </Button>
-                <Button x:Name="Screenshot" Style="{StaticResource Tool}" Width="28" Click="OnScreenshot"><FontIcon Style="{StaticResource Regular}" Glyph="&#xF331;"/></Button>
-                <Button x:Name="Fullscreen" Style="{StaticResource Tool}" Width="28" Click="OnFullscreen"><FontIcon x:Name="FullscreenIcon" Style="{StaticResource Regular}"/></Button>
+                <Button x:Name="Screenshot" Style="{StaticResource Tool}" Width="28" Click="OnScreenshot"><local:ConsoleStrokeIcon Kind="Screenshot"/></Button>
+                <Button x:Name="Fullscreen" Style="{StaticResource Tool}" Width="28" Click="OnFullscreen"><local:ConsoleStrokeIcon x:Name="FullscreenIcon" Kind="FullScreen"/></Button>
             </StackPanel>
             <Grid Grid.Column="2" x:Name="DragSpace" Background="Transparent"/>
         </local:HostCursorGrid>
@@ -115,7 +99,7 @@
                     <Border x:Name="StateActionWrap" HorizontalAlignment="Center" Margin="0,18,0,0" Background="Transparent">
                         <Button x:Name="StateAction" Height="34" MinWidth="96" Padding="18,0" CornerRadius="4" Click="OnStateAction">
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <FontIcon x:Name="StateActionIcon" FontSize="12"/>
+                                <local:ConsoleStrokeIcon x:Name="StateActionIcon" IconSize="12"/>
                                 <TextBlock x:Name="StateActionText" FontSize="14" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
@@ -178,55 +162,55 @@
                     ContextRequested="OnCapsuleContextRequested">
                 <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <Button x:Name="Pin" Style="{StaticResource Tool}" Height="26" Width="26" CornerRadius="5" VerticalAlignment="Center" Click="OnPin">
-                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE718;" FontSize="14"/>
+                        <local:ConsoleStrokeIcon Kind="Pin"/>
                     </Button>
                     <Button x:Name="CapsuleSwitcher" Style="{StaticResource Tool}" Height="26" Padding="6,0" CornerRadius="5" VerticalAlignment="Center" Click="OnSwitcher">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <TextBlock x:Name="CapsuleName" Foreground="White" FontSize="12.5" FontWeight="SemiBold" MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                            <FontIcon Style="{StaticResource Caret}"/>
+                            <local:ConsoleStrokeIcon Kind="Caret" IconSize="12"/>
                         </StackPanel>
                     </Button>
                     <Border x:Name="CapsuleSep" Width="1" Height="16" Margin="2,0" VerticalAlignment="Center" Background="#2EFFFFFF"/>
                     <Button x:Name="CapsulePower" Style="{StaticResource Tool}" Height="26" Width="26" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnPowerMenu">
-                        <FontIcon x:Name="CapsulePowerIcon" Style="{StaticResource Regular}"/>
+                        <local:ConsoleStrokeIcon x:Name="CapsulePowerIcon"/>
                     </Button>
                     <Button x:Name="CapsuleResolution" Style="{StaticResource Tool}" Height="26" Padding="6,0" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnResolutionMenu">
                         <StackPanel Orientation="Horizontal" Spacing="3">
-                            <FontIcon Style="{StaticResource Regular}" Glyph="&#xEB26;"/>
+                            <local:ConsoleStrokeIcon Kind="Desktop"/>
                             <TextBlock x:Name="CapsuleResolutionLabel" FontSize="12" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
-                            <FontIcon Style="{StaticResource Caret}"/>
+                            <local:ConsoleStrokeIcon Kind="Caret" IconSize="12"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="CapsuleZoom" Style="{StaticResource Tool}" Height="26" Padding="6,0" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnZoomMenu">
                         <StackPanel Orientation="Horizontal" Spacing="3">
-                            <FontIcon Style="{StaticResource Regular}" Glyph="&#xF8C5;"/>
+                            <local:ConsoleStrokeIcon Kind="Zoom"/>
                             <TextBlock x:Name="CapsuleZoomLabel" FontSize="12" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
-                            <FontIcon Style="{StaticResource Caret}"/>
+                            <local:ConsoleStrokeIcon Kind="Caret" IconSize="12"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="CapsuleMode" Style="{StaticResource Tool}" Height="26" Padding="7,0" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnSessionModeMenu">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <TextBlock x:Name="CapsuleModeLabel" FontSize="12" VerticalAlignment="Center"/>
-                            <FontIcon Style="{StaticResource Caret}"/>
+                            <local:ConsoleStrokeIcon Kind="Caret" IconSize="12"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="CapsuleAudio" Style="{StaticResource Tool}" Height="26" Width="26" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnMute">
-                        <FontIcon x:Name="CapsuleAudioIcon" Style="{StaticResource Regular}"/>
+                        <local:ConsoleStrokeIcon x:Name="CapsuleAudioIcon" Kind="Speaker"/>
                     </Button>
                     <Button x:Name="CapsuleMic" Style="{StaticResource Tool}" Height="26" Width="26" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnMicToggle">
-                        <FontIcon x:Name="CapsuleMicIcon" Style="{StaticResource SegoeIcon}" Glyph="&#xF781;"/>
+                        <local:ConsoleStrokeIcon x:Name="CapsuleMicIcon" Kind="MicOff"/>
                     </Button>
                     <Button x:Name="CapsuleSas" Style="{StaticResource Tool}" Height="26" Width="26" CornerRadius="5" VerticalAlignment="Center" Click="OnSas">
-                        <FontIcon Style="{StaticResource SegoeIcon}" Glyph="&#xE765;"/>
+                        <local:ConsoleStrokeIcon Kind="Keyboard"/>
                     </Button>
                     <Button x:Name="CapsuleFps" Style="{StaticResource Tool}" Height="26" Padding="6,0" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnFpsToggle">
                         <TextBlock x:Name="CapsuleFpsLabel" FontSize="12" VerticalAlignment="Center"/>
                     </Button>
                     <Button x:Name="CapsuleScreenshot" Style="{StaticResource Tool}" Height="26" Width="26" CornerRadius="5" VerticalAlignment="Center" Click="OnScreenshot">
-                        <FontIcon Style="{StaticResource Regular}" Glyph="&#xF331;"/>
+                        <local:ConsoleStrokeIcon Kind="Screenshot"/>
                     </Button>
                     <Button x:Name="LeaveFullscreen" Style="{StaticResource Tool}" Height="26" Width="26" CornerRadius="5" VerticalAlignment="Center" Click="OnFullscreen">
-                        <FontIcon Style="{StaticResource Regular}" Glyph="&#xE688;"/>
+                        <local:ConsoleStrokeIcon Kind="FullScreenExit"/>
                     </Button>
                 </StackPanel>
             </Border>

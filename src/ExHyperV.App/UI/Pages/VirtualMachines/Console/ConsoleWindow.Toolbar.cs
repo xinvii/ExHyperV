@@ -70,9 +70,8 @@ public sealed partial class ConsoleWindow
         SwitchIcon.Source = StateIcon.Source = OsIconSource.Get(vm.OsIconName);
         Tip(Switcher, vm.Name);
         Tip(CapsuleSwitcher, vm.Name);
-        PowerIcon.FontFamily = CapsulePowerIcon.FontFamily = running ? AppFonts.FluentSystem : AppFonts.FluentFilled;
         // \u8FD0\u884C\u4E2D\u7535\u6E90\u6309\u94AE\u53EA\u5F39\u51FA\u7535\u6E90\u83DC\u5355\uFF0C\u4E0D\u76F4\u63A5\u6267\u884C\u5173\u673A / \u4FDD\u5B58\uFF0C\u907F\u514D\u8BEF\u89E6\uFF1B\u672A\u8FD0\u884C\u65F6\u4ECD\u4E3A\u4E00\u952E\u542F\u52A8\u3002
-        PowerIcon.Glyph = CapsulePowerIcon.Glyph = !running ? "\uF610" : "\uF60F";
+        PowerIcon.Kind = CapsulePowerIcon.Kind = !running ? ConsoleIconKind.Play : ConsoleIconKind.Power;
         bool turnOffPending = busyPower && activePowerAction == VmPowerAction.TurnOff;
         PowerDrop.IsEnabled = running && !turnOffPending;
         Power.IsEnabled = running
@@ -131,7 +130,7 @@ public sealed partial class ConsoleWindow
         bool appAudioReady = IsAppSession && hostedAppSession is { IsLive: true, HasAudioPlayback: true };
         bool shownAudioMuted = appAudioReady ? hostedAppSession!.IsAudioMuted : PlaybackMuted;
         Audio.IsEnabled = CapsuleAudio.IsEnabled = (connected && playback != null) || appAudioReady;
-        AudioIcon.Glyph = CapsuleAudioIcon.Glyph = shownAudioMuted ? "\uEB4B" : "\uEB43";
+        AudioIcon.Kind = CapsuleAudioIcon.Kind = shownAudioMuted ? ConsoleIconKind.SpeakerMute : ConsoleIconKind.Speaker;
         Audio.Background = CapsuleAudio.Background = null;
         string audioTip = L10n.Get(appAudioReady
             ? (shownAudioMuted ? "Console_Unmute" : "Console_Mute")
@@ -145,7 +144,7 @@ public sealed partial class ConsoleWindow
         bool micReady = (connected && CanSendMicrophone && capture != null) || appMicReady;
         bool micLive = appMicReady ? hostedAppSession!.IsMicrophoneEnabled : (micReady && capture!.IsEnabled);
         Mic.IsEnabled = CapsuleMic.IsEnabled = micReady;
-        MicIcon.Glyph = CapsuleMicIcon.Glyph = micLive ? "\uE720" : "\uF781";
+        MicIcon.Kind = CapsuleMicIcon.Kind = micLive ? ConsoleIconKind.Mic : ConsoleIconKind.MicOff;
         Mic.Background = CapsuleMic.Background = micLive ? SelectedFill : null;
         string micTip = L10n.Get(appMicReady
             ? (micLive ? "Console_MicMute" : "Console_MicUnmute")
@@ -162,7 +161,7 @@ public sealed partial class ConsoleWindow
         Screenshot.IsEnabled = CapsuleScreenshot.IsEnabled = connected && sessionState.Allows(ConsoleCapabilities.Video);
         Surface.IsTabStop = Sas.IsEnabled;
         Fullscreen.IsEnabled = fullscreen || (connected && !disabled);
-        FullscreenIcon.Glyph = fullscreen ? "\uE688" : "\uE685";
+        FullscreenIcon.Kind = fullscreen ? ConsoleIconKind.FullScreenExit : ConsoleIconKind.FullScreen;
         Tip(Fullscreen, L10n.Get(fullscreen ? "Console_ExitFullscreen" : "Console_Fullscreen"));
         SyncFpsTracking();
         UpdateFpsOverlay(connected);
@@ -200,8 +199,7 @@ public sealed partial class ConsoleWindow
             var enableCondition = firstGenKnown != null && powerState is { } ps && shieldedKnown is { } sh
                 ? backend.Settings.GetConsoleSupportModificationCondition(firstGenKnown == true ? 1 : 2, ps, sh)
                 : VmModificationCondition.Denied("");
-            StateActionIcon.FontFamily = AppFonts.SegoeFluent;
-            StateActionIcon.Glyph = "\uE73E";
+            StateActionIcon.Kind = ConsoleIconKind.Power;
             StateActionText.Text = L10n.Get("Console_Enable");
             StateAction.IsEnabled = !busyEnableConsole && !consoleEnablePending && !busyPower && enableCondition.CanModify;
             string enableTip = enableCondition.CanModify
@@ -215,8 +213,7 @@ public sealed partial class ConsoleWindow
         else if (view == View.Stopped)
         {
             string actionLabel = L10n.Get(isResumeState ? "Dash_Power_Resume" : "Dash_Power_Start");
-            StateActionIcon.FontFamily = AppFonts.FluentFilled;
-            StateActionIcon.Glyph = "\uF610";
+            StateActionIcon.Kind = ConsoleIconKind.Play;
             StateActionText.Text = actionLabel;
             StateAction.IsEnabled = Power.IsEnabled;
             Tip(StateActionWrap, actionLabel);
@@ -226,8 +223,7 @@ public sealed partial class ConsoleWindow
         {
             string reconnectLabel = L10n.Get("Console_Reconnect");
             string disconnectTip = extensionFailureReason ?? (disconnectHint == null ? reconnectLabel : L10n.Get(disconnectHint));
-            StateActionIcon.FontFamily = AppFonts.FluentSystem;
-            StateActionIcon.Glyph = "\uF13E";
+            StateActionIcon.Kind = ConsoleIconKind.Restart;
             StateActionText.Text = reconnectLabel;
             StateAction.IsEnabled = true;
             Tip(StateActionWrap, disconnectTip);
@@ -328,7 +324,8 @@ public sealed partial class ConsoleWindow
         bool SeparatorAfter = false,
         string? IconGlyph = null,
         FontFamily? IconFontFamily = null,
-        bool IsDanger = false);
+        bool IsDanger = false,
+        ConsoleIconKind Icon = ConsoleIconKind.None);
 
     private CompactMenuOption AsyncMenuOption(string label, bool selected, bool enabled, Func<Task> onClick, string? tooltip = null, bool separatorAfter = false) =>
         new(label, selected, enabled, () => _ = UiEvent.RunAsync(onClick, Notify), tooltip, separatorAfter);
@@ -356,17 +353,31 @@ public sealed partial class ConsoleWindow
                 FontSize = 12.5,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            FontIcon? leadingIcon = null;
+            ConsoleStrokeIcon? strokeIcon = null;
+            FontIcon? glyphIcon = null;
             object buttonContent;
-            if (!string.IsNullOrEmpty(option.IconGlyph))
+            if (option.Icon != ConsoleIconKind.None || !string.IsNullOrEmpty(option.IconGlyph))
             {
-                leadingIcon = new FontIcon
+                FrameworkElement leadingIcon;
+                if (option.Icon != ConsoleIconKind.None)
                 {
-                    Glyph = option.IconGlyph,
-                    FontFamily = option.IconFontFamily ?? AppFonts.FluentSystem,
-                    FontSize = 15,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
+                    leadingIcon = strokeIcon = new ConsoleStrokeIcon
+                    {
+                        Kind = option.Icon,
+                        IconSize = 15,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                }
+                else
+                {
+                    leadingIcon = glyphIcon = new FontIcon
+                    {
+                        Glyph = option.IconGlyph,
+                        FontFamily = option.IconFontFamily ?? AppFonts.FluentSystem,
+                        FontSize = 15,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                }
                 var contentPanel = new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
@@ -397,7 +408,8 @@ public sealed partial class ConsoleWindow
             if (option.IsDanger)
             {
                 labelText.Foreground = DangerRedBrush;
-                if (leadingIcon != null) leadingIcon.Foreground = DangerRedBrush;
+                if (strokeIcon != null) strokeIcon.Foreground = DangerRedBrush;
+                if (glyphIcon != null) glyphIcon.Foreground = DangerRedBrush;
             }
             bool showInfoBadge = !option.Enabled && !string.IsNullOrWhiteSpace(option.Tooltip);
             if (!showInfoBadge && !string.IsNullOrWhiteSpace(option.Tooltip)) Tip(button, option.Tooltip);
@@ -410,11 +422,10 @@ public sealed partial class ConsoleWindow
                 button.Padding = new Thickness(10, 0, 2, 0);
                 row.Children.Add(button);
 
-                var infoIcon = new FontIcon
+                var infoIcon = new ConsoleStrokeIcon
                 {
-                    Glyph = "\uE946",
-                    FontFamily = AppFonts.SegoeFluent,
-                    FontSize = 11.5
+                    Kind = ConsoleIconKind.Info,
+                    IconSize = 12
                 };
                 var infoBadge = new Border
                 {
@@ -776,7 +787,7 @@ public sealed partial class ConsoleWindow
             return;
         }
         var options = new List<CompactMenuOption>(6);
-        void Add(VmPowerAction action, string key, string glyph, bool filled = false, bool separatorAfter = false)
+        void Add(VmPowerAction action, string key, ConsoleIconKind icon, bool separatorAfter = false)
         {
             options.Add(new CompactMenuOption(
                 Label: L10n.Get(key),
@@ -784,16 +795,15 @@ public sealed partial class ConsoleWindow
                 Enabled: CanRunPower(action),
                 OnClick: () => RunPower(action),
                 SeparatorAfter: separatorAfter,
-                IconGlyph: glyph,
-                IconFontFamily: filled ? AppFonts.FluentFilled : AppFonts.FluentSystem,
-                IsDanger: action == VmPowerAction.TurnOff));
+                IsDanger: action == VmPowerAction.TurnOff,
+                Icon: icon));
         }
         // \u4E3B\u6309\u94AE\u4E0D\u518D\u76F4\u63A5\u6267\u884C\u9ED8\u8BA4\u7535\u6E90\u52A8\u4F5C\uFF0C\u56E0\u6B64\u83DC\u5355\u59CB\u7EC8\u5217\u51FA\u5168\u90E8\u64CD\u4F5C\u3002
-        Add(VmPowerAction.Stop, "Dash_Power_ShutDown", "\uF60F");
-        Add(VmPowerAction.Save, "Dash_Power_SaveState", "\uF680");
-        Add(VmPowerAction.Restart, "Dash_Power_Restart", "\uF13E");
-        Add(VmPowerAction.Suspend, "Dash_Power_Pause", "\uF5AC", filled: true, separatorAfter: true);
-        Add(VmPowerAction.TurnOff, "Dash_Power_ForceTurnOff", "\uF60F");
+        Add(VmPowerAction.Stop, "Dash_Power_ShutDown", ConsoleIconKind.Power);
+        Add(VmPowerAction.Save, "Dash_Power_SaveState", ConsoleIconKind.Save);
+        Add(VmPowerAction.Restart, "Dash_Power_Restart", ConsoleIconKind.Restart);
+        Add(VmPowerAction.Suspend, "Dash_Power_Pause", ConsoleIconKind.Pause, separatorAfter: true);
+        Add(VmPowerAction.TurnOff, "Dash_Power_ForceTurnOff", ConsoleIconKind.Power);
         ShowCompactFlyout(sender as FrameworkElement ?? PowerDrop, options);
     }
 
@@ -1145,7 +1155,7 @@ public sealed partial class ConsoleWindow
             {
                 var pop = new Button
                 {
-                    Content = new FontIcon { Glyph = "\uE8A7", FontSize = 14, FontFamily = AppFonts.SegoeFluent },
+                    Content = new ConsoleStrokeIcon { Kind = ConsoleIconKind.OpenNew, IconSize = 14 },
                     Style = itemStyle,
                     Width = 30,
                     Height = 30,

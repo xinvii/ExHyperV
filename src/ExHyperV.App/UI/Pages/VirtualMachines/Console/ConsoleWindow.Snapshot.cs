@@ -210,7 +210,7 @@ public sealed partial class ConsoleWindow
         Sas.IsEnabled = true;
         Screenshot.IsEnabled = true;
         Audio.IsEnabled = true;
-        AudioIcon.Glyph = "\uEB43";
+        AudioIcon.Kind = ConsoleIconKind.Speaker;
 
         Screen.Source = CreateDebugConsoleFrameBitmap(960, 540);
         Screen.Width = 960;
