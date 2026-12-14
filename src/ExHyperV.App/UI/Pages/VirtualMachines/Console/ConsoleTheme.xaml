@@ -21,7 +21,7 @@
             <!-- Figma SubLens/IconButton · Video Glow (dark). -->
             <SolidColorBrush x:Key="ConsoleGlowMuted" Color="#AAAAAA"/>
             <!-- Lit icon colour; the glow always uses the icon's own colour. -->
-            <SolidColorBrush x:Key="ConsoleGlowText" Color="#EEEEEE"/>
+            <SolidColorBrush x:Key="ConsoleGlowText" Color="#AAAAAA"/>
             <SolidColorBrush x:Key="ConsoleGlowDisabled" Color="#666666"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">

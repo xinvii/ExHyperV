@@ -221,6 +221,9 @@ public sealed partial class ConsoleWindow
         bool micLive = appMicReady ? hostedAppSession!.IsMicrophoneEnabled : (micReady && capture!.IsEnabled);
         Mic.IsEnabled = CapsuleMic.IsEnabled = micReady;
         MicIcon.Kind = CapsuleMicIcon.Kind = micLive ? ConsoleIconKind.Mic : ConsoleIconKind.MicOff;
+        // Mic on is a switch state like aspect lock / FPS: it keeps the glow.
+        ConsoleGlowButton.SetActive(Mic, micReady && micLive);
+        ConsoleGlowButton.SetActive(CapsuleMic, micReady && micLive);
         string micTip = L10n.Get(appMicReady
             ? (micLive ? "Console_MicMute" : "Console_MicUnmute")
             : IsAppSession && hostedAppSession is { IsLive: true }
@@ -758,6 +761,13 @@ public sealed partial class ConsoleWindow
                 }), mode.Width, mode.Height)));
             return;
         }
+        ShowFixedResolutionMenu(sender as FrameworkElement ?? Resolution);
+    }
+
+    // Enhanced session: the guest exposes no mode list, so the menu offers the fixed size list.
+    private void ShowFixedResolutionMenu(FrameworkElement anchor)
+    {
+        var source = connection;
         var menuOptions = new List<CompactMenuOption>(Resolutions.Length + 1)
         {
             new(L10n.Get("Common_Auto"), fixedSize == null, true, () =>
@@ -804,7 +814,10 @@ public sealed partial class ConsoleWindow
                     FocusGuestSurface();
                 }));
         }
-        ShowCompactFlyout(sender as FrameworkElement ?? Resolution, menuOptions);
+        // Enhanced session (no guest mode list): same Figma layout as the other resolution menus.
+        for (int i = 0; i < Resolutions.Length; i++)
+            menuOptions[i + 1] = WithAspect(menuOptions[i + 1], Resolutions[i].Width, Resolutions[i].Height);
+        ShowCompactFlyout(anchor, menuOptions);
     }
 
     private async Task<bool> AcquireDisplayControlOnClickAsync(IConsoleDesktopControls controls)

@@ -151,7 +151,7 @@ internal sealed class ConsoleGlowButton
         bool lit = enabled && (hover || pressed || active);
         button.Foreground = brush(!enabled ? "ConsoleGlowDisabled" : lit ? "ConsoleGlowText" : "ConsoleGlowMuted", theme);
 
-        float glow = enabled && (hover || active) && !pressed ? (theme == ElementTheme.Light ? ConsoleGlowLayer.LightOpacity : 1f) : 0f;
+        float glow = enabled && (hover || active) && !pressed ? ConsoleGlowLayer.GlowOpacity : 0f;
         // The glow always takes the lit icon colour.
         var color = brush("ConsoleGlowText", theme) is SolidColorBrush solid ? solid.Color : Color.FromArgb(255, 255, 255, 255);
         var radii = theme == ElementTheme.Light ? ConsoleGlowLayer.LightRadii : ConsoleGlowLayer.DarkRadii;

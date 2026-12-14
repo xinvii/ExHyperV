@@ -232,6 +232,7 @@ public sealed partial class ConsoleWindow
             Fps.IsEnabled = true;
             ConsoleGlowButton.SetActive(Fps, true);
             ConsoleGlowButton.SetActive(AspectLockButton, true);
+            AspectLockIcon.Kind = ConsoleIconKind.LockRatioOn;
             ConsoleGlowButton.ForceState(Audio, hover: true, press: false);
             ConsoleGlowButton.ForceState(Screenshot, hover: true, press: true);
             ConsoleGlowButton.ForceState(SessionMode, hover: true, press: false);
@@ -252,12 +253,8 @@ public sealed partial class ConsoleWindow
             }
             else
             {
-                // The fixture cannot resize the guest, so open the same compact menu with sample sizes.
-                var sizes = ((int, int)[])[(3840, 2160), (2560, 1440), (1920, 1080), (1600, 900), (1366, 768), (1280, 720)];
-                var sample = new List<CompactMenuOption> { new(L10n.Get("Common_Auto"), false, true, () => { }, SeparatorAfter: true) };
-                sample.AddRange(sizes.Select(size => WithAspect(new CompactMenuOption(
-                    L10n.Format("Console_SizeChoice", size.Item1, size.Item2), size == (1920, 1080), true, () => { }), size.Item1, size.Item2)));
-                ShowCompactFlyout(Resolution, sample);
+                // The real enhanced-session builder (the fixture only skips the CanChangeDisplay gate).
+                ShowFixedResolutionMenu(Resolution);
             }
             await Task.Delay(300);
         }

@@ -11,10 +11,10 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 // masked by the element's own alpha mask and hosted on an empty element that sits behind the sources.
 internal sealed class ConsoleGlowLayer
 {
-    // Figma drop-shadow radius maps 1:1 to DropShadow.BlurRadius. Dark r6 + r2; light r2 + r1 at 60%.
-    internal static readonly (float Outer, float Inner) DarkRadii = (6f, 2f);
+    // Figma drop-shadow radius maps 1:1 to DropShadow.BlurRadius. Both themes: r2 + r1 at 60%.
+    internal static readonly (float Outer, float Inner) DarkRadii = (2f, 1f);
     internal static readonly (float Outer, float Inner) LightRadii = (2f, 1f);
-    internal const float LightOpacity = 0.6f;
+    internal const float GlowOpacity = 0.6f;
     private (float Outer, float Inner) radii = DarkRadii;
 
     private readonly FrameworkElement host;
