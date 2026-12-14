@@ -27,7 +27,7 @@
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="ConsoleFlyoutBackground" Color="#F9F9F9"/>
             <SolidColorBrush x:Key="ConsoleFlyoutBorder" Color="#0F000000"/>
-            <SolidColorBrush x:Key="ConsoleMenuSeparator" Color="#141B1B1B"/>
+            <SolidColorBrush x:Key="ConsoleMenuSeparator" Color="#14000000"/>
             <SolidColorBrush x:Key="ConsoleMenuText" Color="#FF1B1B1B"/>
             <SolidColorBrush x:Key="ConsoleTitleBackground" Color="#F3F3F3"/>
             <SolidColorBrush x:Key="ConsoleChromeForeground" Color="#FF1A1A1A"/>

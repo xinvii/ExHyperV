@@ -5,7 +5,7 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 internal enum ConsoleIconKind
 {
     None, Power, Play, Pause, Restart, Save, Speaker, SpeakerMute, Mic, MicOff, Keyboard, Screenshot,
-    Zoom, Desktop, Caret, CaretRight, LockRatio, FullScreen, FullScreenExit, Moon, Sun, Pin, Info, OpenNew
+    Zoom, Desktop, Caret, CaretRight, LockRatio, LockRatioOn, FullScreen, FullScreenExit, Moon, Sun, Pin, Info, OpenNew
 }
 
 internal static class ConsoleIconPaths
@@ -68,6 +68,10 @@ internal static class ConsoleIconPaths
         ConsoleIconKind.LockRatio => [
             S("M 4.111,3 L 11.889,3 C 12.503,3 13,3.497 13,4.111 L 13,11.889 C 13,12.503 12.503,13 11.889,13 L 4.111,13 C 3.497,13 3,12.503 3,11.889 L 3,4.111 C 3,3.497 3.497,3 4.111,3 Z"),
             S("M 7,5 L 5,5 L 5,7"), S("M 9,11 L 11,11 L 11,9")],
+        // Aspect lock switched on: the same box with a diagonal double arrow corner to corner.
+        ConsoleIconKind.LockRatioOn => [
+            S("M 3.333,2 L 12.667,2 A 1.333,1.333 0 0 1 14,3.333 L 14,12.667 A 1.333,1.333 0 0 1 12.667,14 L 3.333,14 A 1.333,1.333 0 0 1 2,12.667 L 2,3.333 A 1.333,1.333 0 0 1 3.333,2 Z"),
+            S("M 7,4 L 4,4 L 4,7"), S("M 5.5,5.5 L 10.5,10.5"), S("M 9,12 L 12,12 L 12,9")],
         ConsoleIconKind.FullScreen => [
             S("M 5.72,3.604 L 4.672,3.604 C 3.957,3.604 3.6,3.961 3.6,4.676 L 3.6,5.724"),
             S("M 5.72,12.396 L 4.672,12.396 C 3.957,12.396 3.6,12.042 3.6,11.332 L 3.6,10.284"),

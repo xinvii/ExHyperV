@@ -62,7 +62,9 @@ internal sealed class ConsoleGlowButton
             if (!Attached.TryGetValue(button, out _)) Attached.Add(button, new ConsoleGlowButton(button, brush));
     }
 
-    // Toggle state for buttons that have one (aspect lock, FPS, pin).
+    internal static bool IsAttached(Button button) => Attached.TryGetValue(button, out _);
+
+    // Toggle state for buttons that have one (aspect lock, FPS, pin), and dropdowns while their menu is open.
     internal static void SetActive(Button button, bool value)
     {
         if (!Attached.TryGetValue(button, out var glow) || glow.active == value) return;
@@ -80,19 +82,53 @@ internal sealed class ConsoleGlowButton
         glow.Update(0);
     }
 
-    // Text content gets an empty host behind it so its glow renders underneath the glyphs.
+    // Every text in the content gets an empty host behind it so its glow renders underneath the glyphs:
+    // the text moves into a one-cell Grid (host + text) that takes its place and layout slot.
     private void WrapTextContent()
     {
-        if (button.Content is not TextBlock text) return;
-        button.Content = null;
+        if (button.Content is TextBlock direct)
+        {
+            button.Content = null;
+            button.Content = WrapText(direct);
+            return;
+        }
+        if (button.Content is not Panel root) return;
+        var texts = new List<(Panel Parent, TextBlock Text)>();
+        var stack = new Stack<Panel>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var panel = stack.Pop();
+            foreach (var child in panel.Children)
+            {
+                if (child is TextBlock text) texts.Add((panel, text));
+                else if (child is Panel inner) stack.Push(inner);
+            }
+        }
+        foreach (var (parent, text) in texts)
+        {
+            int index = parent.Children.IndexOf(text);
+            int column = Grid.GetColumn(text), row = Grid.GetRow(text);
+            parent.Children.RemoveAt(index);
+            var cell = WrapText(text);
+            Grid.SetColumn(cell, column);
+            Grid.SetRow(cell, row);
+            Grid.SetColumn(text, 0);
+            Grid.SetRow(text, 0);
+            parent.Children.Insert(index, cell);
+        }
+    }
+
+    private Grid WrapText(TextBlock text)
+    {
         var host = new Grid { IsHitTestVisible = false };
-        var cell = new Grid();
+        var cell = new Grid { VerticalAlignment = VerticalAlignment.Center };
         cell.Children.Add(host);
         cell.Children.Add(text);
-        button.Content = cell;
         var layer = new ConsoleGlowLayer(host);
         layer.Add(text, text.GetAlphaMask());
         textGlows.Add(layer);
+        return cell;
     }
 
     private void Update(int durationMs)

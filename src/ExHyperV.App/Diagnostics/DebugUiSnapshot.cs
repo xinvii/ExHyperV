@@ -306,6 +306,8 @@ internal static partial class DebugUiSnapshot
         "console-session-menu",
         "console-fps-notice",
         "console-glow",
+        "console-power-menu",
+        "console-resolution-menu",
         "console-power-confirm"
     ];
 

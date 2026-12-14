@@ -63,7 +63,9 @@ public sealed partial class ConsoleWindow : Window
         InitializeComponent();
         ConsoleGlowButton.Attach(ConsoleBrush,
             AspectLockButton, Audio, Mic, Sas, Fps, Screenshot, ThemeToggle, Fullscreen,
-            Pin, CapsuleAudio, CapsuleMic, CapsuleSas, CapsuleFps, CapsuleScreenshot, LeaveFullscreen);
+            Pin, CapsuleAudio, CapsuleMic, CapsuleSas, CapsuleFps, CapsuleScreenshot, LeaveFullscreen,
+            Switcher, Power, Resolution, Zoom, SessionMode,
+            CapsuleSwitcher, CapsulePower, CapsuleResolution, CapsuleZoom, CapsuleMode);
         windowHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragSpace);

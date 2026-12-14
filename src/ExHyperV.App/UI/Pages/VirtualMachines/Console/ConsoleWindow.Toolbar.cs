@@ -43,17 +43,34 @@ public sealed partial class ConsoleWindow
     {
         if (anchor is not Control { Tag: DropdownTag } control) return;
         object previous = DependencyProperty.UnsetValue;
+        // Power menu: the power icon turns into a down caret while its menu is open.
+        ConsoleStrokeIcon? caretSwapped = null;
+        // Dropdowns use the glow button states: open counts as "active" (lit + glow), no fill.
         flyout.Opened += (_, _) =>
         {
-            previous = control.ReadLocalValue(Control.BackgroundProperty);
-            control.Background = ExpandedFill;
+            if (control is Button glowButton && ConsoleGlowButton.IsAttached(glowButton))
+                ConsoleGlowButton.SetActive(glowButton, true);
+            else
+            {
+                previous = control.ReadLocalValue(Control.BackgroundProperty);
+                control.Background = ExpandedFill;
+            }
             RotateCaret(control, open: true);
+            if (control is ContentControl { Content: ConsoleStrokeIcon { Kind: ConsoleIconKind.Power } powerIcon })
+            {
+                powerIcon.Kind = ConsoleIconKind.Caret;
+                caretSwapped = powerIcon;
+            }
         };
         flyout.Closed += (_, _) =>
         {
-            if (previous == DependencyProperty.UnsetValue) control.ClearValue(Control.BackgroundProperty);
+            if (control is Button glowButton && ConsoleGlowButton.IsAttached(glowButton))
+                ConsoleGlowButton.SetActive(glowButton, false);
+            else if (previous == DependencyProperty.UnsetValue) control.ClearValue(Control.BackgroundProperty);
             else control.SetValue(Control.BackgroundProperty, previous);
             RotateCaret(control, open: false);
+            if (caretSwapped is { Kind: ConsoleIconKind.Caret }) caretSwapped.Kind = ConsoleIconKind.Power;
+            caretSwapped = null;
         };
     }
 
@@ -124,7 +141,10 @@ public sealed partial class ConsoleWindow
         Tip(Switcher, vm.Name);
         Tip(CapsuleSwitcher, vm.Name);
         // \u8FD0\u884C\u4E2D\u7535\u6E90\u6309\u94AE\u53EA\u5F39\u51FA\u7535\u6E90\u83DC\u5355\uFF0C\u4E0D\u76F4\u63A5\u6267\u884C\u5173\u673A / \u4FDD\u5B58\uFF0C\u907F\u514D\u8BEF\u89E6\uFF1B\u672A\u8FD0\u884C\u65F6\u4ECD\u4E3A\u4E00\u952E\u542F\u52A8\u3002
-        PowerIcon.Kind = CapsulePowerIcon.Kind = !running ? ConsoleIconKind.Play : ConsoleIconKind.Power;
+        // While a power menu is open its icon shows the down caret; Render must not undo that.
+        foreach (var icon in (ConsoleStrokeIcon[])[PowerIcon, CapsulePowerIcon])
+            if (!running || icon.Kind != ConsoleIconKind.Caret)
+                icon.Kind = !running ? ConsoleIconKind.Play : ConsoleIconKind.Power;
         bool turnOffPending = busyPower && activePowerAction == VmPowerAction.TurnOff;
         Power.IsEnabled = running
             ? !turnOffPending
@@ -182,7 +202,6 @@ public sealed partial class ConsoleWindow
         SessionModeLabel.Text = CapsuleModeLabel.Text = modeText;
         Tip(SessionMode, L10n.Get("Console_SessionMode"));
         Tip(CapsuleMode, L10n.Get("Console_SessionMode"));
-        CapsuleMode.Background = IsAppSession || displayedBackend is "RdpEnhanced" or ConsoleBackendIds.External ? SelectedFill : null;
         bool external = sessionState.ActiveBackend == ConsoleBackendIds.External;
         bool basic = sessionState.ActiveBackend == ConsoleBackendIds.RdpBasic;
         bool appAudioReady = IsAppSession && hostedAppSession is { IsLive: true, HasAudioPlayback: true };
@@ -240,6 +259,7 @@ public sealed partial class ConsoleWindow
             : ConsoleBrush("ConsoleTitleBackground", windowTheme);
         ThemeToggleIcon.Kind = windowTheme == ElementTheme.Light ? ConsoleIconKind.Sun : ConsoleIconKind.Moon;
         ConsoleGlowButton.SetActive(AspectLockButton, aspectLocked);
+        AspectLockIcon.Kind = aspectLocked ? ConsoleIconKind.LockRatioOn : ConsoleIconKind.LockRatio;
         Tip(AspectLockButton, L10n.Get(aspectLocked ? "Console_AspectUnlock" : "Console_AspectLock"));
         Tip(ThemeToggle, L10n.Get(windowTheme == ElementTheme.Light ? "Console_ThemeToDark" : "Console_ThemeToLight"));
         StateCard.Visibility = ShowWhen(showingState && (!IsAppSession || appFailedState));
@@ -431,7 +451,7 @@ public sealed partial class ConsoleWindow
                     leadingIcon = new ConsoleStrokeIcon
                     {
                         Kind = option.Icon,
-                        IconSize = 15,
+                        IconSize = MenuIconSize,
                         VerticalAlignment = VerticalAlignment.Center
                     };
                 }
@@ -441,14 +461,14 @@ public sealed partial class ConsoleWindow
                     {
                         Glyph = option.IconGlyph,
                         FontFamily = option.IconFontFamily ?? AppFonts.FluentSystem,
-                        FontSize = 15,
+                        FontSize = MenuIconSize,
                         VerticalAlignment = VerticalAlignment.Center
                     };
                 }
                 var contentPanel = new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
-                    Spacing = 10,
+                    Spacing = MenuIconGap,
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 contentPanel.Children.Add(leadingIcon);
@@ -466,8 +486,8 @@ public sealed partial class ConsoleWindow
                 Height = 30,
                 MinWidth = 0,
                 MinHeight = 0,
-                // Figma 2.0/Menu item: icon ~8 from the left edge, 10 between icon and text.
-                Padding = buttonContent is StackPanel ? new Thickness(8, 0, 10, 0) : new Thickness(10, 0, 10, 0),
+                // Figma 2.0/Menu item: 10 side padding, icon 16, 12 between icon and text (text at +38).
+                Padding = new Thickness(MenuItemPadding, 0, MenuItemPadding, 0),
                 Foreground = textBrush,
                 Background = option.Selected ? SelectedFill : null,
                 IsEnabled = option.Enabled,
@@ -582,7 +602,73 @@ public sealed partial class ConsoleWindow
         flyout.Closing += (_, _) => CloseTips();
         flyout.Closed += (_, _) => { CloseTips(); onClosed?.Invoke(); };
         TrackExpanded(anchor, flyout);
-        flyout.ShowAt(anchor);
+        bool menuHasIcons = options.Any(o => o.Icon != ConsoleIconKind.None || !string.IsNullOrEmpty(o.IconGlyph));
+        ShowAligned(flyout, anchor, AlignedMenuLeft(anchor, menuHasIcons));
+    }
+
+    // Figma 2.0/Flyout: presenter border 1 + padding 4 before the items; menu items 10 side padding,
+    // 16 icon, 12 icon-to-text gap. The menu opens 3 px below the button.
+    private const double MenuContentInset = 5, MenuItemPadding = 10, MenuIconSize = 16, MenuIconGap = 12, MenuGapBelow = 3;
+
+    // Opens a title-strip dropdown menu so its content lines up with the button's content; other
+    // anchors keep the default placement.
+    private static void ShowAligned(FlyoutBase flyout, FrameworkElement anchor, double? menuLeft)
+    {
+        if (menuLeft is not { } left)
+        {
+            flyout.ShowAt(anchor);
+            return;
+        }
+        flyout.ShowAt(anchor, new FlyoutShowOptions
+        {
+            Position = new Windows.Foundation.Point(left, anchor.ActualHeight + MenuGapBelow),
+            Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
+            ShowMode = FlyoutShowMode.Standard
+        });
+    }
+
+    // Menu left edge relative to the anchor:
+    //   text button: the menu item text starts where the button text starts;
+    //   icon-only button (power): the menu's icon column centre on the button icon's centre.
+    private static double? AlignedMenuLeft(FrameworkElement anchor, bool menuHasIcons)
+    {
+        if (anchor is not ContentControl { Tag: DropdownTag } control) return null;
+        try
+        {
+            if (FindDescendant<TextBlock>(control.Content as DependencyObject) is { } text)
+                return TextLeft(text, anchor) - (MenuContentInset + MenuItemPadding + (menuHasIcons ? MenuIconSize + MenuIconGap : 0));
+            if (FindDescendant<ConsoleStrokeIcon>(control.Content as DependencyObject) is { } icon)
+            {
+                double centre = icon.TransformToVisual(anchor).TransformPoint(new Windows.Foundation.Point(icon.ActualWidth / 2, 0)).X;
+                return centre - (MenuContentInset + MenuItemPadding + MenuIconSize / 2);
+            }
+        }
+        catch (ArgumentException) { }
+        return null;
+    }
+
+    // Left edge of the rendered glyphs, also for centred text in a wider box.
+    private static double TextLeft(TextBlock text, FrameworkElement anchor)
+    {
+        double left = text.TransformToVisual(anchor).TransformPoint(default).X;
+        if (text.TextAlignment == TextAlignment.Center)
+        {
+            var probe = new TextBlock { Text = text.Text, FontSize = text.FontSize, FontWeight = text.FontWeight, FontFamily = text.FontFamily };
+            probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            left += Math.Max(0, (text.ActualWidth - probe.DesiredSize.Width) / 2);
+        }
+        return left;
+    }
+
+    private static T? FindDescendant<T>(DependencyObject? root) where T : class
+    {
+        if (root == null) return null;
+        if (root is T match) return match;
+        if (root is Panel panel)
+            foreach (var child in panel.Children)
+                if (FindDescendant<T>(child) is { } found) return found;
+        if (root is ContentControl { Content: DependencyObject inner }) return FindDescendant<T>(inner);
+        return null;
     }
 
     private IConsoleDisplayModes? DisplayModes => connection as IConsoleDisplayModes ?? connection?.Video as IConsoleDisplayModes;
@@ -869,10 +955,11 @@ public sealed partial class ConsoleWindow
                 Icon: icon));
         }
         // \u4E3B\u6309\u94AE\u4E0D\u518D\u76F4\u63A5\u6267\u884C\u9ED8\u8BA4\u7535\u6E90\u52A8\u4F5C\uFF0C\u56E0\u6B64\u83DC\u5355\u59CB\u7EC8\u5217\u51FA\u5168\u90E8\u64CD\u4F5C\u3002
+        // Figma order: shut down, restart, pause, save, | force turn off.
         Add(VmPowerAction.Stop, "Dash_Power_ShutDown", ConsoleIconKind.Power);
-        Add(VmPowerAction.Save, "Dash_Power_SaveState", ConsoleIconKind.Save);
         Add(VmPowerAction.Restart, "Dash_Power_Restart", ConsoleIconKind.Restart);
-        Add(VmPowerAction.Suspend, "Dash_Power_Pause", ConsoleIconKind.Pause, separatorAfter: true);
+        Add(VmPowerAction.Suspend, "Dash_Power_Pause", ConsoleIconKind.Pause);
+        Add(VmPowerAction.Save, "Dash_Power_SaveState", ConsoleIconKind.Save, separatorAfter: true);
         Add(VmPowerAction.TurnOff, "Dash_Power_ForceTurnOff", ConsoleIconKind.Power);
         ShowCompactFlyout(sender as FrameworkElement ?? Power, options);
     }
@@ -1196,7 +1283,7 @@ public sealed partial class ConsoleWindow
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             if (reservePopColumn)
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
-            var content = new Grid { ColumnSpacing = 8 };
+            var content = new Grid { ColumnSpacing = MenuIconGap };
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1215,7 +1302,7 @@ public sealed partial class ConsoleWindow
                 Height = 30,
                 MinWidth = 0,
                 MinHeight = 0,
-                Padding = new Thickness(8, 0, 8, 0),
+                Padding = new Thickness(MenuItemPadding, 0, MenuItemPadding, 0),
                 Background = current ? SelectedFill : null,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
@@ -1243,8 +1330,8 @@ public sealed partial class ConsoleWindow
             list.Children.Add(grid);
         }
         list.Children.Add(new Border { Height = 1, Margin = new Thickness(4, 2, 4, 2), Background = ConsoleBrush("ConsoleMenuSeparator", theme) });
-        var openMainContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        openMainContent.Children.Add(new FontIcon { Glyph = "\uE8A9", FontSize = 14, FontFamily = AppFonts.SegoeFluent });
+        var openMainContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = MenuIconGap, VerticalAlignment = VerticalAlignment.Center };
+        openMainContent.Children.Add(new FontIcon { Glyph = "\uE8A9", FontSize = MenuIconSize, FontFamily = AppFonts.SegoeFluent });
         openMainContent.Children.Add(new TextBlock { Text = L10n.Get("Console_OpenMainWindow"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
         var openMain = new Button
         {
@@ -1253,7 +1340,7 @@ public sealed partial class ConsoleWindow
             Height = 30,
             MinWidth = 0,
             MinHeight = 0,
-            Padding = new Thickness(8, 0, 8, 0),
+            Padding = new Thickness(MenuItemPadding, 0, MenuItemPadding, 0),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left
         };
@@ -1264,6 +1351,17 @@ public sealed partial class ConsoleWindow
         };
         list.Children.Add(openMain);
         TrackExpanded(anchor, flyout);
-        flyout.ShowAt(anchor);
+        // Rows: the OS icon sits under the button's OS icon; without one (fullscreen bar) the names line up.
+        double? menuLeft = null;
+        try
+        {
+            menuLeft = anchor == Switcher
+                ? SwitchIcon.TransformToVisual(anchor).TransformPoint(default).X - (MenuContentInset + MenuItemPadding)
+                : FindDescendant<TextBlock>((anchor as ContentControl)?.Content as DependencyObject) is { } nameText
+                    ? TextLeft(nameText, anchor) - (MenuContentInset + MenuItemPadding + MenuIconSize + MenuIconGap)
+                    : null;
+        }
+        catch (ArgumentException) { }
+        ShowAligned(flyout, anchor, menuLeft);
     }, Notify);
 }
