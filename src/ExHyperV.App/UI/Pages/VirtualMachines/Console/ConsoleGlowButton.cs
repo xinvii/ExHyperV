@@ -14,7 +14,8 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 //   default  muted foreground (#AAAAAA dark), no glow
 //   hover    lit foreground (#EEEEEE dark, #0CF000 light) + two-layer glow in that same colour (blur 6 and 2)
 //   pressed  lit foreground, whole button scaled to 90% around the centre (strokes scale too), glow off
-//   active   (toggle buttons only) lit foreground + the same glow as hover, also without the pointer
+//   active   (toggle buttons only) lit foreground + the same glow as hover, also without the pointer;
+//            switching it off under the pointer drops the hover look until the pointer re-enters
 //   disabled #666666 dark, no glow, no interaction
 // Hover in/out and release ease out over 120 ms; press eases out over 80 ms.
 internal sealed class ConsoleGlowButton
@@ -30,6 +31,9 @@ internal sealed class ConsoleGlowButton
     private readonly Visual visual;
     private float scale = 1f;
     private bool hovered, pressed, active;
+    // Set when a toggle is switched off under the pointer: the hover look stays off until the pointer
+    // leaves and enters again, so the click visibly turns the button off.
+    private bool hoverSuppressed;
 
     private ConsoleGlowButton(Button button, Func<string, ElementTheme, Brush> brush)
     {
@@ -38,9 +42,9 @@ internal sealed class ConsoleGlowButton
         // Scaled on the composition visual (not UIElement.Scale) so the press can ease out.
         visual = ElementCompositionPreview.GetElementVisual(button);
         button.SizeChanged += (_, _) => visual.CenterPoint = new Vector3((float)button.ActualWidth / 2, (float)button.ActualHeight / 2, 0);
-        button.PointerEntered += (_, _) => { hovered = true; Update(HoverMs); };
-        button.PointerExited += (_, _) => { hovered = pressed = false; Update(HoverMs); };
-        button.PointerCanceled += (_, _) => { hovered = pressed = false; Update(HoverMs); };
+        button.PointerEntered += (_, _) => { hovered = true; hoverSuppressed = false; Update(HoverMs); };
+        button.PointerExited += (_, _) => { hovered = pressed = hoverSuppressed = false; Update(HoverMs); };
+        button.PointerCanceled += (_, _) => { hovered = pressed = hoverSuppressed = false; Update(HoverMs); };
         button.PointerCaptureLost += (_, _) => { pressed = false; Update(HoverMs); };
         // Button marks pointer presses handled, so listen for handled events too.
         button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => { pressed = true; Update(PressMs); }), true);
@@ -63,6 +67,7 @@ internal sealed class ConsoleGlowButton
     {
         if (!Attached.TryGetValue(button, out var glow) || glow.active == value) return;
         glow.active = value;
+        if (!value && glow.hovered) glow.hoverSuppressed = true;
         glow.Update(HoverMs);
     }
 
@@ -94,10 +99,11 @@ internal sealed class ConsoleGlowButton
     {
         var theme = button.ActualTheme == ElementTheme.Light ? ElementTheme.Light : ElementTheme.Dark;
         bool enabled = button.IsEnabled;
-        bool lit = enabled && (hovered || pressed || active);
+        bool hover = hovered && !hoverSuppressed;
+        bool lit = enabled && (hover || pressed || active);
         button.Foreground = brush(!enabled ? "ConsoleGlowDisabled" : lit ? "ConsoleGlowText" : "ConsoleGlowMuted", theme);
 
-        float glow = enabled && (hovered || active) && !pressed ? 1f : 0f;
+        float glow = enabled && (hover || active) && !pressed ? 1f : 0f;
         // The glow always takes the lit icon colour.
         var color = brush("ConsoleGlowText", theme) is SolidColorBrush solid ? solid.Color : Color.FromArgb(255, 255, 255, 255);
         foreach (var icon in Icons(button)) icon.SetGlow(color, glow, durationMs);
