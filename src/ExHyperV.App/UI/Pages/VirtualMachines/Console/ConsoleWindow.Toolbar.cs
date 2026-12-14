@@ -468,6 +468,15 @@ public sealed partial class ConsoleWindow
         return presenterStyle;
     }
 
+    // Laid-out width of a menu text, for sizing the shared table columns before the menu opens.
+    private static double TextWidth(string? text, double fontSize)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        var probe = new TextBlock { Text = text, FontSize = fontSize };
+        probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return Math.Ceiling(probe.DesiredSize.Width);
+    }
+
     private static StackPanel BuildCompactMenuPanel(IEnumerable<CompactMenuOption> options, Action? dismiss = null,
         List<ToolTip>? ownedTips = null, ElementTheme theme = ElementTheme.Dark)
     {
@@ -478,6 +487,12 @@ public sealed partial class ConsoleWindow
         // Figma: the selected item is marked with a check on the right (no fill); every row of such a
         // menu keeps the check column so the other columns stay lined up.
         bool hasChecks = optionList.Any(o => o.Selected);
+        // Table layout: every row shares the column widths, measured over the whole menu, and every
+        // column is left-aligned. Columns: [icon 16 + 12] label | 16 | trailing | free | 8 + check 16.
+        bool hasLeading = optionList.Any(o => o.Icon != ConsoleIconKind.None || !string.IsNullOrEmpty(o.IconGlyph));
+        double labelColumn = (hasLeading ? MenuIconSize + MenuIconGap : 0)
+            + optionList.Select(o => TextWidth(o.Label, 12.5)).DefaultIfEmpty(0).Max();
+        double trailingColumn = optionList.Select(o => TextWidth(o.Trailing, 12.5)).DefaultIfEmpty(0).Max();
         var dividerBrush = ConsoleBrush("ConsoleMenuSeparator", theme);
         var textBrush = ConsoleBrush("ConsoleMenuText", theme);
         foreach (var option in options)
@@ -525,13 +540,14 @@ public sealed partial class ConsoleWindow
             {
                 buttonContent = labelText;
             }
-            if (!string.IsNullOrEmpty(option.Trailing) || hasChecks)
             {
-                // Columns: label | aspect (12 after the label) | check (8 after the aspect, 10 from the right).
-                var withTrailing = new Grid();
-                withTrailing.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                withTrailing.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                withTrailing.Children.Add((UIElement)buttonContent);
+                var table = new Grid();
+                table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelColumn) });
+                table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(trailingColumn > 0 ? 16 + trailingColumn : 0) });
+                table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(hasChecks ? 8 + MenuIconSize : 0) });
+                if (hasLeading && buttonContent is TextBlock bare) bare.Margin = new Thickness(MenuIconSize + MenuIconGap, 0, 0, 0);
+                table.Children.Add((UIElement)buttonContent);
                 if (!string.IsNullOrEmpty(option.Trailing))
                 {
                     var trailing = new TextBlock
@@ -539,25 +555,20 @@ public sealed partial class ConsoleWindow
                         Text = option.Trailing,
                         FontSize = 12.5,
                         Foreground = AspectTextBrush,
-                        Margin = new Thickness(12, 0, 0, 0),
-                        VerticalAlignment = VerticalAlignment.Center,
-                        HorizontalAlignment = HorizontalAlignment.Right
+                        Margin = new Thickness(16, 0, 0, 0),
+                        VerticalAlignment = VerticalAlignment.Center
                     };
                     Grid.SetColumn(trailing, 1);
-                    withTrailing.Children.Add(trailing);
+                    table.Children.Add(trailing);
                 }
-                if (hasChecks)
+                if (option.Selected)
                 {
-                    withTrailing.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(MenuIconSize + 8) });
-                    if (option.Selected)
-                    {
-                        var check = new ConsoleStrokeIcon { Kind = ConsoleIconKind.Check, IconSize = MenuIconSize,
-                            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-                        Grid.SetColumn(check, 2);
-                        withTrailing.Children.Add(check);
-                    }
+                    var check = new ConsoleStrokeIcon { Kind = ConsoleIconKind.Check, IconSize = MenuIconSize,
+                        HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                    Grid.SetColumn(check, 3);
+                    table.Children.Add(check);
                 }
-                buttonContent = withTrailing;
+                buttonContent = table;
             }
             var button = new Button
             {
@@ -571,7 +582,7 @@ public sealed partial class ConsoleWindow
                 Foreground = textBrush,
                 IsEnabled = option.Enabled,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = string.IsNullOrEmpty(option.Trailing) && !hasChecks ? HorizontalAlignment.Left : HorizontalAlignment.Stretch
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
             if (option.IsDanger)
             {
@@ -674,12 +685,8 @@ public sealed partial class ConsoleWindow
         var list = options as IReadOnlyCollection<CompactMenuOption> ?? options.ToList();
         options = list;
         var panel = BuildCompactMenuPanel(list, Dismiss, ownedTips, theme);
-        // Figma panel widths include border 1 + padding 4 on each side: resolution 182 (with the check
-        // column); power, zoom and
-        // session mode 110 (MinWidth, so a longer translation still fits).
-        if (list.Any(o => !string.IsNullOrEmpty(o.Trailing))) panel.Width = 182 - 2 * MenuContentInset;
-        else if (anchor.Name is "Power" or "CapsulePower" or "Zoom" or "CapsuleZoom" or "SessionMode" or "CapsuleMode")
-            panel.MinWidth = 110 - 2 * MenuContentInset;
+        // The panel takes its width from the table columns, at least 110 (border 1 + padding 4 a side).
+        panel.MinWidth = 110 - 2 * MenuContentInset;
         flyout = new Flyout
         {
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
@@ -1372,7 +1379,13 @@ public sealed partial class ConsoleWindow
     {
         var theme = anchor.ActualTheme;
         // Figma 2.0/Flyout/VM switcher: panel 198, one 188 x 30 item per machine; MaxWidth lets long names grow.
-        var list = new StackPanel { MinWidth = 198 - 2 * MenuContentInset, MaxWidth = 420, Spacing = 2, RequestedTheme = theme };
+        var list = new StackPanel { MinWidth = 110 - 2 * MenuContentInset, Spacing = 2, RequestedTheme = theme };
+        string StatusOf(VmListItem t) => t.Id == vm.Id ? L10n.Get("Console_Current")
+            : WindowsByVm.ContainsKey(t.Id) ? L10n.Get("Console_Open") : t.State;
+        // Table layout as in the other menus: shared, left-aligned name and status columns (16 apart),
+        // 8 before the 24-wide open-new column. Very long names are capped and trimmed.
+        double nameColumn = Math.Min(260, targets.Select(t => TextWidth(t.Name, 12.5)).DefaultIfEmpty(0).Max());
+        double statusColumn = targets.Select(t => TextWidth(StatusOf(t), 11.5)).DefaultIfEmpty(0).Max();
         var flyout = new Flyout
         {
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
@@ -1385,20 +1398,21 @@ public sealed partial class ConsoleWindow
         {
             var id = target.Id;
             bool current = id == vm.Id, open = WindowsByVm.ContainsKey(id);
-            // Row (from the item's left): OS icon +8, name +32, status right edge +156, open-new icon 14
-            // at +165 inside a 24 x 24 click area (+160..+184), 4 to the item's right edge.
+            // Row (from the item's left): OS icon +8, name +32, status 16 after the name column, open-new
+            // icon in a 24 x 24 click area 8 after the status column, 4 to the item's right edge.
             var content = new Grid();
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(MenuIconSize) });
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8 + nameColumn) });
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16 + statusColumn) });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8 + 24) });
             content.Children.Add(new Image { Width = 16, Height = 16, Source = OsIconSource.Get(target.OsIconName), VerticalAlignment = VerticalAlignment.Center });
             var name = new TextBlock { Text = target.Name, FontSize = 12.5, Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(name, 1);
             content.Children.Add(name);
-            var status = new TextBlock { FontSize = 11.5, Margin = new Thickness(8, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = .68,
-                Text = current ? L10n.Get("Console_Current") : open ? L10n.Get("Console_Open") : target.State };
+            var status = new TextBlock { FontSize = 11.5, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = .68,
+                Text = StatusOf(target) };
             Grid.SetColumn(status, 2);
             content.Children.Add(status);
             var select = new Button
@@ -1429,11 +1443,12 @@ public sealed partial class ConsoleWindow
                     MinHeight = 0,
                     CornerRadius = new CornerRadius(4),
                     Padding = new Thickness(0),
+                    HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 Tip(pop, L10n.Get("Console_NewWindow"));
                 pop.Click += (_, _) => { flyout.Hide(); Open(target); };
-                Grid.SetColumn(pop, 3);
+                Grid.SetColumn(pop, 4);
                 content.Children.Add(pop);
             }
             list.Children.Add(select);

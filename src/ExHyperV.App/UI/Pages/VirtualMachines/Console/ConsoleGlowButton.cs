@@ -90,12 +90,11 @@ internal sealed class ConsoleGlowButton
         bool lit = enabled && (hover || pressed || active);
         button.Foreground = brush(!enabled ? "ConsoleGlowDisabled" : lit ? "ConsoleGlowText" : "ConsoleGlowMuted", theme);
 
-        // Figma 2.0/Tool button, no glow: hover / pressed / selected (switch on, menu open) are background
-        // fills (ConsoleToolHover / ConsoleToolPressed / ConsoleToolSelected). Transparent
+        // Figma 2.0/Tool button, no glow: hover and pressed are background fills (ConsoleToolHover /
+        // ConsoleToolPressed); switch-on and open-menu states show only through icon or text. Transparent
         // rather than null at rest, so the whole button stays hit-testable.
         button.Background = !enabled ? Transparent
             : pressed ? brush("ConsoleToolPressed", theme)
-            : active ? brush("ConsoleToolSelected", theme)
             : hover ? brush("ConsoleToolHover", theme)
             : Transparent;
 
