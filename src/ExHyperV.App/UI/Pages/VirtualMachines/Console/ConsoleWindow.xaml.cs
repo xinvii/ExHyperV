@@ -52,6 +52,9 @@ public sealed partial class ConsoleWindow : Window
     private static AppAppearance Appearance => ((App)Application.Current).Appearance;
     // Title strip height in DIPs; matches the standard 32px caption buttons. Fallback before layout.
     private const double TitleBarHeight = 32;
+    // Set once the user toggles this window's theme; from then on the global theme no longer overrides it.
+    // Lives only as long as the window.
+    private ElementTheme? themeOverride;
 
     private ConsoleWindow(VmListItem target)
     {
@@ -64,7 +67,6 @@ public sealed partial class ConsoleWindow : Window
         ApplyTaskbarIdentity();
         windowed = (OverlappedPresenter)AppWindow.Presenter;
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
-        AppWindow.TitleBar.ButtonForegroundColor = Microsoft.UI.Colors.White;
         AppWindow.TitleBar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
         AppWindow.TitleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
         theme = ThemeSettings.CreateForWindowId(AppWindow.Id);
@@ -74,6 +76,7 @@ public sealed partial class ConsoleWindow : Window
         L10n.LanguageChanged += OnLanguage;
         Root.RequestedTheme = Appearance.Settings.Theme;
         SyncNativeTheme();
+        SyncCaptionButtons();
         TitleStrip.PointerEntered += (_, _) => HandlePointerLeftSurface();
         Capsule.PointerEntered += (_, _) => HandlePointerLeftSurface();
         var topBarPressed = new PointerEventHandler((_, _) => HandleTopBarPointerPressed());
@@ -719,9 +722,29 @@ public sealed partial class ConsoleWindow : Window
 
     private void OnAppearance(object? sender, EventArgs e)
     {
-        Root.RequestedTheme = Appearance.Settings.Theme;
+        if (themeOverride == null) Root.RequestedTheme = Appearance.Settings.Theme;
         SyncNativeTheme();
         Render();
+    }
+
+    // Title strip theme button: switches only this console window and is not written back to the settings.
+    private void OnThemeToggle(object sender, RoutedEventArgs args)
+    {
+        themeOverride = Root.ActualTheme == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark;
+        Root.RequestedTheme = themeOverride.Value;
+    }
+
+    private void SyncCaptionButtons()
+    {
+        bool dark = Root.ActualTheme != ElementTheme.Light;
+        var bar = AppWindow.TitleBar;
+        var foreground = dark ? Microsoft.UI.Colors.White : Windows.UI.Color.FromArgb(255, 26, 26, 26);
+        bar.ButtonForegroundColor = foreground;
+        bar.ButtonHoverForegroundColor = foreground;
+        bar.ButtonPressedForegroundColor = foreground;
+        bar.ButtonInactiveForegroundColor = dark ? Windows.UI.Color.FromArgb(98, 255, 255, 255) : Windows.UI.Color.FromArgb(97, 26, 26, 26);
+        bar.ButtonHoverBackgroundColor = dark ? Windows.UI.Color.FromArgb(15, 255, 255, 255) : Windows.UI.Color.FromArgb(15, 0, 0, 0);
+        bar.ButtonPressedBackgroundColor = dark ? Windows.UI.Color.FromArgb(10, 255, 255, 255) : Windows.UI.Color.FromArgb(10, 0, 0, 0);
     }
 
     private void OnSystemTheme(ThemeSettings sender, object args) =>
@@ -729,15 +752,21 @@ public sealed partial class ConsoleWindow : Window
 
     private void OnActualTheme(FrameworkElement sender, object args)
     {
-        Appearance.UpdatePalette(Root.ActualTheme, theme.HighContrast);
+        // The palette is app-wide: only a window that follows the global theme may update it.
+        if (themeOverride == null) Appearance.UpdatePalette(Root.ActualTheme, theme.HighContrast);
         SyncNativeTheme();
+        SyncCaptionButtons();
         if (!closing) Render();
     }
 
-    private void SyncNativeTheme() => NativeTheme.Sync(
-        WinRT.Interop.WindowNative.GetWindowHandle(this),
-        Appearance.Settings.Theme,
-        theme.HighContrast);
+    private void SyncNativeTheme()
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (themeOverride is { } own)
+            NativeTheme.SyncWindow(hwnd, own == ElementTheme.Dark, theme.HighContrast);
+        else
+            NativeTheme.Sync(hwnd, Appearance.Settings.Theme, theme.HighContrast);
+    }
 
     private void OnLanguage(object? sender, EventArgs e) { Localize(); Render(); }
 

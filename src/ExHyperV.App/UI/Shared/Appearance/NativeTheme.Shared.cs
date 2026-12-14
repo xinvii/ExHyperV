@@ -50,6 +50,29 @@ internal static unsafe partial class NativeTheme
         }
     }
 
+    // Per-window only: leaves the process-wide preferred app mode alone, so one window can differ from
+    // the rest of the app (used by a console window whose theme was toggled on its own).
+    internal static void SyncWindow(nint window, bool dark, bool highContrast)
+    {
+        if (window == 0) return;
+        bool allowDark = dark && !highContrast;
+        if (EnsureEntryPoints())
+        {
+            lock (Gate)
+            {
+                if (allowDarkModeForWindow != null) allowDarkModeForWindow(window, allowDark ? 1 : 0);
+            }
+        }
+        int value = allowDark ? 1 : 0;
+        _ = DwmSetWindowAttribute(window, DwmwaUseImmersiveDarkMode, &value, sizeof(int));
+    }
+
+    private const int DwmwaUseImmersiveDarkMode = 20;
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("dwmapi.dll")]
+    private static partial int DwmSetWindowAttribute(nint hwnd, int attribute, void* value, int size);
+
     private static bool EnsureEntryPoints()
     {
         if (Volatile.Read(ref resolved)) return setPreferredAppMode != null || allowDarkModeForWindow != null;

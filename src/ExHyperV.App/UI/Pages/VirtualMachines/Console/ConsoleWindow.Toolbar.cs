@@ -24,7 +24,6 @@ public sealed partial class ConsoleWindow
     private static readonly SolidColorBrush ReadoutForeground = new(Color.FromArgb(184, 255, 255, 255));
     private static readonly SolidColorBrush DangerRedBrush = new(Color.FromArgb(255, 232, 17, 35));
     private static readonly SolidColorBrush VideoBackdrop = new(Color.FromArgb(255, 13, 13, 13));
-    private static readonly SolidColorBrush TitleChromeBackdrop = new(Color.FromArgb(173, 32, 32, 32));
     private static readonly SolidColorBrush TransparentBackdrop = new(Color.FromArgb(0, 0, 0, 0));
     // Background of a dropdown tool button while its menu is open (Figma 2.0/Tool button, expanded).
     private static readonly SolidColorBrush ExpandedFill = new(Color.FromArgb(38, 150, 150, 150));
@@ -131,7 +130,8 @@ public sealed partial class ConsoleWindow
         Resolution.IsEnabled = CapsuleResolution.IsEnabled = canResize;
         if (!canResize && displayedSize != null && !lastSizeOnly)
         {
-            ResolutionLabel.Foreground = CapsuleResolutionLabel.Foreground = ReadoutForeground;
+            ResolutionLabel.Foreground = ConsoleBrush("ConsoleChromeReadout", Root.ActualTheme);
+            CapsuleResolutionLabel.Foreground = ReadoutForeground;
         }
         else
         {
@@ -210,7 +210,13 @@ public sealed partial class ConsoleWindow
         bool showingState = !connecting && !connected;
         Viewport.Background = showingState ? TransparentBackdrop : VideoBackdrop;
         Overlay.Background = showingState ? TransparentBackdrop : VideoBackdrop;
-        TitleStrip.Background = showingState && Root.ActualTheme == ElementTheme.Dark ? TransparentBackdrop : TitleChromeBackdrop;
+        // Dark: translucent strip when connected, transparent over Mica otherwise. Light: solid #F3F3F3 always.
+        var windowTheme = Root.ActualTheme;
+        TitleStrip.Background = showingState && windowTheme == ElementTheme.Dark
+            ? TransparentBackdrop
+            : ConsoleBrush("ConsoleTitleBackground", windowTheme);
+        ThemeToggleIcon.Kind = windowTheme == ElementTheme.Light ? ConsoleIconKind.Sun : ConsoleIconKind.Moon;
+        Tip(ThemeToggle, L10n.Get(windowTheme == ElementTheme.Light ? "Console_ThemeToDark" : "Console_ThemeToLight"));
         StateCard.Visibility = ShowWhen(showingState && (!IsAppSession || appFailedState));
         bool isResumeState = view == View.Stopped && powerState is VmState.Saved or VmState.Suspended;
         StateIcon.Opacity = view == View.Disabled ? 0.45 : 1.0;

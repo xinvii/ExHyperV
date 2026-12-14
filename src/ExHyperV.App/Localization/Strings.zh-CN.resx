@@ -3923,6 +3923,8 @@
   <data name="Console_Unmute" xml:space="preserve"><value>开启虚拟机音频</value></data>
   <data name="Console_Fullscreen" xml:space="preserve"><value>全屏显示</value></data>
   <data name="Console_ExitFullscreen" xml:space="preserve"><value>退出全屏</value></data>
+  <data name="Console_ThemeToLight" xml:space="preserve"><value>切换为浅色主题</value></data>
+  <data name="Console_ThemeToDark" xml:space="preserve"><value>切换为深色主题</value></data>
   <data name="Console_Pin" xml:space="preserve"><value>固定或自动隐藏工具栏</value></data>
   <data name="Console_Current" xml:space="preserve"><value>当前</value></data>
   <data name="Console_Open" xml:space="preserve"><value>已打开</value></data>
