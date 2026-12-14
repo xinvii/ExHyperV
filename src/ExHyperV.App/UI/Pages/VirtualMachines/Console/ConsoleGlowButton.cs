@@ -27,7 +27,6 @@ internal sealed class ConsoleGlowButton
 
     private readonly Button button;
     private readonly Func<string, ElementTheme, Brush> brush;
-    private readonly List<ConsoleGlowLayer> textGlows = [];
     private readonly Visual visual;
     private float scale = 1f;
     private bool hovered, pressed, active;
@@ -52,7 +51,6 @@ internal sealed class ConsoleGlowButton
         button.IsEnabledChanged += (_, _) => { if (!button.IsEnabled) hovered = pressed = false; Update(0); };
         button.ActualThemeChanged += (_, _) => Update(0);
         button.Loaded += (_, _) => Update(0);
-        WrapTextContent();
         Update(0);
     }
 
@@ -82,66 +80,7 @@ internal sealed class ConsoleGlowButton
         glow.Update(0);
     }
 
-    // Every text in the content gets an empty host behind it so its glow renders underneath the glyphs:
-    // the text moves into a one-cell Grid (host + text) that takes its place and layout slot.
-    private void WrapTextContent()
-    {
-        if (button.Content is TextBlock direct)
-        {
-            button.Content = null;
-            button.Content = WrapText(direct);
-            return;
-        }
-        if (button.Content is not Panel root) return;
-        var texts = new List<(Panel Parent, TextBlock Text)>();
-        var stack = new Stack<Panel>();
-        stack.Push(root);
-        while (stack.Count > 0)
-        {
-            var panel = stack.Pop();
-            foreach (var child in panel.Children)
-            {
-                if (child is TextBlock text) texts.Add((panel, text));
-                else if (child is Panel inner) stack.Push(inner);
-            }
-        }
-        foreach (var (parent, text) in texts)
-        {
-            int index = parent.Children.IndexOf(text);
-            int column = Grid.GetColumn(text), row = Grid.GetRow(text);
-            parent.Children.RemoveAt(index);
-            var cell = WrapText(text);
-            Grid.SetColumn(cell, column);
-            Grid.SetRow(cell, row);
-            Grid.SetColumn(text, 0);
-            Grid.SetRow(text, 0);
-            parent.Children.Insert(index, cell);
-        }
-    }
-
-    private Grid WrapText(TextBlock text)
-    {
-        var host = new Grid { IsHitTestVisible = false };
-        var cell = new Grid { VerticalAlignment = VerticalAlignment.Center };
-        // The alpha mask lays the glyphs out from the left of the text box. A wider box with centred
-        // text (fixed Width / MinWidth) would put the glow beside the glyphs, a shifted copy that reads
-        // as blur. Move the box size to the cell and let the text hug its glyphs in the middle.
-        if (text.TextAlignment is TextAlignment.Center or TextAlignment.Right)
-        {
-            cell.Width = text.Width;
-            cell.MinWidth = text.MinWidth;
-            text.Width = double.NaN;
-            text.MinWidth = 0;
-            text.HorizontalAlignment = text.TextAlignment == TextAlignment.Center ? HorizontalAlignment.Center : HorizontalAlignment.Right;
-            text.TextAlignment = TextAlignment.Left;
-        }
-        cell.Children.Add(host);
-        cell.Children.Add(text);
-        var layer = new ConsoleGlowLayer(host);
-        layer.Add(text, text.GetAlphaMask());
-        textGlows.Add(layer);
-        return cell;
-    }
+    private static readonly SolidColorBrush Transparent = new(Color.FromArgb(0, 0, 0, 0));
 
     private void Update(int durationMs)
     {
@@ -151,16 +90,14 @@ internal sealed class ConsoleGlowButton
         bool lit = enabled && (hover || pressed || active);
         button.Foreground = brush(!enabled ? "ConsoleGlowDisabled" : lit ? "ConsoleGlowText" : "ConsoleGlowMuted", theme);
 
-        // Only hover glows; switch-on / open-menu states show themselves through their icon or text.
-        float glow = enabled && hover && !pressed ? ConsoleGlowLayer.GlowOpacity : 0f;
-        // The glow always takes the lit icon colour.
-        // Dark theme glows white; light theme glows in the button's own colour.
-        var color = theme != ElementTheme.Light || brush("ConsoleGlowText", theme) is not SolidColorBrush solid
-            ? Color.FromArgb(255, 255, 255, 255)
-            : solid.Color;
-        var radii = theme == ElementTheme.Light ? ConsoleGlowLayer.LightRadii : ConsoleGlowLayer.DarkRadii;
-        foreach (var icon in Icons(button)) icon.SetGlow(color, glow, durationMs, radii);
-        foreach (var layer in textGlows) layer.Set(color, glow, durationMs, radii);
+        // Figma 2.0/Tool button, no glow: hover / pressed / selected (switch on, menu open) are background
+        // fills (ConsoleToolHover / ConsoleToolPressed / ConsoleToolSelected). Transparent
+        // rather than null at rest, so the whole button stays hit-testable.
+        button.Background = !enabled ? Transparent
+            : pressed ? brush("ConsoleToolPressed", theme)
+            : active ? brush("ConsoleToolSelected", theme)
+            : hover ? brush("ConsoleToolHover", theme)
+            : Transparent;
 
         SetScale(enabled && pressed ? PressedScale : 1f, durationMs);
     }
