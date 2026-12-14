@@ -1,8 +1,10 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Path = Microsoft.UI.Xaml.Shapes.Path;
+using Shape = Microsoft.UI.Xaml.Shapes.Shape;
 
 namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 
@@ -19,11 +21,12 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
 
     public static readonly DependencyProperty StrokeWidthProperty = DependencyProperty.Register(
         nameof(StrokeWidth), typeof(double), typeof(ConsoleStrokeIcon),
-        new PropertyMetadata(1.0, (d, _) => ((ConsoleStrokeIcon)d).ApplyBrushes()));
+        new PropertyMetadata(1.0, (d, _) => ((ConsoleStrokeIcon)d).ApplyThickness()));
 
     private readonly Canvas canvas = new() { IsHitTestVisible = false };
     private readonly List<(Path Path, bool Filled)> paths = [];
     private ConsoleIconKind kind;
+    private DependencyObject? brushSource;
 
     public ConsoleStrokeIcon()
     {
@@ -31,8 +34,8 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
         HorizontalAlignment = HorizontalAlignment.Center;
         VerticalAlignment = VerticalAlignment.Center;
         Content = canvas;
-        RegisterPropertyChangedCallback(ForegroundProperty, (_, _) => ApplyBrushes());
-        Loaded += (_, _) => ApplyBrushes();
+        Loaded += (_, _) => AttachBrushSource();
+        RegisterPropertyChangedCallback(ForegroundProperty, (_, _) => AttachBrushSource());
         Rebuild();
     }
 
@@ -84,28 +87,50 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
                 StrokeLineJoin = PenLineJoin.Round
             };
             paths.Add((path, part.Filled));
+            BindBrush(path, part.Filled);
             canvas.Children.Add(path);
         }
-        ApplyBrushes();
+        ApplyThickness();
     }
 
-    private void ApplyBrushes()
+    // WinUI raises no change notification (callback or binding) when an inherited Foreground changes,
+    // so an icon inside a Button would keep the brush it had when built, e.g. the disabled grey after the
+    // button is enabled again. The Button's ContentPresenter gets its Foreground set directly by the
+    // visual states, so bind to that instead, unless this icon has its own Foreground.
+    private void AttachBrushSource()
     {
-        var brush = Foreground;
-        foreach (var (path, filled) in paths)
+        DependencyObject? source = null;
+        if (ReadLocalValue(ForegroundProperty) == DependencyProperty.UnsetValue)
         {
-            if (filled)
+            for (var node = VisualTreeHelper.GetParent(this); node != null; node = VisualTreeHelper.GetParent(node))
             {
-                path.Fill = brush;
-                path.Stroke = null;
-                path.StrokeThickness = 0;
-            }
-            else
-            {
-                path.Fill = null;
-                path.Stroke = brush;
-                path.StrokeThickness = StrokeWidth;
+                if (node is ContentPresenter presenter) { source = presenter; break; }
+                if (node is Control control && control.ReadLocalValue(ForegroundProperty) != DependencyProperty.UnsetValue)
+                {
+                    source = control; break;
+                }
             }
         }
+        brushSource = source;
+        foreach (var (path, filled) in paths) BindBrush(path, filled);
+    }
+
+    private void BindBrush(Path path, bool filled)
+    {
+        var target = filled ? Shape.FillProperty : Shape.StrokeProperty;
+        var other = filled ? Shape.StrokeProperty : Shape.FillProperty;
+        path.ClearValue(other);
+        path.SetBinding(target, new Binding
+        {
+            Source = brushSource ?? this,
+            // Control and ContentPresenter both name the property "Foreground".
+            Path = new PropertyPath("Foreground")
+        });
+    }
+
+    private void ApplyThickness()
+    {
+        foreach (var (path, filled) in paths)
+            path.StrokeThickness = filled ? 0 : StrokeWidth;
     }
 }
