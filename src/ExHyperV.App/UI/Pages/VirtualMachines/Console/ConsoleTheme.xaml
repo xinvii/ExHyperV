@@ -39,7 +39,7 @@
             <SolidColorBrush x:Key="ConsoleStateActionBackground" Color="#B3FFFFFF"/>
             <SolidColorBrush x:Key="ConsoleStateActionBorder" Color="#0F000000"/>
             <SolidColorBrush x:Key="ConsoleGlowMuted" Color="#991A1A1A"/>
-            <SolidColorBrush x:Key="ConsoleGlowText" Color="#FF0CF000"/>
+            <SolidColorBrush x:Key="ConsoleGlowText" Color="#FF4CC2FF"/>
             <SolidColorBrush x:Key="ConsoleGlowDisabled" Color="#4D1A1A1A"/>
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>

@@ -12,7 +12,7 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 
 // Five-state icon button (Figma SubLens/IconButton · Video Glow), used with the GlowTool style: no fills.
 //   default  muted foreground (#AAAAAA dark), no glow
-//   hover    lit foreground (#EEEEEE dark, #0CF000 light) + two-layer glow in that same colour (blur 6 and 2)
+//   hover    lit foreground (#EEEEEE dark, #4CC2FF light) + two-layer glow in that same colour (blur 6 and 2)
 //   pressed  lit foreground, whole button scaled to 90% around the centre (strokes scale too), glow off
 //   active   (toggle buttons only) lit foreground + the same glow as hover, also without the pointer;
 //            switching it off under the pointer drops the hover look until the pointer re-enters

@@ -103,7 +103,7 @@
                         <local:ConsoleStrokeIcon Kind="CaretRight" IconSize="12" RenderTransformOrigin="0.5,0.5">
                             <local:ConsoleStrokeIcon.RenderTransform><RotateTransform/></local:ConsoleStrokeIcon.RenderTransform>
                         </local:ConsoleStrokeIcon>
-                        <TextBlock x:Name="ResolutionLabel" Width="66" TextAlignment="Center" FontSize="12" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock x:Name="ResolutionLabel" FontSize="12" Typography.NumeralAlignment="Tabular"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="AspectLockButton" Style="{StaticResource GlowTool}" Width="28" Click="OnAspectLock"><local:ConsoleStrokeIcon Kind="LockRatio"/></Button>
