@@ -26,6 +26,37 @@ public sealed partial class ConsoleWindow
     private static readonly SolidColorBrush VideoBackdrop = new(Color.FromArgb(255, 13, 13, 13));
     private static readonly SolidColorBrush TitleChromeBackdrop = new(Color.FromArgb(173, 32, 32, 32));
     private static readonly SolidColorBrush TransparentBackdrop = new(Color.FromArgb(0, 0, 0, 0));
+    // Background of a dropdown tool button while its menu is open (Figma 2.0/Tool button, expanded).
+    private static readonly SolidColorBrush ExpandedFill = new(Color.FromArgb(38, 150, 150, 150));
+    private const string DropdownTag = "ConsoleDropdown";
+    private static ResourceDictionary? consoleTheme;
+    private static ResourceDictionary ConsoleTheme => consoleTheme ??= new ResourceDictionary
+    {
+        Source = new Uri("ms-appx:///UI/Pages/VirtualMachines/Console/ConsoleTheme.xaml")
+    };
+
+    private static Brush ConsoleBrush(string key, ElementTheme theme) =>
+        (Brush)((ResourceDictionary)ConsoleTheme.ThemeDictionaries[theme == ElementTheme.Light ? "Light" : "Dark"])[key];
+
+    // Keeps a dropdown tool button in its "expanded" look while its flyout is open.
+    private static void TrackExpanded(FrameworkElement anchor, FlyoutBase flyout)
+    {
+        if (anchor is not Control { Tag: DropdownTag } control) return;
+        object previous = DependencyProperty.UnsetValue;
+        flyout.Opened += (_, _) =>
+        {
+            previous = control.ReadLocalValue(Control.BackgroundProperty);
+            control.Background = ExpandedFill;
+        };
+        flyout.Closed += (_, _) =>
+        {
+            if (previous == DependencyProperty.UnsetValue) control.ClearValue(Control.BackgroundProperty);
+            else control.SetValue(Control.BackgroundProperty, previous);
+        };
+    }
+
+    private (int Width, int Height)? RememberedDisplaySize() =>
+        Preferences.TryGetValue(vm.Id, out var remembered) ? remembered.FixedSize ?? remembered.Size : null;
 
     private static void Tip(FrameworkElement control, string text)
     {
@@ -82,6 +113,10 @@ public sealed partial class ConsoleWindow
         string displayedBackend = connecting ? sessionState.Target.ToString() : (sessionState.ActiveBackend ?? sessionState.Target.ToString());
         bool showingEnhanced = connecting ? TargetEnhanced : IsEnhanced;
         var displayedSize = liveSize ?? (showingEnhanced ? ResolvePreferredEnhancedSize() : (connecting ? switchPreservedSize : null));
+        // Not running or not connected: keep showing the last resolution, greyed like a disabled button,
+        // instead of leaving a bare arrow. Prefer what this window last showed, then the remembered per-VM display.
+        bool lastSizeOnly = displayedSize == null && !connecting && (!running || !connected);
+        if (lastSizeOnly) displayedSize = lastLiveSize ?? RememberedDisplaySize() ?? (1920, 1080);
         if (displayedSize is { } size)
         {
             ResolutionLabel.Text = CapsuleResolutionLabel.Text = L10n.Format("Console_Size", size.Width, size.Height);
@@ -94,7 +129,7 @@ public sealed partial class ConsoleWindow
         }
         bool canResize = running && connected && CanChangeDisplay && (DisplayModes != null || connection?.Video?.SupportsResize == true);
         Resolution.IsEnabled = CapsuleResolution.IsEnabled = canResize;
-        if (!canResize && displayedSize != null)
+        if (!canResize && displayedSize != null && !lastSizeOnly)
         {
             ResolutionLabel.Foreground = CapsuleResolutionLabel.Foreground = ReadoutForeground;
         }
@@ -328,9 +363,12 @@ public sealed partial class ConsoleWindow
     private CompactMenuOption AsyncMenuOption(string label, bool selected, bool enabled, Func<Task> onClick, string? tooltip = null, bool separatorAfter = false) =>
         new(label, selected, enabled, () => _ = UiEvent.RunAsync(onClick, Notify), tooltip, separatorAfter);
 
-    private static Style CreateCompactFlyoutPresenterStyle()
+    private static Style CreateCompactFlyoutPresenterStyle(ElementTheme theme)
     {
         var presenterStyle = new Style(typeof(FlyoutPresenter));
+        presenterStyle.Setters.Add(new Setter(Control.BackgroundProperty, ConsoleBrush("ConsoleFlyoutBackground", theme)));
+        presenterStyle.Setters.Add(new Setter(Control.BorderBrushProperty, ConsoleBrush("ConsoleFlyoutBorder", theme)));
+        presenterStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
         presenterStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(4)));
         presenterStyle.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 0.0));
         presenterStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0.0));
@@ -338,11 +376,13 @@ public sealed partial class ConsoleWindow
         return presenterStyle;
     }
 
-    private static StackPanel BuildCompactMenuPanel(IEnumerable<CompactMenuOption> options, Action? dismiss = null, List<ToolTip>? ownedTips = null)
+    private static StackPanel BuildCompactMenuPanel(IEnumerable<CompactMenuOption> options, Action? dismiss = null,
+        List<ToolTip>? ownedTips = null, ElementTheme theme = ElementTheme.Dark)
     {
-        var panel = new StackPanel { Spacing = 2 };
+        var panel = new StackPanel { Spacing = 2, RequestedTheme = theme };
         var itemStyle = Application.Current.Resources["VmSelectorButtonStyle"] as Style;
-        var dividerBrush = Application.Current.Resources["DividerStrokeColorDefaultBrush"] as Brush;
+        var dividerBrush = ConsoleBrush("ConsoleMenuSeparator", theme);
+        var textBrush = ConsoleBrush("ConsoleMenuText", theme);
         foreach (var option in options)
         {
             var labelText = new TextBlock
@@ -351,15 +391,13 @@ public sealed partial class ConsoleWindow
                 FontSize = 12.5,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            ConsoleStrokeIcon? strokeIcon = null;
-            FontIcon? glyphIcon = null;
             object buttonContent;
             if (option.Icon != ConsoleIconKind.None || !string.IsNullOrEmpty(option.IconGlyph))
             {
                 FrameworkElement leadingIcon;
                 if (option.Icon != ConsoleIconKind.None)
                 {
-                    leadingIcon = strokeIcon = new ConsoleStrokeIcon
+                    leadingIcon = new ConsoleStrokeIcon
                     {
                         Kind = option.Icon,
                         IconSize = 15,
@@ -368,7 +406,7 @@ public sealed partial class ConsoleWindow
                 }
                 else
                 {
-                    leadingIcon = glyphIcon = new FontIcon
+                    leadingIcon = new FontIcon
                     {
                         Glyph = option.IconGlyph,
                         FontFamily = option.IconFontFamily ?? AppFonts.FluentSystem,
@@ -379,7 +417,7 @@ public sealed partial class ConsoleWindow
                 var contentPanel = new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
-                    Spacing = 8,
+                    Spacing = 10,
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 contentPanel.Children.Add(leadingIcon);
@@ -397,7 +435,9 @@ public sealed partial class ConsoleWindow
                 Height = 30,
                 MinWidth = 0,
                 MinHeight = 0,
-                Padding = new Thickness(10, 0, 10, 0),
+                // Figma 2.0/Menu item: icon ~8 from the left edge, 10 between icon and text.
+                Padding = buttonContent is StackPanel ? new Thickness(8, 0, 10, 0) : new Thickness(10, 0, 10, 0),
+                Foreground = textBrush,
                 Background = option.Selected ? SelectedFill : null,
                 IsEnabled = option.Enabled,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -405,9 +445,8 @@ public sealed partial class ConsoleWindow
             };
             if (option.IsDanger)
             {
+                // Danger items: red text only; the icon keeps the normal foreground.
                 labelText.Foreground = DangerRedBrush;
-                if (strokeIcon != null) strokeIcon.Foreground = DangerRedBrush;
-                if (glyphIcon != null) glyphIcon.Foreground = DangerRedBrush;
             }
             bool showInfoBadge = !option.Enabled && !string.IsNullOrWhiteSpace(option.Tooltip);
             if (!showInfoBadge && !string.IsNullOrWhiteSpace(option.Tooltip)) Tip(button, option.Tooltip);
@@ -417,7 +456,7 @@ public sealed partial class ConsoleWindow
                 var row = new Grid { ColumnSpacing = 0 };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                button.Padding = new Thickness(10, 0, 2, 0);
+                button.Padding = new Thickness(button.Padding.Left, 0, 2, 0);
                 row.Children.Add(button);
 
                 var infoIcon = new ConsoleStrokeIcon
@@ -492,7 +531,8 @@ public sealed partial class ConsoleWindow
 
     private static void ShowCompactFlyout(FrameworkElement anchor, IEnumerable<CompactMenuOption> options, Action? onClosed = null)
     {
-        var presenterStyle = CreateCompactFlyoutPresenterStyle();
+        var theme = anchor.ActualTheme;
+        var presenterStyle = CreateCompactFlyoutPresenterStyle(theme);
         var ownedTips = new List<ToolTip>();
         void CloseTips()
         {
@@ -500,7 +540,7 @@ public sealed partial class ConsoleWindow
         }
         Flyout? flyout = null;
         void Dismiss() { CloseTips(); flyout?.Hide(); }
-        var panel = BuildCompactMenuPanel(options, Dismiss, ownedTips);
+        var panel = BuildCompactMenuPanel(options, Dismiss, ownedTips, theme);
         flyout = new Flyout
         {
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
@@ -510,6 +550,7 @@ public sealed partial class ConsoleWindow
         };
         flyout.Closing += (_, _) => CloseTips();
         flyout.Closed += (_, _) => { CloseTips(); onClosed?.Invoke(); };
+        TrackExpanded(anchor, flyout);
         flyout.ShowAt(anchor);
     }
 
@@ -1091,12 +1132,14 @@ public sealed partial class ConsoleWindow
         switcherLoading = true;
         var token = pollLifetime.Token;
         var request = new VmQueryRequest((VmQueryField[])[VmIdentityFields.Name, VmIdentityFields.State, VmMetadataFields.Key, VmMetadataFields.Value]);
-        var list = new StackPanel { MinWidth = 220, MaxWidth = 420, Spacing = 2 };
+        var anchor = sender as FrameworkElement ?? Switcher;
+        var theme = anchor.ActualTheme;
+        var list = new StackPanel { MinWidth = 220, MaxWidth = 420, Spacing = 2, RequestedTheme = theme };
         var flyout = new Flyout
         {
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
             ShouldConstrainToRootBounds = false,
-            FlyoutPresenterStyle = CreateCompactFlyoutPresenterStyle(),
+            FlyoutPresenterStyle = CreateCompactFlyoutPresenterStyle(theme),
             Content = new ScrollViewer { MaxHeight = 400, Content = list }
         };
         IReadOnlyList<VmQueryRow> rows;
@@ -1168,8 +1211,7 @@ public sealed partial class ConsoleWindow
             }
             list.Children.Add(grid);
         }
-        var dividerBrush = Application.Current.Resources["DividerStrokeColorDefaultBrush"] as Brush;
-        list.Children.Add(new Border { Height = 1, Margin = new Thickness(4, 2, 4, 2), Background = dividerBrush });
+        list.Children.Add(new Border { Height = 1, Margin = new Thickness(4, 2, 4, 2), Background = ConsoleBrush("ConsoleMenuSeparator", theme) });
         var openMainContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         openMainContent.Children.Add(new FontIcon { Glyph = "\uE8A9", FontSize = 14, FontFamily = AppFonts.SegoeFluent });
         openMainContent.Children.Add(new TextBlock { Text = L10n.Get("Console_OpenMainWindow"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
@@ -1190,6 +1232,7 @@ public sealed partial class ConsoleWindow
             ((App)Application.Current).ShowMainWindow();
         };
         list.Children.Add(openMain);
-        flyout.ShowAt(sender as FrameworkElement ?? Switcher);
+        TrackExpanded(anchor, flyout);
+        flyout.ShowAt(anchor);
     }, Notify);
 }

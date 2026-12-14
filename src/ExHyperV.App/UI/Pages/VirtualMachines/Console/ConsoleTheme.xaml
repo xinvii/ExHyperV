@@ -1,0 +1,20 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Console window flyouts and menus (Figma 2.0/Flyout/*, 2.0/Menu item). Light values are placeholders
+         until the per-window theme work in step 5. -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="ConsoleFlyoutBackground" Color="#2C2C2C"/>
+            <SolidColorBrush x:Key="ConsoleFlyoutBorder" Color="#33000000"/>
+            <SolidColorBrush x:Key="ConsoleMenuSeparator" Color="#14FFFFFF"/>
+            <SolidColorBrush x:Key="ConsoleMenuText" Color="#FFFFFFFF"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="ConsoleFlyoutBackground" Color="#F9F9F9"/>
+            <SolidColorBrush x:Key="ConsoleFlyoutBorder" Color="#0F000000"/>
+            <SolidColorBrush x:Key="ConsoleMenuSeparator" Color="#141B1B1B"/>
+            <SolidColorBrush x:Key="ConsoleMenuText" Color="#FF1B1B1B"/>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

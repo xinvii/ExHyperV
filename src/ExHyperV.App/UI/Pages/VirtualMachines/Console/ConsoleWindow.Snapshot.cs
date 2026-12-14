@@ -141,8 +141,8 @@ public sealed partial class ConsoleWindow
                 target.SyncShortcutVisibility();
                 target.Tile.Background = SelectedFill;
                 Root.UpdateLayout();
-                var panel = BuildCompactMenuPanel(BuildAppShortcutOptions(target.App));
                 var menuTheme = theme ?? Root.ActualTheme;
+                var panel = BuildCompactMenuPanel(BuildAppShortcutOptions(target.App), theme: menuTheme);
                 var card = new Border
                 {
                     RequestedTheme = menuTheme,
@@ -230,23 +230,22 @@ public sealed partial class ConsoleWindow
             Activate();
             Root.UpdateLayout();
             // Use the live menu order. Only availability and selection are simulated.
+            // The snapshot can request a theme different from the running app.
+            // Its detached popup cannot inherit the console's themed resources.
+            var menuTheme = theme ?? Root.ActualTheme;
             var panel = BuildCompactMenuPanel(SessionModeOptions().Select(option => option with
             {
                 Selected = option.Label == L10n.Get("Settings_Enhanced"),
                 Enabled = true,
                 Tooltip = null,
                 OnClick = static () => { }
-            }));
-            // The snapshot can request a theme different from the running app.
-            // Its detached popup cannot inherit the console's themed resources.
-            var menuTheme = theme ?? Root.ActualTheme;
+            }), theme: menuTheme);
+            // Mirror the real flyout presenter (CreateCompactFlyoutPresenterStyle).
             var card = new Border
             {
                 RequestedTheme = menuTheme,
-                Background = new SolidColorBrush(menuTheme == ElementTheme.Light
-                    ? Microsoft.UI.Colors.White : Windows.UI.Color.FromArgb(255, 44, 44, 44)),
-                BorderBrush = new SolidColorBrush(menuTheme == ElementTheme.Light
-                    ? Windows.UI.Color.FromArgb(31, 0, 0, 0) : Windows.UI.Color.FromArgb(38, 255, 255, 255)),
+                Background = ConsoleBrush("ConsoleFlyoutBackground", menuTheme),
+                BorderBrush = ConsoleBrush("ConsoleFlyoutBorder", menuTheme),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(4),

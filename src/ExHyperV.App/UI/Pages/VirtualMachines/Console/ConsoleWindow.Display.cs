@@ -73,6 +73,8 @@ public sealed partial class ConsoleWindow
     private long switchFreezeToken;
     private bool switchFreezeActive;
     private (int Width, int Height)? switchPreservedSize;
+    // Last guest resolution actually shown in this window; kept after the VM stops so the toolbar can show it greyed.
+    private (int Width, int Height)? lastLiveSize;
     private Microsoft.UI.Xaml.Media.Animation.Storyboard? switchFadeStoryboard;
     private Microsoft.UI.Xaml.Media.Animation.Storyboard? switchOverlayFadeStoryboard;
     private ConsoleRelativeMouseHost? relativeMouseHost;
@@ -284,7 +286,7 @@ public sealed partial class ConsoleWindow
     private void SetFrameSize(int width, int height)
     {
         if (liveSize == (width, height)) return;
-        liveSize = (width, height);
+        liveSize = lastLiveSize = (width, height);
         if (resizeFreezeActive || resizeTargetSize != null)
         {
             if (resizeTargetSize is not { } expected ||
