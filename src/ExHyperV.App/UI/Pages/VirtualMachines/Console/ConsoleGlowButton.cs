@@ -12,7 +12,7 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 
 // Five-state icon button (Figma SubLens/IconButton · Video Glow), used with the GlowTool style: no fills.
 //   default  muted foreground (#AAAAAA dark), no glow
-//   hover    lit foreground (#EEEEEE dark, #4CC2FF light) + two-layer glow in that same colour (blur 6 and 2)
+//   hover    lit foreground (#EEEEEE dark, #4CC2FF light) + two-layer glow in that same colour (dark r6 + r2, light r3 + r1)
 //   pressed  lit foreground, whole button scaled to 90% around the centre (strokes scale too), glow off
 //   active   (toggle buttons only) lit foreground + the same glow as hover, also without the pointer;
 //            switching it off under the pointer drops the hover look until the pointer re-enters
@@ -106,8 +106,9 @@ internal sealed class ConsoleGlowButton
         float glow = enabled && (hover || active) && !pressed ? 1f : 0f;
         // The glow always takes the lit icon colour.
         var color = brush("ConsoleGlowText", theme) is SolidColorBrush solid ? solid.Color : Color.FromArgb(255, 255, 255, 255);
-        foreach (var icon in Icons(button)) icon.SetGlow(color, glow, durationMs);
-        foreach (var layer in textGlows) layer.Set(color, glow, durationMs);
+        var radii = theme == ElementTheme.Light ? ConsoleGlowLayer.LightRadii : ConsoleGlowLayer.DarkRadii;
+        foreach (var icon in Icons(button)) icon.SetGlow(color, glow, durationMs, radii);
+        foreach (var layer in textGlows) layer.Set(color, glow, durationMs, radii);
 
         SetScale(enabled && pressed ? PressedScale : 1f, durationMs);
     }

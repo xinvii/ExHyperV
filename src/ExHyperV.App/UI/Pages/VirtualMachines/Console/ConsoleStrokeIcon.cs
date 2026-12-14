@@ -27,7 +27,7 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
     // Empty first child of the canvas: the glow is hosted here so it renders behind the strokes.
     private readonly Canvas glowHost = new() { IsHitTestVisible = false };
     private ConsoleGlowLayer? glow;
-    private (Windows.UI.Color Color, float Opacity) glowState;
+    private (Windows.UI.Color Color, float Opacity, (float, float) Radii) glowState;
     private readonly List<(Path Path, bool Filled)> paths = [];
     private ConsoleIconKind kind;
     private DependencyObject? brushSource;
@@ -105,7 +105,7 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
     }
 
     // Soft glow behind the strokes (ConsoleGlowButton); opacity 0 hides it.
-    internal void SetGlow(Windows.UI.Color color, float opacity, int durationMs)
+    internal void SetGlow(Windows.UI.Color color, float opacity, int durationMs, (float Outer, float Inner) radii)
     {
         if (glow == null)
         {
@@ -113,9 +113,9 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
             glow = new ConsoleGlowLayer(glowHost);
             foreach (var (path, _) in paths) glow.Add(path, path.GetAlphaMask());
         }
-        if (glowState == (color, opacity)) return;
-        glowState = (color, opacity);
-        glow.Set(color, opacity, durationMs);
+        if (glowState == (color, opacity, radii)) return;
+        glowState = (color, opacity, radii);
+        glow.Set(color, opacity, durationMs, radii);
     }
 
     // WinUI raises no change notification (callback or binding) when an inherited Foreground changes,

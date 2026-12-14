@@ -7,11 +7,14 @@ using Windows.UI;
 namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 
 // Glow drawn behind icon strokes or text (Figma IconButton · Video Glow): two composition DropShadows per
-// source element, offset 0 at full opacity, a soft outer one (blur 6) and a tight inner edge (blur 2),
+// source element, offset 0 at full opacity, a soft outer one and a tight inner edge (radii per theme, see Radii),
 // masked by the element's own alpha mask and hosted on an empty element that sits behind the sources.
 internal sealed class ConsoleGlowLayer
 {
-    private static readonly float[] BlurRadii = [6f, 2f];
+    // Figma drop-shadow radius maps 1:1 to DropShadow.BlurRadius. Dark r6 + r2; light r3 + r1.
+    internal static readonly (float Outer, float Inner) DarkRadii = (6f, 2f);
+    internal static readonly (float Outer, float Inner) LightRadii = (3f, 1f);
+    private (float Outer, float Inner) radii = DarkRadii;
 
     private readonly FrameworkElement host;
     private readonly Compositor compositor;
@@ -37,7 +40,7 @@ internal sealed class ConsoleGlowLayer
 
     internal void Add(FrameworkElement source, CompositionBrush mask)
     {
-        foreach (float blur in BlurRadii)
+        foreach (float blur in new[] { radii.Outer, radii.Inner })
         {
             var shadow = compositor.CreateDropShadow();
             shadow.Mask = mask;
@@ -55,8 +58,14 @@ internal sealed class ConsoleGlowLayer
     }
 
     // opacity 0 hides the glow; the change is animated over durationMs.
-    internal void Set(Color glowColor, float opacity, int durationMs)
+    internal void Set(Color glowColor, float opacity, int durationMs, (float Outer, float Inner) glowRadii)
     {
+        if (glowRadii != radii)
+        {
+            radii = glowRadii;
+            // Items are added in (outer, inner) pairs.
+            for (int i = 0; i < items.Count; i++) items[i].Shadow.BlurRadius = i % 2 == 0 ? radii.Outer : radii.Inner;
+        }
         if (glowColor != color)
         {
             color = glowColor;
