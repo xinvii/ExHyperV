@@ -20,8 +20,8 @@
             <SolidColorBrush x:Key="ConsoleStateActionBorder" Color="#00000000"/>
             <!-- Figma SubLens/IconButton · Video Glow (dark). -->
             <SolidColorBrush x:Key="ConsoleGlowMuted" Color="#AAAAAA"/>
+            <!-- Lit icon colour; the glow always uses the icon's own colour. -->
             <SolidColorBrush x:Key="ConsoleGlowText" Color="#EEEEEE"/>
-            <SolidColorBrush x:Key="ConsoleGlowColor" Color="#EEEEEE"/>
             <SolidColorBrush x:Key="ConsoleGlowDisabled" Color="#666666"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
@@ -39,8 +39,7 @@
             <SolidColorBrush x:Key="ConsoleStateActionBackground" Color="#B3FFFFFF"/>
             <SolidColorBrush x:Key="ConsoleStateActionBorder" Color="#0F000000"/>
             <SolidColorBrush x:Key="ConsoleGlowMuted" Color="#991A1A1A"/>
-            <SolidColorBrush x:Key="ConsoleGlowText" Color="#FF1A1A1A"/>
-            <SolidColorBrush x:Key="ConsoleGlowColor" Color="#FF22C55E"/>
+            <SolidColorBrush x:Key="ConsoleGlowText" Color="#FF0CF000"/>
             <SolidColorBrush x:Key="ConsoleGlowDisabled" Color="#4D1A1A1A"/>
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>

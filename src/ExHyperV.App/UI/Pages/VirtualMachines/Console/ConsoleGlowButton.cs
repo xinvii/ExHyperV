@@ -12,9 +12,9 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 
 // Five-state icon button (Figma SubLens/IconButton · Video Glow), used with the GlowTool style: no fills.
 //   default  muted foreground (#AAAAAA dark), no glow
-//   hover    text foreground (#EEEEEE) + two-layer glow (blur 6 and 2; white in dark, green in light)
-//   pressed  text foreground, whole button scaled to 90% around the centre (strokes scale too), no glow
-//   active   (toggle buttons only) text foreground, no glow
+//   hover    lit foreground (#EEEEEE dark, #0CF000 light) + two-layer glow in that same colour (blur 6 and 2)
+//   pressed  lit foreground, whole button scaled to 90% around the centre (strokes scale too), glow off
+//   active   (toggle buttons only) lit foreground + the same glow as hover, also without the pointer
 //   disabled #666666 dark, no glow, no interaction
 // Hover in/out and release ease out over 120 ms; press eases out over 80 ms.
 internal sealed class ConsoleGlowButton
@@ -97,8 +97,9 @@ internal sealed class ConsoleGlowButton
         bool lit = enabled && (hovered || pressed || active);
         button.Foreground = brush(!enabled ? "ConsoleGlowDisabled" : lit ? "ConsoleGlowText" : "ConsoleGlowMuted", theme);
 
-        float glow = enabled && hovered && !pressed ? 1f : 0f;
-        var color = brush("ConsoleGlowColor", theme) is SolidColorBrush solid ? solid.Color : Color.FromArgb(255, 255, 255, 255);
+        float glow = enabled && (hovered || active) && !pressed ? 1f : 0f;
+        // The glow always takes the lit icon colour.
+        var color = brush("ConsoleGlowText", theme) is SolidColorBrush solid ? solid.Color : Color.FromArgb(255, 255, 255, 255);
         foreach (var icon in Icons(button)) icon.SetGlow(color, glow, durationMs);
         foreach (var layer in textGlows) layer.Set(color, glow, durationMs);
 
