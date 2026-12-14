@@ -409,7 +409,23 @@ public sealed partial class ConsoleWindow
         string? IconGlyph = null,
         FontFamily? IconFontFamily = null,
         bool IsDanger = false,
-        ConsoleIconKind Icon = ConsoleIconKind.None);
+        ConsoleIconKind Icon = ConsoleIconKind.None,
+        string? Trailing = null);
+
+    // Figma resolution menu: each size carries its aspect ratio on the right ("16 : 9").
+    private static CompactMenuOption WithAspect(CompactMenuOption option, int width, int height) =>
+        option with { Trailing = AspectText(width, height) };
+
+    internal static string AspectText(int width, int height)
+    {
+        if (width <= 0 || height <= 0) return "";
+        double ratio = (double)width / height;
+        foreach (var (w, h) in ((int, int)[])[(16, 9), (16, 10), (4, 3), (5, 4), (3, 2), (21, 9), (32, 9)])
+            if (Math.Abs(ratio / ((double)w / h) - 1) < 0.015) return $"{w} : {h}";
+        int a = width, b = height;
+        while (b != 0) (a, b) = (b, a % b);
+        return $"{width / a} : {height / a}";
+    }
 
     private CompactMenuOption AsyncMenuOption(string label, bool selected, bool enabled, Func<Task> onClick, string? tooltip = null, bool separatorAfter = false) =>
         new(label, selected, enabled, () => _ = UiEvent.RunAsync(onClick, Notify), tooltip, separatorAfter);
@@ -479,6 +495,24 @@ public sealed partial class ConsoleWindow
             {
                 buttonContent = labelText;
             }
+            if (!string.IsNullOrEmpty(option.Trailing))
+            {
+                var withTrailing = new Grid { ColumnSpacing = 12 };
+                withTrailing.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                withTrailing.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                withTrailing.Children.Add((UIElement)buttonContent);
+                var trailing = new TextBlock
+                {
+                    Text = option.Trailing,
+                    FontSize = 12.5,
+                    Opacity = 0.6,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Right
+                };
+                Grid.SetColumn(trailing, 1);
+                withTrailing.Children.Add(trailing);
+                buttonContent = withTrailing;
+            }
             var button = new Button
             {
                 Content = buttonContent,
@@ -492,7 +526,7 @@ public sealed partial class ConsoleWindow
                 Background = option.Selected ? SelectedFill : null,
                 IsEnabled = option.Enabled,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Left
+                HorizontalContentAlignment = string.IsNullOrEmpty(option.Trailing) ? HorizontalAlignment.Left : HorizontalAlignment.Stretch
             };
             if (option.IsDanger)
             {
@@ -591,7 +625,11 @@ public sealed partial class ConsoleWindow
         }
         Flyout? flyout = null;
         void Dismiss() { CloseTips(); flyout?.Hide(); }
-        var panel = BuildCompactMenuPanel(options, Dismiss, ownedTips, theme);
+        var list = options as IReadOnlyCollection<CompactMenuOption> ?? options.ToList();
+        options = list;
+        var panel = BuildCompactMenuPanel(list, Dismiss, ownedTips, theme);
+        // Figma resolution menu: panel 160 wide (items 160 - 2 x (border 1 + padding 4)).
+        if (list.Any(o => !string.IsNullOrEmpty(o.Trailing))) panel.Width = 160 - 2 * MenuContentInset;
         flyout = new Flyout
         {
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
@@ -696,7 +734,7 @@ public sealed partial class ConsoleWindow
                 ShowExternalResolutionMenu(controls, choices, anchor);
                 return;
             }
-            ShowCompactFlyout(anchor, choices.DistinctBy(mode => (mode.Width, mode.Height)).Select(mode => AsyncMenuOption(
+            ShowCompactFlyout(anchor, choices.DistinctBy(mode => (mode.Width, mode.Height)).Select(mode => WithAspect(AsyncMenuOption(
                 L10n.Format("Console_SizeChoice", mode.Width, mode.Height),
                 (mode.Width, mode.Height) == current, true, async () =>
                 {
@@ -717,7 +755,7 @@ public sealed partial class ConsoleWindow
                     RememberDisplay();
                     Render();
                     FocusGuestSurface();
-                })));
+                }), mode.Width, mode.Height)));
             return;
         }
         var menuOptions = new List<CompactMenuOption>(Resolutions.Length + 1)
@@ -810,7 +848,7 @@ public sealed partial class ConsoleWindow
         foreach (var mode in choices.DistinctBy(mode => (mode.Width, mode.Height)))
         {
             var size = (mode.Width, mode.Height);
-            options.Add(AsyncMenuOption(L10n.Format("Console_SizeChoice", size.Width, size.Height), fixedSize == size, true, async () =>
+            options.Add(WithAspect(AsyncMenuOption(L10n.Format("Console_SizeChoice", size.Width, size.Height), fixedSize == size, true, async () =>
             {
                 if (!await AcquireDisplayControlOnClickAsync(controls)) return;
                 ResetWindowFit();
@@ -824,7 +862,7 @@ public sealed partial class ConsoleWindow
                 }
                 else EnqueueExternalDisplayResize(controls.Connection, size.Width, size.Height, scale, dynamic: false, userInitiated: true);
                 FocusGuestSurface();
-            }));
+            }), size.Width, size.Height));
         }
         ShowCompactFlyout(anchor, options);
     }

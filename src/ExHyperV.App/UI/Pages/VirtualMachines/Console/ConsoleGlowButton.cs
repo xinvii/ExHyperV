@@ -123,6 +123,18 @@ internal sealed class ConsoleGlowButton
     {
         var host = new Grid { IsHitTestVisible = false };
         var cell = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        // The alpha mask lays the glyphs out from the left of the text box. A wider box with centred
+        // text (fixed Width / MinWidth) would put the glow beside the glyphs, a shifted copy that reads
+        // as blur. Move the box size to the cell and let the text hug its glyphs in the middle.
+        if (text.TextAlignment is TextAlignment.Center or TextAlignment.Right)
+        {
+            cell.Width = text.Width;
+            cell.MinWidth = text.MinWidth;
+            text.Width = double.NaN;
+            text.MinWidth = 0;
+            text.HorizontalAlignment = text.TextAlignment == TextAlignment.Center ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+            text.TextAlignment = TextAlignment.Left;
+        }
         cell.Children.Add(host);
         cell.Children.Add(text);
         var layer = new ConsoleGlowLayer(host);
@@ -139,7 +151,7 @@ internal sealed class ConsoleGlowButton
         bool lit = enabled && (hover || pressed || active);
         button.Foreground = brush(!enabled ? "ConsoleGlowDisabled" : lit ? "ConsoleGlowText" : "ConsoleGlowMuted", theme);
 
-        float glow = enabled && (hover || active) && !pressed ? 1f : 0f;
+        float glow = enabled && (hover || active) && !pressed ? (theme == ElementTheme.Light ? ConsoleGlowLayer.LightOpacity : 1f) : 0f;
         // The glow always takes the lit icon colour.
         var color = brush("ConsoleGlowText", theme) is SolidColorBrush solid ? solid.Color : Color.FromArgb(255, 255, 255, 255);
         var radii = theme == ElementTheme.Light ? ConsoleGlowLayer.LightRadii : ConsoleGlowLayer.DarkRadii;
@@ -164,7 +176,16 @@ internal sealed class ConsoleGlowButton
         var animation = compositor.CreateVector3KeyFrameAnimation();
         animation.InsertKeyFrame(1f, end, ConsoleGlowLayer.EaseOut(compositor));
         animation.Duration = TimeSpan.FromMilliseconds(durationMs);
+        // Once back at rest, drop the animation and pin Scale to exactly 1 so nothing stays resampled.
+        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
         visual.StartAnimation("Scale", animation);
+        batch.End();
+        batch.Completed += (_, _) =>
+        {
+            if (scale != target) return;
+            visual.StopAnimation("Scale");
+            visual.Scale = end;
+        };
     }
 
     private static IEnumerable<ConsoleStrokeIcon> Icons(DependencyObject root)

@@ -235,6 +235,8 @@ public sealed partial class ConsoleWindow
             ConsoleGlowButton.ForceState(Audio, hover: true, press: false);
             ConsoleGlowButton.ForceState(Screenshot, hover: true, press: true);
             ConsoleGlowButton.ForceState(SessionMode, hover: true, press: false);
+            Zoom.IsEnabled = true;
+            ConsoleGlowButton.ForceState(Zoom, hover: true, press: false);
         }
         else if (key is "console-power-menu" or "console-resolution-menu")
         {
@@ -252,8 +254,10 @@ public sealed partial class ConsoleWindow
             {
                 // The fixture cannot resize the guest, so open the same compact menu with sample sizes.
                 var sizes = ((int, int)[])[(3840, 2160), (2560, 1440), (1920, 1080), (1600, 900), (1366, 768), (1280, 720)];
-                ShowCompactFlyout(Resolution, sizes.Select(size => new CompactMenuOption(
-                    L10n.Format("Console_SizeChoice", size.Item1, size.Item2), size == (1920, 1080), true, () => { })));
+                var sample = new List<CompactMenuOption> { new(L10n.Get("Common_Auto"), false, true, () => { }, SeparatorAfter: true) };
+                sample.AddRange(sizes.Select(size => WithAspect(new CompactMenuOption(
+                    L10n.Format("Console_SizeChoice", size.Item1, size.Item2), size == (1920, 1080), true, () => { }), size.Item1, size.Item2)));
+                ShowCompactFlyout(Resolution, sample);
             }
             await Task.Delay(300);
         }
