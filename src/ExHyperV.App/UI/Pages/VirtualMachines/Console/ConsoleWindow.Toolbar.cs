@@ -436,16 +436,19 @@ public sealed partial class ConsoleWindow
     private CompactMenuOption AsyncMenuOption(string label, bool selected, bool enabled, Func<Task> onClick, string? tooltip = null, bool separatorAfter = false) =>
         new(label, selected, enabled, () => _ = UiEvent.RunAsync(onClick, Notify), tooltip, separatorAfter);
 
+    // The presenter is a bare transparent host: the card, its border and the Figma shadow come from
+    // ConsoleMenuSurface, so the system flyout shadow is switched off.
     private static Style CreateCompactFlyoutPresenterStyle(ElementTheme theme)
     {
         var presenterStyle = new Style(typeof(FlyoutPresenter));
-        presenterStyle.Setters.Add(new Setter(Control.BackgroundProperty, ConsoleBrush("ConsoleFlyoutBackground", theme)));
-        presenterStyle.Setters.Add(new Setter(Control.BorderBrushProperty, ConsoleBrush("ConsoleFlyoutBorder", theme)));
-        presenterStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
-        presenterStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(4)));
+        presenterStyle.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(Microsoft.UI.Colors.Transparent)));
+        presenterStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+        presenterStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
         presenterStyle.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 0.0));
         presenterStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0.0));
-        presenterStyle.Setters.Add(new Setter(Control.CornerRadiusProperty, new CornerRadius(8)));
+        presenterStyle.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty, double.PositiveInfinity));
+        presenterStyle.Setters.Add(new Setter(Control.CornerRadiusProperty, new CornerRadius(0)));
+        presenterStyle.Setters.Add(new Setter(FlyoutPresenter.IsDefaultShadowEnabledProperty, false));
         return presenterStyle;
     }
 
@@ -644,7 +647,7 @@ public sealed partial class ConsoleWindow
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
             ShouldConstrainToRootBounds = false,
             FlyoutPresenterStyle = presenterStyle,
-            Content = panel
+            Content = ConsoleMenuSurface.Wrap(panel, theme)
         };
         flyout.Closing += (_, _) => CloseTips();
         flyout.Closed += (_, _) => { CloseTips(); onClosed?.Invoke(); };
@@ -661,16 +664,13 @@ public sealed partial class ConsoleWindow
 
     // Opens a title-strip dropdown menu so its content lines up with the button's content; other
     // anchors keep the default placement.
+    // The card sits inside ConsoleMenuSurface.ShadowMargin, so the popup opens that much up and left.
     private static void ShowAligned(FlyoutBase flyout, FrameworkElement anchor, double? menuLeft)
     {
-        if (menuLeft is not { } left)
-        {
-            flyout.ShowAt(anchor);
-            return;
-        }
+        var margin = ConsoleMenuSurface.ShadowMargin;
         flyout.ShowAt(anchor, new FlyoutShowOptions
         {
-            Position = new Windows.Foundation.Point(left, anchor.ActualHeight + MenuGapBelow),
+            Position = new Windows.Foundation.Point((menuLeft ?? 0) - margin.Left, anchor.ActualHeight + MenuGapBelow - margin.Top),
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
             ShowMode = FlyoutShowMode.Standard
         });
@@ -1339,7 +1339,7 @@ public sealed partial class ConsoleWindow
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
             ShouldConstrainToRootBounds = false,
             FlyoutPresenterStyle = CreateCompactFlyoutPresenterStyle(theme),
-            Content = new ScrollViewer { MaxHeight = 400, Content = list }
+            Content = ConsoleMenuSurface.Wrap(new ScrollViewer { MaxHeight = 400, Content = list }, theme)
         };
         var itemStyle = Application.Current.Resources["VmSelectorButtonStyle"] as Style;
         bool reservePopColumn = targets.Any(t => !WindowsByVm.ContainsKey(t.Id));

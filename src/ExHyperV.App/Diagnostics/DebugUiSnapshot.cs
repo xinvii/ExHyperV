@@ -839,7 +839,10 @@ internal static partial class DebugUiSnapshot
 
         void Visit(DependencyObject node)
         {
-            if (node is MenuFlyoutPresenter or FlyoutPresenter)
+            // A presenter that is deliberately transparent (console menus draw their own card and shadow
+            // inside it) is left alone; painting it opaque would cover the shadow margin.
+            if (node is MenuFlyoutPresenter or FlyoutPresenter &&
+                ((Control)node).Background is not SolidColorBrush { Color.A: 0 })
             {
                 var ctrl = (Control)node;
                 var orig = ctrl.Background;

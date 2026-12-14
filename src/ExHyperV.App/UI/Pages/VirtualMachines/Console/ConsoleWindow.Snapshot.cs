@@ -277,40 +277,16 @@ public sealed partial class ConsoleWindow
         {
             Activate();
             Root.UpdateLayout();
-            // Use the live menu order. Only availability and selection are simulated.
-            // The snapshot can request a theme different from the running app.
-            // Its detached popup cannot inherit the console's themed resources.
-            var menuTheme = theme ?? Root.ActualTheme;
-            var panel = BuildCompactMenuPanel(SessionModeOptions().Select(option => option with
+            // The real menu (ShowCompactFlyout) with the live order; only availability and selection are simulated.
+            ShowCompactFlyout(SessionMode, SessionModeOptions().Select(option => option with
             {
                 Selected = option.Label == L10n.Get("Settings_Enhanced"),
                 Enabled = true,
                 Tooltip = null,
                 OnClick = static () => { }
-            }), theme: menuTheme);
-            // Mirror the real flyout presenter (CreateCompactFlyoutPresenterStyle).
-            var card = new Border
-            {
-                RequestedTheme = menuTheme,
-                Background = ConsoleBrush("ConsoleFlyoutBackground", menuTheme),
-                BorderBrush = ConsoleBrush("ConsoleFlyoutBorder", menuTheme),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(4),
-                Child = panel
-            };
-            var anchorPos = SessionMode.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, SessionMode.ActualHeight + 4));
-            var popup = new Popup
-            {
-                XamlRoot = Root.XamlRoot,
-                IsLightDismissEnabled = false,
-                HorizontalOffset = anchorPos.X,
-                VerticalOffset = anchorPos.Y,
-                Child = card,
-                IsOpen = true
-            };
-            _ = popup;
-            await Task.Delay(140);
+            }));
+            await Task.Delay(300);
+            DumpMenuMetrics(key);
         }
         else if (key == "console-power-confirm" && Root.XamlRoot != null)
         {
@@ -340,10 +316,10 @@ public sealed partial class ConsoleWindow
             foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot))
             {
                 if (popup.Child is not FrameworkElement child) continue;
-                var presenter = child as FlyoutPresenter ?? FindAll<FlyoutPresenter>(child).FirstOrDefault();
+                var presenter = FindAll<Border>(child).FirstOrDefault(b => b.Name == ConsoleMenuSurface.SurfaceName);
                 if (presenter == null) sb.AppendLine($"popup child {child.GetType().Name}");
                 if (presenter == null) continue;
-                var anchor = key switch { "console-power-menu" => (FrameworkElement)Power, "console-resolution-menu" => Resolution, _ => Switcher };
+                var anchor = key switch { "console-power-menu" => (FrameworkElement)Power, "console-resolution-menu" => Resolution, "console-session-menu" => SessionMode, _ => Switcher };
                 var p0 = presenter.TransformToVisual(anchor).TransformPoint(default);
                 sb.AppendLine($"panel width={presenter.ActualWidth:0.#} height={presenter.ActualHeight:0.#} left-from-button={p0.X:0.#} top-from-button-bottom={p0.Y - anchor.ActualHeight:0.#}");
                 foreach (var text in FindAll<TextBlock>(anchor)) 
