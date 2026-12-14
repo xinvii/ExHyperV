@@ -243,12 +243,17 @@ public sealed partial class ConsoleWindow
         {
             Activate();
             Root.UpdateLayout();
-            // The real menu builder with sample machines (the fixture has no live VM query).
+            // The real menu builder with the Figma sample machines (the fixture has no live VM query).
+            // Debug snapshot only: this window stands in for the current and the "already open" machine.
+            var openSample = Guid.NewGuid();
+            WindowsByVm.TryAdd(vm.Id, this);
+            WindowsByVm.TryAdd(openSample, this);
             ShowSwitcherMenu(Switcher,
             (VmListItem[])[
                 new VmListItem(vm.Id, vm.Name, VmState.Running, "") { OsIconName = "windows" },
-                new VmListItem(Guid.NewGuid(), "tdevm", VmState.Running, "") { OsIconName = "windows" },
-                new VmListItem(Guid.NewGuid(), "ubt2604", VmState.PoweredOff, "") { OsIconName = "ubuntu" },
+                new VmListItem(Guid.NewGuid(), "ubuntu-srv", VmState.Running, "") { OsIconName = "ubuntu" },
+                new VmListItem(openSample, "win11-dev", VmState.Running, "") { OsIconName = "windows" },
+                new VmListItem(Guid.NewGuid(), "win2025-lab", VmState.PoweredOff, "") { OsIconName = "windows" },
             ]);
             await Task.Delay(800);
             DumpMenuMetrics(key);

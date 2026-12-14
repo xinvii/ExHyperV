@@ -41,10 +41,21 @@ public sealed partial class ConsoleWindow
     internal static Brush ConsoleBrush(string key, ElementTheme theme) =>
         (Brush)((ResourceDictionary)ConsoleTheme.ThemeDictionaries[theme == ElementTheme.Light ? "Light" : "Dark"])[key];
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, object> LastMenuClose = new();
+
+    // True right after this button's menu closed: the click that closed it must not reopen it.
+    private static bool ReopenBlocked(FrameworkElement anchor) =>
+        LastMenuClose.TryGetValue(anchor, out var closed) && Environment.TickCount64 - (long)closed < 400;
+
     // Keeps a dropdown tool button in its "expanded" look while its flyout is open.
     private static void TrackExpanded(FrameworkElement anchor, FlyoutBase flyout)
     {
         if (anchor is not Control { Tag: DropdownTag } control) return;
+        // Let a press on the dropdown button itself reach it while its menu is open, so it shows the same
+        // press feedback as any other button; the menu still closes, and ReopenBlocked stops the click
+        // from opening it again.
+        flyout.OverlayInputPassThroughElement = anchor;
+        flyout.Closed += (_, _) => LastMenuClose.AddOrUpdate(anchor, Environment.TickCount64);
         object previous = DependencyProperty.UnsetValue;
         // Power menu: the power icon turns into a down caret while its menu is open.
         ConsoleStrokeIcon? caretSwapped = null;
@@ -625,6 +636,7 @@ public sealed partial class ConsoleWindow
 
     private static void ShowCompactFlyout(FrameworkElement anchor, IEnumerable<CompactMenuOption> options, Action? onClosed = null)
     {
+        if (ReopenBlocked(anchor)) return;
         var theme = anchor.ActualTheme;
         var presenterStyle = CreateCompactFlyoutPresenterStyle(theme);
         var ownedTips = new List<ToolTip>();
@@ -1306,6 +1318,7 @@ public sealed partial class ConsoleWindow
     private async void OnSwitcher(object sender, RoutedEventArgs args) => await UiEvent.RunAsync(async () =>
     {
         if (switcherLoading || !switchWork.IsCompleted || pollLifetime == null) return;
+        if (ReopenBlocked(sender as FrameworkElement ?? Switcher)) return;
         switcherLoading = true;
         var token = pollLifetime.Token;
         var request = new VmQueryRequest((VmQueryField[])[VmIdentityFields.Name, VmIdentityFields.State, VmMetadataFields.Key, VmMetadataFields.Value]);
@@ -1332,8 +1345,8 @@ public sealed partial class ConsoleWindow
     private void ShowSwitcherMenu(FrameworkElement anchor, IReadOnlyList<VmListItem> targets)
     {
         var theme = anchor.ActualTheme;
-        // Figma: panel 207 (rows 197 = select 165 + gap 2 + pop-out 30); MaxWidth lets long names grow.
-        var list = new StackPanel { MinWidth = 207 - 2 * MenuContentInset, MaxWidth = 420, Spacing = 2, RequestedTheme = theme };
+        // Figma 2.0/Flyout/VM switcher: panel 198, one 188 x 30 item per machine; MaxWidth lets long names grow.
+        var list = new StackPanel { MinWidth = 198 - 2 * MenuContentInset, MaxWidth = 420, Spacing = 2, RequestedTheme = theme };
         var flyout = new Flyout
         {
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
@@ -1342,25 +1355,23 @@ public sealed partial class ConsoleWindow
             Content = ConsoleMenuSurface.Wrap(new ScrollViewer { MaxHeight = 400, Content = list }, theme)
         };
         var itemStyle = Application.Current.Resources["VmSelectorButtonStyle"] as Style;
-        bool reservePopColumn = targets.Any(t => !WindowsByVm.ContainsKey(t.Id));
         foreach (var target in targets)
         {
             var id = target.Id;
             bool current = id == vm.Id, open = WindowsByVm.ContainsKey(id);
-            var grid = new Grid { ColumnSpacing = 2 };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            if (reservePopColumn)
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
-            // Figma row: OS icon at +8, name at +32 (16 + 8), status right edge 8 from the select area.
-            var content = new Grid { ColumnSpacing = 8 };
-            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            // Row (from the item's left): OS icon +8, name +32, status right edge +156, open-new icon 14
+            // at +165 inside a 24 x 24 click area (+160..+184), 4 to the item's right edge.
+            var content = new Grid();
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(MenuIconSize) });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
             content.Children.Add(new Image { Width = 16, Height = 16, Source = OsIconSource.Get(target.OsIconName), VerticalAlignment = VerticalAlignment.Center });
-            var name = new TextBlock { Text = target.Name, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            var name = new TextBlock { Text = target.Name, FontSize = 12.5, Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(name, 1);
             content.Children.Add(name);
-            var status = new TextBlock { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Opacity = .68,
+            var status = new TextBlock { FontSize = 11.5, Margin = new Thickness(8, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = .68,
                 Text = current ? L10n.Get("Console_Current") : open ? L10n.Get("Console_Open") : target.State };
             Grid.SetColumn(status, 2);
             content.Children.Add(status);
@@ -1371,36 +1382,46 @@ public sealed partial class ConsoleWindow
                 Height = 30,
                 MinWidth = 0,
                 MinHeight = 0,
-                Padding = new Thickness(SwitcherRowPadding, 0, SwitcherRowPadding, 0),
+                Padding = new Thickness(SwitcherRowPadding, 0, 4, 0),
                 Background = current ? SelectedFill : null,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
             Tip(select, target.Name);
             select.Click += (_, _) => { flyout.Hide(); RequestSwitch(target); };
-            grid.Children.Add(select);
             if (!open)
             {
+                // Inside the row, so hovering it keeps the whole row's hover; its own click does not
+                // reach the row.
                 var pop = new Button
                 {
                     Content = new ConsoleStrokeIcon { Kind = ConsoleIconKind.OpenNew, IconSize = 14 },
                     Style = itemStyle,
-                    Width = 30,
-                    Height = 30,
+                    Width = 24,
+                    Height = 24,
                     MinWidth = 0,
                     MinHeight = 0,
-                    Padding = new Thickness(0)
+                    CornerRadius = new CornerRadius(4),
+                    Padding = new Thickness(0),
+                    VerticalAlignment = VerticalAlignment.Center
                 };
                 Tip(pop, L10n.Get("Console_NewWindow"));
                 pop.Click += (_, _) => { flyout.Hide(); Open(target); };
-                Grid.SetColumn(pop, 1);
-                grid.Children.Add(pop);
+                Grid.SetColumn(pop, 3);
+                content.Children.Add(pop);
             }
-            list.Children.Add(grid);
+            list.Children.Add(select);
         }
         list.Children.Add(new Border { Height = 1, Margin = new Thickness(4, 2, 4, 2), Background = ConsoleBrush("ConsoleMenuSeparator", theme) });
-        var openMainContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = MenuIconGap, VerticalAlignment = VerticalAlignment.Center };
-        openMainContent.Children.Add(new FontIcon { Glyph = "\uE8A9", FontSize = MenuIconSize, FontFamily = AppFonts.SegoeFluent });
+        // Figma: the ExHyperV logo and text line up with the VM rows (icon +8, text +32).
+        var openMainContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        openMainContent.Children.Add(new Image
+        {
+            Width = MenuIconSize,
+            Height = MenuIconSize,
+            Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png")) { DecodePixelWidth = 48 },
+            VerticalAlignment = VerticalAlignment.Center
+        });
         openMainContent.Children.Add(new TextBlock { Text = L10n.Get("Console_OpenMainWindow"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
         var openMain = new Button
         {
@@ -1409,7 +1430,7 @@ public sealed partial class ConsoleWindow
             Height = 30,
             MinWidth = 0,
             MinHeight = 0,
-            Padding = new Thickness(MenuItemPadding, 0, MenuItemPadding, 0),
+            Padding = new Thickness(SwitcherRowPadding, 0, SwitcherRowPadding, 0),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left
         };
