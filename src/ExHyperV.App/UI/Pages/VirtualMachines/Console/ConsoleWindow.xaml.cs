@@ -50,6 +50,8 @@ public sealed partial class ConsoleWindow : Window
     private readonly DispatcherTimer fpsTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private int autoResizeAttempts;
     private static AppAppearance Appearance => ((App)Application.Current).Appearance;
+    // Title strip height in DIPs; matches the standard 32px caption buttons. Fallback before layout.
+    private const double TitleBarHeight = 32;
 
     private ConsoleWindow(VmListItem target)
     {
@@ -61,6 +63,7 @@ public sealed partial class ConsoleWindow : Window
         SetTitleBar(DragSpace);
         ApplyTaskbarIdentity();
         windowed = (OverlappedPresenter)AppWindow.Presenter;
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
         AppWindow.TitleBar.ButtonForegroundColor = Microsoft.UI.Colors.White;
         AppWindow.TitleBar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
         AppWindow.TitleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
@@ -561,7 +564,7 @@ public sealed partial class ConsoleWindow : Window
         if (w <= 0 || h <= 0) return;
 
         double scale = HostScaleFactor();
-        double titleDip = TitleStrip.ActualHeight > 0 ? TitleStrip.ActualHeight : 40;
+        double titleDip = TitleStrip.ActualHeight > 0 ? TitleStrip.ActualHeight : TitleBarHeight;
 
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         var outer = AppWindow.Size;
@@ -676,21 +679,31 @@ public sealed partial class ConsoleWindow : Window
         double inset = Math.Max(0, AppWindow.TitleBar.RightInset / scale);
         if (CaptionInset.Width.Value != inset) CaptionInset.Width = new GridLength(inset);
         const double MinDragDip = 56;
+        double trailing = TrailingActions.ActualWidth;
         if (Actions.ActualWidth > 0)
         {
-            double minClientDip = Math.Max(760, Math.Ceiling(Switcher.MinWidth + Actions.ActualWidth + inset + MinDragDip + 16));
+            double minClientDip = Math.Max(760, Math.Ceiling(Switcher.MinWidth + Actions.ActualWidth + trailing + inset + MinDragDip + 16));
             int frameW = AppWindow.Size.Width >= AppWindow.ClientSize.Width ? AppWindow.Size.Width - AppWindow.ClientSize.Width : 0;
             int minOuterPx = (int)Math.Ceiling(minClientDip * scale) + frameW;
             SetPreferredMinimumSize(minOuterPx);
         }
-        double limit = Math.Clamp(Root.ActualWidth - inset - Actions.ActualWidth - MinDragDip - 16, 96, 248);
+        double limit = Math.Clamp(Root.ActualWidth - inset - Actions.ActualWidth - trailing - MinDragDip - 16, 96, 248);
         if (Switcher.MaxWidth != limit) Switcher.MaxWidth = limit;
         var end = Actions.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(Actions.ActualWidth, 0));
-        int topPx = (int)Math.Round(5 * scale);
-        int bottomPx = (int)Math.Ceiling(Math.Max(0, TitleStrip.ActualHeight - 5) * scale);
-        RectInt32[] rects = !fullscreen && end.X > 0 && bottomPx > topPx
-            ? [new RectInt32(0, topPx, (int)Math.Ceiling(end.X * scale), bottomPx - topPx)]
-            : [];
+        int topPx = (int)Math.Round(1 * scale);
+        int bottomPx = (int)Math.Ceiling(Math.Max(0, TitleStrip.ActualHeight - 1) * scale);
+        var rectList = new List<RectInt32>(2);
+        if (!fullscreen && end.X > 0 && bottomPx > topPx)
+            rectList.Add(new RectInt32(0, topPx, (int)Math.Ceiling(end.X * scale), bottomPx - topPx));
+        if (!fullscreen && trailing > 0 && bottomPx > topPx)
+        {
+            // The right-hand button column sits outside the left block, so it needs its own passthrough rect.
+            var start = TrailingActions.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, 0));
+            int leftPx = (int)Math.Floor(start.X * scale);
+            int widthPx = (int)Math.Ceiling((start.X + trailing) * scale) - leftPx;
+            rectList.Add(new RectInt32(leftPx, topPx, widthPx, bottomPx - topPx));
+        }
+        RectInt32[] rects = [.. rectList];
         if (!interactiveRects.SequenceEqual(rects))
         {
             interactiveRects = rects;

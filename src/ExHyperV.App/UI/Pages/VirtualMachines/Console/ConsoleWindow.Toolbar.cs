@@ -37,7 +37,6 @@ public sealed partial class ConsoleWindow
     {
         Root.Language = L10n.UiCulture.Name;
         LocalizeLauncher();
-        Tip(PowerDrop, L10n.Get("Dash_MorePowerActions"));
         Tip(Resolution, L10n.Get("Console_Resolution"));
         Tip(CapsuleResolution, L10n.Get("Console_Resolution"));
         Tip(Zoom, L10n.Get("Console_Zoom"));
@@ -73,9 +72,8 @@ public sealed partial class ConsoleWindow
         // \u8FD0\u884C\u4E2D\u7535\u6E90\u6309\u94AE\u53EA\u5F39\u51FA\u7535\u6E90\u83DC\u5355\uFF0C\u4E0D\u76F4\u63A5\u6267\u884C\u5173\u673A / \u4FDD\u5B58\uFF0C\u907F\u514D\u8BEF\u89E6\uFF1B\u672A\u8FD0\u884C\u65F6\u4ECD\u4E3A\u4E00\u952E\u542F\u52A8\u3002
         PowerIcon.Kind = CapsulePowerIcon.Kind = !running ? ConsoleIconKind.Play : ConsoleIconKind.Power;
         bool turnOffPending = busyPower && activePowerAction == VmPowerAction.TurnOff;
-        PowerDrop.IsEnabled = running && !turnOffPending;
         Power.IsEnabled = running
-            ? PowerDrop.IsEnabled
+            ? !turnOffPending
             : !busyPower && powerState is VmState.PoweredOff or VmState.Saved or VmState.Suspended;
         CapsulePower.IsEnabled = Power.IsEnabled;
         string powerTip = L10n.Get(!running ? "Dash_Power_Start" : "Console_FsItem_Power");
@@ -804,7 +802,7 @@ public sealed partial class ConsoleWindow
         Add(VmPowerAction.Restart, "Dash_Power_Restart", ConsoleIconKind.Restart);
         Add(VmPowerAction.Suspend, "Dash_Power_Pause", ConsoleIconKind.Pause, separatorAfter: true);
         Add(VmPowerAction.TurnOff, "Dash_Power_ForceTurnOff", ConsoleIconKind.Power);
-        ShowCompactFlyout(sender as FrameworkElement ?? PowerDrop, options);
+        ShowCompactFlyout(sender as FrameworkElement ?? Power, options);
     }
 
     private void ApplyFullscreenBarVisibility()

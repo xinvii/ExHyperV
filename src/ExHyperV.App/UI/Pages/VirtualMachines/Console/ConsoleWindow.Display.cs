@@ -1248,7 +1248,7 @@ public sealed partial class ConsoleWindow
             return;
         double hostScale = HostScaleFactor();
         if (hostScale <= 0) return;
-        double titleH = TitleStrip.Visibility == Visibility.Visible ? (TitleStrip.ActualHeight > 0 ? TitleStrip.ActualHeight : 40.0) : 0.0;
+        double titleH = TitleStrip.Visibility == Visibility.Visible ? (TitleStrip.ActualHeight > 0 ? TitleStrip.ActualHeight : TitleBarHeight) : 0.0;
         double dipW = clientWidthPx / hostScale;
         double dipH = clientHeightPx / hostScale - titleH;
         if (dipW <= 1 || dipH <= 1) return;
