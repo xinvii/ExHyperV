@@ -225,6 +225,16 @@ public sealed partial class ConsoleWindow
             Notify(L10n.Get("Console_Copied"), InfoBarSeverity.Success);
             Capsule.Visibility = Visibility.Visible;
         }
+        else if (key == "console-glow")
+        {
+            // Five-state icon buttons: hover (speaker), pressed (screenshot), active (aspect lock, FPS),
+            // default (keyboard), disabled (microphone).
+            Fps.IsEnabled = true;
+            ConsoleGlowButton.SetActive(Fps, true);
+            ConsoleGlowButton.SetActive(AspectLockButton, true);
+            ConsoleGlowButton.ForceState(Audio, hover: true, press: false);
+            ConsoleGlowButton.ForceState(Screenshot, hover: true, press: true);
+        }
         else if (key == "console-session-menu")
         {
             Activate();

@@ -5,7 +5,7 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 internal enum ConsoleIconKind
 {
     None, Power, Play, Pause, Restart, Save, Speaker, SpeakerMute, Mic, MicOff, Keyboard, Screenshot,
-    Zoom, Desktop, Caret, LockRatio, FullScreen, FullScreenExit, Moon, Sun, Pin, Info, OpenNew
+    Zoom, Desktop, Caret, CaretRight, LockRatio, FullScreen, FullScreenExit, Moon, Sun, Pin, Info, OpenNew
 }
 
 internal static class ConsoleIconPaths
@@ -63,6 +63,8 @@ internal static class ConsoleIconPaths
             S("M 9.505,6.117 L 10.987,6.117 L 10.987,7.591"), S("M 10.987,6.117 L 9.241,7.863"),
             S("M 5.013,8.409 L 5.013,9.883 L 6.487,9.883"), S("M 5.013,9.883 L 6.767,8.146")],
         ConsoleIconKind.Caret => [S("M 3,6 L 8,10 L 13,6")],
+        // Points right; rotated 90° to point down while its menu is open (resolution buttons).
+        ConsoleIconKind.CaretRight => [S("M 6,13 L 10,8 L 6,3")],
         ConsoleIconKind.LockRatio => [
             S("M 4.111,3 L 11.889,3 C 12.503,3 13,3.497 13,4.111 L 13,11.889 C 13,12.503 12.503,13 11.889,13 L 4.111,13 C 3.497,13 3,12.503 3,11.889 L 3,4.111 C 3,3.497 3.497,3 4.111,3 Z"),
             S("M 7,5 L 5,5 L 5,7"), S("M 9,11 L 11,11 L 11,9")],

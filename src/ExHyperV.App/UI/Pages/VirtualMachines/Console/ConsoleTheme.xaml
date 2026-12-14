@@ -18,6 +18,10 @@
             <SolidColorBrush x:Key="ConsoleToolSelected" Color="#26969696"/>
             <SolidColorBrush x:Key="ConsoleStateActionBackground" Color="#0FFFFFFF"/>
             <SolidColorBrush x:Key="ConsoleStateActionBorder" Color="#00000000"/>
+            <SolidColorBrush x:Key="ConsoleGlowMuted" Color="#B3FFFFFF"/>
+            <SolidColorBrush x:Key="ConsoleGlowText" Color="#FFFFFFFF"/>
+            <SolidColorBrush x:Key="ConsoleGlowColor" Color="#FFFFFFFF"/>
+            <SolidColorBrush x:Key="ConsoleGlowDisabled" Color="#4DFFFFFF"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="ConsoleFlyoutBackground" Color="#F9F9F9"/>
@@ -33,6 +37,10 @@
             <SolidColorBrush x:Key="ConsoleToolSelected" Color="#26969696"/>
             <SolidColorBrush x:Key="ConsoleStateActionBackground" Color="#B3FFFFFF"/>
             <SolidColorBrush x:Key="ConsoleStateActionBorder" Color="#0F000000"/>
+            <SolidColorBrush x:Key="ConsoleGlowMuted" Color="#991A1A1A"/>
+            <SolidColorBrush x:Key="ConsoleGlowText" Color="#FF1A1A1A"/>
+            <SolidColorBrush x:Key="ConsoleGlowColor" Color="#FF22C55E"/>
+            <SolidColorBrush x:Key="ConsoleGlowDisabled" Color="#4D1A1A1A"/>
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

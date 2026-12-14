@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Windows.UI;
 
 namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
@@ -34,7 +35,7 @@ public sealed partial class ConsoleWindow
         Source = new Uri("ms-appx:///UI/Pages/VirtualMachines/Console/ConsoleTheme.xaml")
     };
 
-    private static Brush ConsoleBrush(string key, ElementTheme theme) =>
+    internal static Brush ConsoleBrush(string key, ElementTheme theme) =>
         (Brush)((ResourceDictionary)ConsoleTheme.ThemeDictionaries[theme == ElementTheme.Light ? "Light" : "Dark"])[key];
 
     // Keeps a dropdown tool button in its "expanded" look while its flyout is open.
@@ -46,12 +47,35 @@ public sealed partial class ConsoleWindow
         {
             previous = control.ReadLocalValue(Control.BackgroundProperty);
             control.Background = ExpandedFill;
+            RotateCaret(control, open: true);
         };
         flyout.Closed += (_, _) =>
         {
             if (previous == DependencyProperty.UnsetValue) control.ClearValue(Control.BackgroundProperty);
             else control.SetValue(Control.BackgroundProperty, previous);
+            RotateCaret(control, open: false);
         };
+    }
+
+    // Resolution buttons: the caret points right when closed and turns 90° to point down while open.
+    private static void RotateCaret(Control control, bool open)
+    {
+        if (control is not ContentControl { Content: Panel panel }) return;
+        foreach (var child in panel.Children)
+        {
+            if (child is not ConsoleStrokeIcon { Kind: ConsoleIconKind.CaretRight, RenderTransform: RotateTransform rotate }) continue;
+            var animation = new DoubleAnimation
+            {
+                To = open ? 90 : 0,
+                Duration = new Duration(TimeSpan.FromMilliseconds(120)),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            Storyboard.SetTarget(animation, rotate);
+            Storyboard.SetTargetProperty(animation, "Angle");
+            var storyboard = new Storyboard();
+            storyboard.Children.Add(animation);
+            storyboard.Begin();
+        }
     }
 
     private (int Width, int Height)? RememberedDisplaySize() =>
@@ -165,7 +189,6 @@ public sealed partial class ConsoleWindow
         bool shownAudioMuted = appAudioReady ? hostedAppSession!.IsAudioMuted : PlaybackMuted;
         Audio.IsEnabled = CapsuleAudio.IsEnabled = (connected && playback != null) || appAudioReady;
         AudioIcon.Kind = CapsuleAudioIcon.Kind = shownAudioMuted ? ConsoleIconKind.SpeakerMute : ConsoleIconKind.Speaker;
-        Audio.Background = CapsuleAudio.Background = null;
         string audioTip = L10n.Get(appAudioReady
             ? (shownAudioMuted ? "Console_Unmute" : "Console_Mute")
             : IsAppSession && hostedAppSession is { IsLive: true }
@@ -179,7 +202,6 @@ public sealed partial class ConsoleWindow
         bool micLive = appMicReady ? hostedAppSession!.IsMicrophoneEnabled : (micReady && capture!.IsEnabled);
         Mic.IsEnabled = CapsuleMic.IsEnabled = micReady;
         MicIcon.Kind = CapsuleMicIcon.Kind = micLive ? ConsoleIconKind.Mic : ConsoleIconKind.MicOff;
-        Mic.Background = CapsuleMic.Background = micLive ? SelectedFill : null;
         string micTip = L10n.Get(appMicReady
             ? (micLive ? "Console_MicMute" : "Console_MicUnmute")
             : IsAppSession && hostedAppSession is { IsLive: true }
@@ -189,7 +211,7 @@ public sealed partial class ConsoleWindow
         Tip(Mic, micTip);
         Tip(CapsuleMic, micTip);
         Fps.IsEnabled = CapsuleFps.IsEnabled = connected && !disabled;
-        CapsuleFps.Background = fpsVisible && connected ? SelectedFill : null;
+        ConsoleGlowButton.SetActive(CapsuleFps, fpsVisible && connected);
         ApplyFullscreenBarVisibility();
         Sas.IsEnabled = CapsuleSas.IsEnabled = connected && CanOperateInput;
         Screenshot.IsEnabled = CapsuleScreenshot.IsEnabled = connected && sessionState.Allows(ConsoleCapabilities.Video);
@@ -199,7 +221,7 @@ public sealed partial class ConsoleWindow
         Tip(Fullscreen, L10n.Get(fullscreen ? "Console_ExitFullscreen" : "Console_Fullscreen"));
         SyncFpsTracking();
         UpdateFpsOverlay(connected);
-        Pin.Background = pinned ? SelectedFill : null;
+        ConsoleGlowButton.SetActive(Pin, pinned);
         Scroll.Visibility = ShowWhen(connected || view == View.WaitingForFrame);
         bool freezeCoversConnecting = switchFreezeActive && connecting;
         bool appFailedState = IsAppSession && appCatalogFailed && !appCatalogBusy;
@@ -217,8 +239,7 @@ public sealed partial class ConsoleWindow
             ? TransparentBackdrop
             : ConsoleBrush("ConsoleTitleBackground", windowTheme);
         ThemeToggleIcon.Kind = windowTheme == ElementTheme.Light ? ConsoleIconKind.Sun : ConsoleIconKind.Moon;
-        if (aspectLocked) AspectLockButton.Background = ConsoleBrush("ConsoleToolSelected", windowTheme);
-        else AspectLockButton.ClearValue(Control.BackgroundProperty);
+        ConsoleGlowButton.SetActive(AspectLockButton, aspectLocked);
         Tip(AspectLockButton, L10n.Get(aspectLocked ? "Console_AspectUnlock" : "Console_AspectLock"));
         Tip(ThemeToggle, L10n.Get(windowTheme == ElementTheme.Light ? "Console_ThemeToDark" : "Console_ThemeToLight"));
         StateCard.Visibility = ShowWhen(showingState && (!IsAppSession || appFailedState));
@@ -347,7 +368,7 @@ public sealed partial class ConsoleWindow
 
     private void UpdateFpsOverlay(bool connected)
     {
-        Fps.Background = fpsVisible && connected ? SelectedFill : null;
+        ConsoleGlowButton.SetActive(Fps, fpsVisible && connected);
         FpsBadge.Visibility = ShowWhen(!closing && fpsVisible && connected);
         FpsText.Text = !fpsVisible
             ? ""

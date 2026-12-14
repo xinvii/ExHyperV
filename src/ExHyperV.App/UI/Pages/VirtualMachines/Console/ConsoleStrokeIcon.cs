@@ -24,6 +24,10 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
         new PropertyMetadata(1.0, (d, _) => ((ConsoleStrokeIcon)d).ApplyThickness()));
 
     private readonly Canvas canvas = new() { IsHitTestVisible = false };
+    // Empty first child of the canvas: the glow is hosted here so it renders behind the strokes.
+    private readonly Canvas glowHost = new() { IsHitTestVisible = false };
+    private ConsoleGlowLayer? glow;
+    private (Windows.UI.Color Color, float Opacity) glowState;
     private readonly List<(Path Path, bool Filled)> paths = [];
     private ConsoleIconKind kind;
     private DependencyObject? brushSource;
@@ -70,6 +74,9 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
         canvas.Width = canvas.Height = size;
         canvas.Children.Clear();
         paths.Clear();
+        glowHost.Width = glowHost.Height = size;
+        canvas.Children.Add(glowHost);
+        glow?.Clear();
         double scale = size / 16.0;
         foreach (var part in ConsoleIconPaths.Get(Kind))
         {
@@ -81,6 +88,9 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
                 geometry.Transform = new ScaleTransform { ScaleX = scale, ScaleY = scale };
             var path = new Path
             {
+                // Sized to the icon box so the glow's alpha mask lines up with the canvas origin.
+                Width = size,
+                Height = size,
                 Data = geometry,
                 StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round,
@@ -89,8 +99,23 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
             paths.Add((path, part.Filled));
             BindBrush(path, part.Filled);
             canvas.Children.Add(path);
+            glow?.Add(path, path.GetAlphaMask());
         }
         ApplyThickness();
+    }
+
+    // Soft glow behind the strokes (ConsoleGlowButton); opacity 0 hides it.
+    internal void SetGlow(Windows.UI.Color color, float opacity, int durationMs)
+    {
+        if (glow == null)
+        {
+            if (opacity <= 0) return;
+            glow = new ConsoleGlowLayer(glowHost);
+            foreach (var (path, _) in paths) glow.Add(path, path.GetAlphaMask());
+        }
+        if (glowState == (color, opacity)) return;
+        glowState = (color, opacity);
+        glow.Set(color, opacity, durationMs);
     }
 
     // WinUI raises no change notification (callback or binding) when an inherited Foreground changes,

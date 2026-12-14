@@ -61,6 +61,9 @@ public sealed partial class ConsoleWindow : Window
         closingToken = closingCts.Token;
         vm = target;
         InitializeComponent();
+        ConsoleGlowButton.Attach(ConsoleBrush,
+            AspectLockButton, Audio, Mic, Sas, Fps, Screenshot, ThemeToggle, Fullscreen,
+            Pin, CapsuleAudio, CapsuleMic, CapsuleSas, CapsuleFps, CapsuleScreenshot, LeaveFullscreen);
         windowHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragSpace);
@@ -690,7 +693,9 @@ public sealed partial class ConsoleWindow : Window
         double trailing = TrailingActions.ActualWidth;
         if (Actions.ActualWidth > 0)
         {
-            double minClientDip = Math.Max(760, Math.Ceiling(Switcher.MinWidth + Actions.ActualWidth + trailing + inset + MinDragDip + 16));
+            // The switcher hugs its content; reserve its current width, at most 96 DIP.
+            double switcherDip = Math.Min(96, Switcher.ActualWidth > 0 ? Switcher.ActualWidth : 96);
+            double minClientDip = Math.Max(760, Math.Ceiling(switcherDip + Actions.ActualWidth + trailing + inset + MinDragDip + 16));
             int frameW = AppWindow.Size.Width >= AppWindow.ClientSize.Width ? AppWindow.Size.Width - AppWindow.ClientSize.Width : 0;
             int minOuterPx = (int)Math.Ceiling(minClientDip * scale) + frameW;
             SetPreferredMinimumSize(minOuterPx);
