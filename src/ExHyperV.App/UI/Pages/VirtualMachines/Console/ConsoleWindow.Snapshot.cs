@@ -60,7 +60,6 @@ public sealed partial class ConsoleWindow
         TitleStrip.Visibility = Visibility.Visible;
         Capsule.Visibility = Visibility.Collapsed;
         Notice.Hide();
-        FpsBadge.Visibility = Visibility.Collapsed;
         Screen.Visibility = Visibility.Collapsed;
         GpuScreen.Visibility = Visibility.Collapsed;
 
@@ -220,8 +219,7 @@ public sealed partial class ConsoleWindow
         if (key == "console-fps-notice")
         {
             TitleStrip.Visibility = Visibility.Collapsed;
-            FpsBadge.Visibility = Visibility.Visible;
-            FpsText.Text = L10n.Format("Console_FpsReadout", 60);
+            CapsuleFpsLabel.Text = L10n.Format("Console_FpsButtonReadout", 60);
             Notify(L10n.Get("Console_Copied"), InfoBarSeverity.Success);
             Capsule.Visibility = Visibility.Visible;
         }
@@ -231,6 +229,8 @@ public sealed partial class ConsoleWindow
             // default (keyboard), disabled (microphone).
             Fps.IsEnabled = true;
             ConsoleGlowButton.SetActive(Fps, true);
+            FpsButtonLabel.Text = L10n.Format("Console_FpsButtonReadout", 60);
+            ZoomLabel.Text = L10n.Format("Console_Percent", 100);
             ConsoleGlowButton.SetActive(AspectLockButton, true);
             AspectLockIcon.Kind = ConsoleIconKind.LockRatioOn;
             ConsoleGlowButton.ForceState(Audio, hover: true, press: false);

@@ -43,6 +43,14 @@ public sealed partial class ConsoleWindow
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, object> LastMenuClose = new();
 
+    // The bar holding a tool button: TitleStrip or the fullscreen Capsule (or the button itself).
+    private static FrameworkElement ToolBarOf(FrameworkElement anchor)
+    {
+        for (DependencyObject? node = anchor; node != null; node = VisualTreeHelper.GetParent(node))
+            if (node is FrameworkElement { Name: "TitleStrip" or "Capsule" } bar) return bar;
+        return anchor;
+    }
+
     // True right after this button's menu closed: the click that closed it must not reopen it.
     private static bool ReopenBlocked(FrameworkElement anchor) =>
         LastMenuClose.TryGetValue(anchor, out var closed) && Environment.TickCount64 - (long)closed < 400;
@@ -51,10 +59,10 @@ public sealed partial class ConsoleWindow
     private static void TrackExpanded(FrameworkElement anchor, FlyoutBase flyout)
     {
         if (anchor is not Control { Tag: DropdownTag } control) return;
-        // Let a press on the dropdown button itself reach it while its menu is open, so it shows the same
-        // press feedback as any other button; the menu still closes, and ReopenBlocked stops the click
-        // from opening it again.
-        flyout.OverlayInputPassThroughElement = anchor;
+        // While a menu is open, clicks on its tool bar (title strip or fullscreen bar) pass through: the
+        // menu closes and the clicked button still acts, so another dropdown opens in the same click and
+        // switches toggle at once. Clicking the same dropdown again only closes it (ReopenBlocked).
+        flyout.OverlayInputPassThroughElement = ToolBarOf(anchor);
         flyout.Closed += (_, _) => LastMenuClose.AddOrUpdate(anchor, Environment.TickCount64);
         object previous = DependencyProperty.UnsetValue;
         // Power menu: the power icon turns into a down caret while its menu is open.
@@ -137,7 +145,6 @@ public sealed partial class ConsoleWindow
         Tip(Fps, L10n.Get("Console_FpsTip"));
         Tip(CapsuleFps, L10n.Get("Console_FpsTip"));
         Tip(Pin, L10n.Get("Console_Pin"));
-        FpsButtonLabel.Text = CapsuleFpsLabel.Text = L10n.Get("Console_Fps");
         ConnectingText.Text = L10n.Get("Console_Connecting");
         SwitchConnectingText.Text = ConnectingText.Text;
     }
@@ -406,12 +413,10 @@ public sealed partial class ConsoleWindow
     private void UpdateFpsOverlay(bool connected)
     {
         ConsoleGlowButton.SetActive(Fps, fpsVisible && connected);
-        FpsBadge.Visibility = ShowWhen(!closing && fpsVisible && connected);
-        FpsText.Text = !fpsVisible
-            ? ""
-            : connected && displayedFps is { } fps
-                ? L10n.Format("Console_FpsReadout", fps)
-                : L10n.Get("Console_FpsIdle");
+        // Figma: the readout lives in the button itself, "FPS" when off and "FPS 60" when on.
+        FpsButtonLabel.Text = CapsuleFpsLabel.Text = !closing && fpsVisible && connected && displayedFps is { } fps
+            ? L10n.Format("Console_FpsButtonReadout", fps)
+            : L10n.Get("Console_Fps");
     }
 
     private static string ZoomText(int value) => value == 0 ? L10n.Get("Common_Auto") : L10n.Format("Console_Percent", value);

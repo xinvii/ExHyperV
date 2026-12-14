@@ -4018,6 +4018,7 @@
   <data name="Console_Fps" xml:space="preserve"><value>FPS</value></data>
   <data name="Console_FpsTip" xml:space="preserve"><value>显示或隐藏控制台输出帧率</value></data>
   <data name="Console_FpsReadout" xml:space="preserve"><value>{0} FPS</value></data>
+  <data name="Console_FpsButtonReadout" xml:space="preserve"><value>FPS {0}</value></data>
   <data name="Console_FpsIdle" xml:space="preserve"><value>-- FPS</value></data>
   <data name="Console_FsItem_VmName" xml:space="preserve"><value>虚拟机名称</value></data>
   <data name="Console_FsItem_Power" xml:space="preserve"><value>电源</value></data>

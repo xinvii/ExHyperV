@@ -108,9 +108,9 @@
                 </Button>
                 <Button x:Name="AspectLockButton" Style="{StaticResource GlowTool}" Width="28" Click="OnAspectLock"><local:ConsoleStrokeIcon x:Name="AspectLockIcon" Kind="LockRatio"/></Button>
                 <Button x:Name="Zoom" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Padding="5,0" Click="OnZoomMenu">
-                    <StackPanel Orientation="Horizontal" Spacing="3">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
                         <local:ConsoleStrokeIcon Kind="Zoom"/>
-                        <TextBlock x:Name="ZoomLabel" Width="36" TextAlignment="Center" FontSize="12" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock x:Name="ZoomLabel" FontSize="12" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="SessionMode" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Padding="6,0" Click="OnSessionModeMenu">
@@ -120,7 +120,7 @@
                 <Button x:Name="Mic" Style="{StaticResource GlowTool}" Width="28" Click="OnMicToggle"><local:ConsoleStrokeIcon x:Name="MicIcon" Kind="MicOff"/></Button>
                 <Button x:Name="Sas" Style="{StaticResource GlowTool}" Width="28" Click="OnSas"><local:ConsoleStrokeIcon Kind="Keyboard"/></Button>
                 <Button x:Name="Fps" Style="{StaticResource GlowTool}" Padding="6,0" Click="OnFpsToggle">
-                    <TextBlock x:Name="FpsButtonLabel" FontSize="12" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="FpsButtonLabel" FontSize="12" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
                 </Button>
                 <Button x:Name="Screenshot" Style="{StaticResource GlowTool}" Width="28" Click="OnScreenshot"><local:ConsoleStrokeIcon Kind="Screenshot"/></Button>
             </StackPanel>
@@ -211,10 +211,6 @@
                 </Grid>
             </Grid>
             <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Spacing="6" Orientation="Horizontal" IsHitTestVisible="False">
-                <Border x:Name="FpsBadge" Padding="8,3"
-                        Background="#DF222222" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="5" Visibility="Collapsed">
-                    <TextBlock x:Name="FpsText" Foreground="White" FontSize="12" Typography.NumeralAlignment="Tabular"/>
-                </Border>
             </StackPanel>
             <feedback:FloatingNoticeBanner x:Name="Notice"/>
             <Border x:Name="Capsule" Visibility="Collapsed" Height="36" Padding="6,0" Margin="0" VerticalAlignment="Top"
@@ -247,7 +243,7 @@
                         </StackPanel>
                     </Button>
                     <Button x:Name="CapsuleZoom" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Padding="6,0" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnZoomMenu">
-                        <StackPanel Orientation="Horizontal" Spacing="3">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
                             <local:ConsoleStrokeIcon Kind="Zoom"/>
                             <TextBlock x:Name="CapsuleZoomLabel" FontSize="12" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
                         </StackPanel>
@@ -267,7 +263,7 @@
                         <local:ConsoleStrokeIcon Kind="Keyboard"/>
                     </Button>
                     <Button x:Name="CapsuleFps" Style="{StaticResource GlowTool}" Height="26" Padding="6,0" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnFpsToggle">
-                        <TextBlock x:Name="CapsuleFpsLabel" FontSize="12" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="CapsuleFpsLabel" FontSize="12" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
                     </Button>
                     <Button x:Name="CapsuleScreenshot" Style="{StaticResource GlowTool}" Height="26" Width="26" CornerRadius="5" VerticalAlignment="Center" Click="OnScreenshot">
                         <local:ConsoleStrokeIcon Kind="Screenshot"/>

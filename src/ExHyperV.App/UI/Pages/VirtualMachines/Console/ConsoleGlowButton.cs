@@ -151,9 +151,13 @@ internal sealed class ConsoleGlowButton
         bool lit = enabled && (hover || pressed || active);
         button.Foreground = brush(!enabled ? "ConsoleGlowDisabled" : lit ? "ConsoleGlowText" : "ConsoleGlowMuted", theme);
 
-        float glow = enabled && (hover || active) && !pressed ? ConsoleGlowLayer.GlowOpacity : 0f;
+        // Only hover glows; switch-on / open-menu states show themselves through their icon or text.
+        float glow = enabled && hover && !pressed ? ConsoleGlowLayer.GlowOpacity : 0f;
         // The glow always takes the lit icon colour.
-        var color = brush("ConsoleGlowText", theme) is SolidColorBrush solid ? solid.Color : Color.FromArgb(255, 255, 255, 255);
+        // Dark theme glows white; light theme glows in the button's own colour.
+        var color = theme != ElementTheme.Light || brush("ConsoleGlowText", theme) is not SolidColorBrush solid
+            ? Color.FromArgb(255, 255, 255, 255)
+            : solid.Color;
         var radii = theme == ElementTheme.Light ? ConsoleGlowLayer.LightRadii : ConsoleGlowLayer.DarkRadii;
         foreach (var icon in Icons(button)) icon.SetGlow(color, glow, durationMs, radii);
         foreach (var layer in textGlows) layer.Set(color, glow, durationMs, radii);
