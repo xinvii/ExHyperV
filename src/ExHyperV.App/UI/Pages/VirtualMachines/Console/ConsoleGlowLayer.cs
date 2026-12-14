@@ -6,11 +6,12 @@ using Windows.UI;
 
 namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 
-// Soft glow drawn behind icon strokes or text: one composition DropShadow per source element, masked
-// by the element's own alpha mask, hosted on an empty element that sits behind the sources.
+// Glow drawn behind icon strokes or text (Figma IconButton · Video Glow): two composition DropShadows per
+// source element, offset 0 at full opacity, a soft outer one (blur 6) and a tight inner edge (blur 2),
+// masked by the element's own alpha mask and hosted on an empty element that sits behind the sources.
 internal sealed class ConsoleGlowLayer
 {
-    private const float BlurRadius = 7f;
+    private static readonly float[] BlurRadii = [6f, 2f];
 
     private readonly FrameworkElement host;
     private readonly Compositor compositor;
@@ -36,15 +37,19 @@ internal sealed class ConsoleGlowLayer
 
     internal void Add(FrameworkElement source, CompositionBrush mask)
     {
-        var shadow = compositor.CreateDropShadow();
-        shadow.Mask = mask;
-        shadow.BlurRadius = BlurRadius;
-        shadow.Offset = Vector3.Zero;
-        shadow.Color = color;
-        var sprite = compositor.CreateSpriteVisual();
-        sprite.Shadow = shadow;
-        root.Children.InsertAtTop(sprite);
-        items.Add((source, sprite, shadow));
+        foreach (float blur in BlurRadii)
+        {
+            var shadow = compositor.CreateDropShadow();
+            shadow.Mask = mask;
+            shadow.BlurRadius = blur;
+            shadow.Offset = Vector3.Zero;
+            shadow.Opacity = 1f;
+            shadow.Color = color;
+            var sprite = compositor.CreateSpriteVisual();
+            sprite.Shadow = shadow;
+            root.Children.InsertAtTop(sprite);
+            items.Add((source, sprite, shadow));
+        }
         source.SizeChanged += (_, _) => Place();
         Place();
     }
@@ -64,10 +69,14 @@ internal sealed class ConsoleGlowLayer
             return;
         }
         var animation = compositor.CreateScalarKeyFrameAnimation();
-        animation.InsertKeyFrame(1f, opacity);
+        animation.InsertKeyFrame(1f, opacity, EaseOut(compositor));
         animation.Duration = TimeSpan.FromMilliseconds(durationMs);
         root.StartAnimation("Opacity", animation);
     }
+
+    // CSS "ease-out": cubic-bezier(0, 0, 0.58, 1).
+    internal static CompositionEasingFunction EaseOut(Compositor compositor) =>
+        compositor.CreateCubicBezierEasingFunction(Vector2.Zero, new Vector2(0.58f, 1f));
 
     private void Place()
     {

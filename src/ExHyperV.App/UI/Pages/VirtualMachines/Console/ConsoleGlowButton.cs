@@ -1,22 +1,25 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
 namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 
-// Five-state icon button (Figma "图标按钮 · 视频交互五态"), used with the GlowTool style: no fills at all.
-//   default  muted foreground
-//   hover    text foreground + soft glow (white in dark, green in light)
-//   pressed  scaled to 90% around the centre, glow weakened
-//   active   (toggle buttons only) text foreground with a faint glow
-//   disabled dimmer muted foreground, no glow
+// Five-state icon button (Figma SubLens/IconButton · Video Glow), used with the GlowTool style: no fills.
+//   default  muted foreground (#AAAAAA dark), no glow
+//   hover    text foreground (#EEEEEE) + two-layer glow (blur 6 and 2; white in dark, green in light)
+//   pressed  text foreground, whole button scaled to 90% around the centre (strokes scale too), no glow
+//   active   (toggle buttons only) text foreground, no glow
+//   disabled #666666 dark, no glow, no interaction
+// Hover in/out and release ease out over 120 ms; press eases out over 80 ms.
 internal sealed class ConsoleGlowButton
 {
-    private const float HoverGlow = 0.6f, PressedGlow = 0.3f, ActiveGlow = 0.15f;
+    private const float PressedScale = 0.9f;
     private const int HoverMs = 120, PressMs = 80;
 
     private static readonly ConditionalWeakTable<Button, ConsoleGlowButton> Attached = new();
@@ -24,21 +27,24 @@ internal sealed class ConsoleGlowButton
     private readonly Button button;
     private readonly Func<string, ElementTheme, Brush> brush;
     private readonly List<ConsoleGlowLayer> textGlows = [];
+    private readonly Visual visual;
+    private float scale = 1f;
     private bool hovered, pressed, active;
 
     private ConsoleGlowButton(Button button, Func<string, ElementTheme, Brush> brush)
     {
         this.button = button;
         this.brush = brush;
-        button.ScaleTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(PressMs) };
-        button.SizeChanged += (_, _) => button.CenterPoint = new Vector3((float)button.ActualWidth / 2, (float)button.ActualHeight / 2, 0);
+        // Scaled on the composition visual (not UIElement.Scale) so the press can ease out.
+        visual = ElementCompositionPreview.GetElementVisual(button);
+        button.SizeChanged += (_, _) => visual.CenterPoint = new Vector3((float)button.ActualWidth / 2, (float)button.ActualHeight / 2, 0);
         button.PointerEntered += (_, _) => { hovered = true; Update(HoverMs); };
         button.PointerExited += (_, _) => { hovered = pressed = false; Update(HoverMs); };
         button.PointerCanceled += (_, _) => { hovered = pressed = false; Update(HoverMs); };
-        button.PointerCaptureLost += (_, _) => { pressed = false; Update(PressMs); };
+        button.PointerCaptureLost += (_, _) => { pressed = false; Update(HoverMs); };
         // Button marks pointer presses handled, so listen for handled events too.
         button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => { pressed = true; Update(PressMs); }), true);
-        button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => { pressed = false; Update(PressMs); }), true);
+        button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => { pressed = false; Update(HoverMs); }), true);
         button.IsEnabledChanged += (_, _) => { if (!button.IsEnabled) hovered = pressed = false; Update(0); };
         button.ActualThemeChanged += (_, _) => Update(0);
         button.Loaded += (_, _) => Update(0);
@@ -91,13 +97,30 @@ internal sealed class ConsoleGlowButton
         bool lit = enabled && (hovered || pressed || active);
         button.Foreground = brush(!enabled ? "ConsoleGlowDisabled" : lit ? "ConsoleGlowText" : "ConsoleGlowMuted", theme);
 
-        float glow = !enabled ? 0 : pressed ? PressedGlow : hovered ? HoverGlow : active ? ActiveGlow : 0;
+        float glow = enabled && hovered && !pressed ? 1f : 0f;
         var color = brush("ConsoleGlowColor", theme) is SolidColorBrush solid ? solid.Color : Color.FromArgb(255, 255, 255, 255);
         foreach (var icon in Icons(button)) icon.SetGlow(color, glow, durationMs);
         foreach (var layer in textGlows) layer.Set(color, glow, durationMs);
 
-        var scale = enabled && pressed ? 0.9f : 1f;
-        button.Scale = new Vector3(scale, scale, 1);
+        SetScale(enabled && pressed ? PressedScale : 1f, durationMs);
+    }
+
+    private void SetScale(float target, int durationMs)
+    {
+        if (target == scale) return;
+        scale = target;
+        var end = new Vector3(target, target, 1);
+        if (durationMs <= 0)
+        {
+            visual.StopAnimation("Scale");
+            visual.Scale = end;
+            return;
+        }
+        var compositor = visual.Compositor;
+        var animation = compositor.CreateVector3KeyFrameAnimation();
+        animation.InsertKeyFrame(1f, end, ConsoleGlowLayer.EaseOut(compositor));
+        animation.Duration = TimeSpan.FromMilliseconds(durationMs);
+        visual.StartAnimation("Scale", animation);
     }
 
     private static IEnumerable<ConsoleStrokeIcon> Icons(DependencyObject root)

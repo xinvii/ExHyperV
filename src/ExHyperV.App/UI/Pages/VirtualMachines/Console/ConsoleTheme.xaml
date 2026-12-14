@@ -18,10 +18,11 @@
             <SolidColorBrush x:Key="ConsoleToolSelected" Color="#26969696"/>
             <SolidColorBrush x:Key="ConsoleStateActionBackground" Color="#0FFFFFFF"/>
             <SolidColorBrush x:Key="ConsoleStateActionBorder" Color="#00000000"/>
-            <SolidColorBrush x:Key="ConsoleGlowMuted" Color="#B3FFFFFF"/>
-            <SolidColorBrush x:Key="ConsoleGlowText" Color="#FFFFFFFF"/>
-            <SolidColorBrush x:Key="ConsoleGlowColor" Color="#FFFFFFFF"/>
-            <SolidColorBrush x:Key="ConsoleGlowDisabled" Color="#4DFFFFFF"/>
+            <!-- Figma SubLens/IconButton · Video Glow (dark). -->
+            <SolidColorBrush x:Key="ConsoleGlowMuted" Color="#AAAAAA"/>
+            <SolidColorBrush x:Key="ConsoleGlowText" Color="#EEEEEE"/>
+            <SolidColorBrush x:Key="ConsoleGlowColor" Color="#EEEEEE"/>
+            <SolidColorBrush x:Key="ConsoleGlowDisabled" Color="#666666"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="ConsoleFlyoutBackground" Color="#F9F9F9"/>
