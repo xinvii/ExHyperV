@@ -239,6 +239,20 @@ public sealed partial class ConsoleWindow
             Zoom.IsEnabled = true;
             ConsoleGlowButton.ForceState(Zoom, hover: true, press: false);
         }
+        else if (key == "console-switcher-menu")
+        {
+            Activate();
+            Root.UpdateLayout();
+            // The real menu builder with sample machines (the fixture has no live VM query).
+            ShowSwitcherMenu(Switcher,
+            (VmListItem[])[
+                new VmListItem(vm.Id, vm.Name, VmState.Running, "") { OsIconName = "windows" },
+                new VmListItem(Guid.NewGuid(), "tdevm", VmState.Running, "") { OsIconName = "windows" },
+                new VmListItem(Guid.NewGuid(), "ubt2604", VmState.PoweredOff, "") { OsIconName = "ubuntu" },
+            ]);
+            await Task.Delay(800);
+            DumpMenuMetrics(key);
+        }
         else if (key is "console-power-menu" or "console-resolution-menu")
         {
             // Real flyouts, so the capture shows the live placement next to the title strip.
@@ -257,6 +271,7 @@ public sealed partial class ConsoleWindow
                 ShowFixedResolutionMenu(Resolution);
             }
             await Task.Delay(300);
+            DumpMenuMetrics(key);
         }
         else if (key == "console-session-menu")
         {
@@ -313,6 +328,55 @@ public sealed partial class ConsoleWindow
             };
             _ = dlg.ShowAsync();
             await Task.Delay(180);
+        }
+    }
+
+    // Snapshot check against Figma: the open menu's panel, rows and text positions in DIPs.
+    private void DumpMenuMetrics(string key)
+    {
+        try
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot))
+            {
+                if (popup.Child is not FrameworkElement child) continue;
+                var presenter = child as FlyoutPresenter ?? FindAll<FlyoutPresenter>(child).FirstOrDefault();
+                if (presenter == null) sb.AppendLine($"popup child {child.GetType().Name}");
+                if (presenter == null) continue;
+                var anchor = key switch { "console-power-menu" => (FrameworkElement)Power, "console-resolution-menu" => Resolution, _ => Switcher };
+                var p0 = presenter.TransformToVisual(anchor).TransformPoint(default);
+                sb.AppendLine($"panel width={presenter.ActualWidth:0.#} height={presenter.ActualHeight:0.#} left-from-button={p0.X:0.#} top-from-button-bottom={p0.Y - anchor.ActualHeight:0.#}");
+                foreach (var text in FindAll<TextBlock>(anchor)) 
+                    sb.AppendLine($"button text '{text.Text}' left={text.TransformToVisual(anchor).TransformPoint(default).X:0.#}");
+                foreach (var button in FindAll<Button>(presenter))
+                {
+                    var bp = button.TransformToVisual(presenter).TransformPoint(default);
+                    var line = $"item x={bp.X:0.#} w={button.ActualWidth:0.#} h={button.ActualHeight:0.#}";
+                    foreach (var text in FindAll<TextBlock>(button))
+                    {
+                        var tp = text.TransformToVisual(button).TransformPoint(default);
+                        line += $" | '{text.Text}' x={tp.X:0.#} right={tp.X + text.ActualWidth:0.#} size={text.FontSize}";
+                    }
+                    foreach (var icon in FindAll<ConsoleStrokeIcon>(button))
+                        line += $" | icon x={icon.TransformToVisual(button).TransformPoint(default).X:0.#} w={icon.ActualWidth:0.#}";
+                    foreach (var image in FindAll<Image>(button))
+                        line += $" | image x={image.TransformToVisual(button).TransformPoint(default).X:0.#}";
+                    sb.AppendLine(line);
+                }
+            }
+            File.WriteAllText(Path.Combine(Path.GetTempPath(), $"exhyperv-{key}-{Root.ActualTheme}.txt"), sb.ToString());
+        }
+        catch (Exception ex) { File.WriteAllText(Path.Combine(Path.GetTempPath(), $"exhyperv-{key}-error.txt"), ex.ToString()); }
+    }
+
+    private static IEnumerable<T> FindAll<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match) yield return match;
+            foreach (var inner in FindAll<T>(child)) yield return inner;
         }
     }
 

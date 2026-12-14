@@ -19,8 +19,11 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 public sealed partial class ConsoleWindow
 {
     private ContentDialog? confirmation;
+    // Figma enhanced-session resolution menu (9 sizes, in this order).
     private static readonly (int Width, int Height)[] Resolutions =
-        [(3840, 2160), (2560, 1440), (1920, 1080), (1600, 900), (1280, 720), (1024, 768), (800, 600)];
+        [(3840, 2160), (2880, 1620), (2560, 1440), (1920, 1080), (2560, 1600), (2560, 1080), (2880, 1920), (1920, 1440), (800, 600)];
+    // Figma: aspect column is #6E6E6E in both themes.
+    private static readonly SolidColorBrush AspectTextBrush = new(Color.FromArgb(255, 0x6E, 0x6E, 0x6E));
     private static readonly SolidColorBrush SelectedFill = new(Color.FromArgb(38, 150, 150, 150));
     private static readonly SolidColorBrush ReadoutForeground = new(Color.FromArgb(184, 255, 255, 255));
     private static readonly SolidColorBrush DangerRedBrush = new(Color.FromArgb(255, 232, 17, 35));
@@ -424,7 +427,7 @@ public sealed partial class ConsoleWindow
         if (width <= 0 || height <= 0) return "";
         double ratio = (double)width / height;
         foreach (var (w, h) in ((int, int)[])[(16, 9), (16, 10), (4, 3), (5, 4), (3, 2), (21, 9), (32, 9)])
-            if (Math.Abs(ratio / ((double)w / h) - 1) < 0.015) return $"{w} : {h}";
+            if (Math.Abs(ratio / ((double)w / h) - 1) < 0.02) return $"{w} : {h}";  // 2560 × 1080 is sold as 21 : 9
         int a = width, b = height;
         while (b != 0) (a, b) = (b, a % b);
         return $"{width / a} : {height / a}";
@@ -508,7 +511,7 @@ public sealed partial class ConsoleWindow
                 {
                     Text = option.Trailing,
                     FontSize = 12.5,
-                    Opacity = 0.6,
+                    Foreground = AspectTextBrush,
                     VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Right
                 };
@@ -556,7 +559,7 @@ public sealed partial class ConsoleWindow
                 {
                     Width = 18,
                     Height = 18,
-                    Margin = new Thickness(0, 0, 6, 0),
+                    Margin = new Thickness(0, 0, 2, 0),
                     CornerRadius = new CornerRadius(9),
                     Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                     VerticalAlignment = VerticalAlignment.Center,
@@ -631,8 +634,11 @@ public sealed partial class ConsoleWindow
         var list = options as IReadOnlyCollection<CompactMenuOption> ?? options.ToList();
         options = list;
         var panel = BuildCompactMenuPanel(list, Dismiss, ownedTips, theme);
-        // Figma resolution menu: panel 160 wide (items 160 - 2 x (border 1 + padding 4)).
+        // Figma panel widths include border 1 + padding 4 on each side: resolution 160; power, zoom and
+        // session mode 110 (MinWidth, so a longer translation still fits).
         if (list.Any(o => !string.IsNullOrEmpty(o.Trailing))) panel.Width = 160 - 2 * MenuContentInset;
+        else if (anchor.Name is "Power" or "CapsulePower" or "Zoom" or "CapsuleZoom" or "SessionMode" or "CapsuleMode")
+            panel.MinWidth = 110 - 2 * MenuContentInset;
         flyout = new Flyout
         {
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
@@ -650,6 +656,8 @@ public sealed partial class ConsoleWindow
     // Figma 2.0/Flyout: presenter border 1 + padding 4 before the items; menu items 10 side padding,
     // 16 icon, 12 icon-to-text gap. The menu opens 3 px below the button.
     private const double MenuContentInset = 5, MenuItemPadding = 10, MenuIconSize = 16, MenuIconGap = 12, MenuGapBelow = 3;
+    // VM switcher rows (Figma): 8 side padding, OS icon 16, 8 to the name.
+    private const double SwitcherRowPadding = 8;
 
     // Opens a title-strip dropdown menu so its content lines up with the button's content; other
     // anchors keep the default placement.
@@ -1302,8 +1310,30 @@ public sealed partial class ConsoleWindow
         var token = pollLifetime.Token;
         var request = new VmQueryRequest((VmQueryField[])[VmIdentityFields.Name, VmIdentityFields.State, VmMetadataFields.Key, VmMetadataFields.Value]);
         var anchor = sender as FrameworkElement ?? Switcher;
+        IReadOnlyList<VmQueryRow> rows;
+        try { rows = await ReadRowsAsync(request, token); }
+        finally { switcherLoading = false; }
+        token.ThrowIfCancellationRequested();
+        var targets = rows
+            .OrderBy(r => r.Get(VmIdentityFields.Name).Value, StringComparer.CurrentCultureIgnoreCase)
+            .Select(row => (Row: row, Valid: Guid.TryParse(row.Key, out var id), Id: id))
+            .Where(x => x.Valid)
+            .Select(x =>
+            {
+                var state = x.Row.Get(VmIdentityFields.State);
+                return new VmListItem(x.Id, x.Row.Get(VmIdentityFields.Name).Value ?? x.Row.Key, state.HasValue ? state.Value : null, "")
+                    { OsIconName = OsIconSource.ReadName(x.Row) };
+            })
+            .ToList();
+        ShowSwitcherMenu(anchor, targets);
+    }, Notify);
+
+    // VM switcher menu rows for the given machines (already sorted).
+    private void ShowSwitcherMenu(FrameworkElement anchor, IReadOnlyList<VmListItem> targets)
+    {
         var theme = anchor.ActualTheme;
-        var list = new StackPanel { MinWidth = 220, MaxWidth = 420, Spacing = 2, RequestedTheme = theme };
+        // Figma: panel 207 (rows 197 = select 165 + gap 2 + pop-out 30); MaxWidth lets long names grow.
+        var list = new StackPanel { MinWidth = 207 - 2 * MenuContentInset, MaxWidth = 420, Spacing = 2, RequestedTheme = theme };
         var flyout = new Flyout
         {
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
@@ -1311,30 +1341,18 @@ public sealed partial class ConsoleWindow
             FlyoutPresenterStyle = CreateCompactFlyoutPresenterStyle(theme),
             Content = new ScrollViewer { MaxHeight = 400, Content = list }
         };
-        IReadOnlyList<VmQueryRow> rows;
-        try { rows = await ReadRowsAsync(request, token); }
-        finally { switcherLoading = false; }
-        token.ThrowIfCancellationRequested();
         var itemStyle = Application.Current.Resources["VmSelectorButtonStyle"] as Style;
-        var ordered = rows
-            .OrderBy(r => r.Get(VmIdentityFields.Name).Value, StringComparer.CurrentCultureIgnoreCase)
-            .Select(row => (Row: row, Valid: Guid.TryParse(row.Key, out var id), Id: id))
-            .Where(x => x.Valid)
-            .ToList();
-        bool reservePopColumn = ordered.Any(x => !WindowsByVm.ContainsKey(x.Id));
-        foreach (var entry in ordered)
+        bool reservePopColumn = targets.Any(t => !WindowsByVm.ContainsKey(t.Id));
+        foreach (var target in targets)
         {
-            var row = entry.Row;
-            var id = entry.Id;
-            var state = row.Get(VmIdentityFields.State);
-            var target = new VmListItem(id, row.Get(VmIdentityFields.Name).Value ?? row.Key, state.HasValue ? state.Value : null, "")
-                { OsIconName = OsIconSource.ReadName(row) };
+            var id = target.Id;
             bool current = id == vm.Id, open = WindowsByVm.ContainsKey(id);
             var grid = new Grid { ColumnSpacing = 2 };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             if (reservePopColumn)
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
-            var content = new Grid { ColumnSpacing = MenuIconGap };
+            // Figma row: OS icon at +8, name at +32 (16 + 8), status right edge 8 from the select area.
+            var content = new Grid { ColumnSpacing = 8 };
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1353,7 +1371,7 @@ public sealed partial class ConsoleWindow
                 Height = 30,
                 MinWidth = 0,
                 MinHeight = 0,
-                Padding = new Thickness(MenuItemPadding, 0, MenuItemPadding, 0),
+                Padding = new Thickness(SwitcherRowPadding, 0, SwitcherRowPadding, 0),
                 Background = current ? SelectedFill : null,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
@@ -1407,12 +1425,12 @@ public sealed partial class ConsoleWindow
         try
         {
             menuLeft = anchor == Switcher
-                ? SwitchIcon.TransformToVisual(anchor).TransformPoint(default).X - (MenuContentInset + MenuItemPadding)
+                ? SwitchIcon.TransformToVisual(anchor).TransformPoint(default).X - (MenuContentInset + SwitcherRowPadding)
                 : FindDescendant<TextBlock>((anchor as ContentControl)?.Content as DependencyObject) is { } nameText
-                    ? TextLeft(nameText, anchor) - (MenuContentInset + MenuItemPadding + MenuIconSize + MenuIconGap)
+                    ? TextLeft(nameText, anchor) - (MenuContentInset + SwitcherRowPadding + MenuIconSize + 8)
                     : null;
         }
         catch (ArgumentException) { }
         ShowAligned(flyout, anchor, menuLeft);
-    }, Notify);
+    }
 }
