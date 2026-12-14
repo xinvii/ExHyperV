@@ -108,6 +108,28 @@ public sealed partial class ConsoleWindow
         if (mode == ConsoleSessionMode.External && (!Appearance.Settings.ShowsConsole || openedPreferenceRevision != consolePreferenceRevision))
             mode = Appearance.Settings.GetDefaultConsoleSession(vm.Id);
         Preferences[vm.Id] = new(fixedSize, requestedSize, zoom, desktopScale, muted, microphoneEnabled, mode);
+        // Resolution choice and zoom also go to the settings file, so they survive an app restart.
+        var fixedChoice = fixedSize;
+        int zoomChoice = zoom;
+        PersistSetting(Appearance.Settings.WithVmConsole(vm.Id, p => p with
+        {
+            DisplayAuto = fixedChoice == null,
+            DisplayWidth = fixedChoice?.Width,
+            DisplayHeight = fixedChoice?.Height,
+            Zoom = zoomChoice
+        }));
+    }
+
+    // Saved in an earlier run: the resolution choice and zoom, used when this run has none in memory.
+    private static DisplayPreferences? SavedDisplayPreferences(Guid id)
+    {
+        var saved = Appearance.Settings.GetVmConsolePreference(id);
+        if (saved.DisplayAuto == null && saved.Zoom == null) return null;
+        (int Width, int Height)? fixedChoice = saved is { DisplayAuto: false, DisplayWidth: > 0, DisplayHeight: > 0 }
+            ? (saved.DisplayWidth.Value, saved.DisplayHeight.Value)
+            : null;
+        return new(fixedChoice, fixedChoice ?? (1280, 720), saved.Zoom is >= 0 and <= 400 ? saved.Zoom.Value : 0, 0,
+            Appearance.Settings.GetConsoleAudioMuted(id), Appearance.Settings.GetConsoleMicrophoneEnabled(id), PreferredMode(id));
     }
 
     private void ResetWindowFit(bool preserveManual = false)
@@ -119,7 +141,11 @@ public sealed partial class ConsoleWindow
 
     private void ResetWindowFitState(bool preserveManual = false)
     {
-        if (!preserveManual) manualWindowSize = false;
+        if (!preserveManual)
+        {
+            manualWindowSize = false;
+            keepRestoredBounds = false;
+        }
         userResizePending = false;
         autoResizeTimer.Stop();
         ClearResizeFreeze();
@@ -146,6 +172,9 @@ public sealed partial class ConsoleWindow
     {
         if (Preferences.TryGetValue(id, out var remembered) &&
             (remembered.Mode != ConsoleSessionMode.External || Appearance.Settings.ShowsConsole)) return remembered.Mode;
+        // Then the mode last picked in the title bar in an earlier run, then the default session setting.
+        if (Appearance.Settings.GetVmConsolePreference(id).LastConsoleSession is { } last && Enum.IsDefined(last) &&
+            (last != ConsoleSessionMode.External || Appearance.Settings.ShowsConsole)) return last;
         return Appearance.Settings.GetDefaultConsoleSession(id);
     }
 
@@ -165,7 +194,7 @@ public sealed partial class ConsoleWindow
         enhancedAvailable = false;
         prewarmedAppCatalogVmId = Guid.Empty;
         liveSize = null;
-        Preferences.TryGetValue(vm.Id, out var preferences);
+        if (!Preferences.TryGetValue(vm.Id, out var preferences)) preferences = SavedDisplayPreferences(vm.Id);
         fixedSize = preferences?.FixedSize;
         requestedSize = preferences?.Size ?? (1280, 720);
         zoom = preferences?.Zoom ?? 0;
@@ -328,7 +357,7 @@ public sealed partial class ConsoleWindow
                             enhancedAvailable = true;
                             reconnect = true;
                             retryBudget = StartupRetryLimit;
-                            DispatcherQueue.TryEnqueue(() => { if (!closing) ResetWindowFit(); });
+                            DispatcherQueue.TryEnqueue(() => { if (!closing) ResetWindowFit(preserveManual: keepRestoredBounds); });
                             await DropConnectionAsync();
                             token.ThrowIfCancellationRequested();
                             continue;
@@ -701,7 +730,7 @@ public sealed partial class ConsoleWindow
             {
                 retryPending = false;
                 reconnect = true;
-                ResetWindowFit();
+                ResetWindowFit(preserveManual: keepRestoredBounds);
                 SetView(View.Connecting);
             }
             else

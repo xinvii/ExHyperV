@@ -36,6 +36,23 @@ internal sealed record VmConsolePreference
     public bool? AspectLocked { get; init; }
     public int? LastDisplayWidth { get; init; }
     public int? LastDisplayHeight { get; init; }
+    // Console window state restored the next time this VM's console opens (absent = default).
+    // Resolution choice: DisplayAuto true = "Auto", false = the fixed DisplayWidth x DisplayHeight.
+    public bool? DisplayAuto { get; init; }
+    public int? DisplayWidth { get; init; }
+    public int? DisplayHeight { get; init; }
+    // Zoom percent; 0 = "Auto".
+    public int? Zoom { get; init; }
+    // Last session mode picked in the console's title bar (the default session setting is separate).
+    public ConsoleSessionMode? LastConsoleSession { get; init; }
+    // Title bar theme button: "Light" or "Dark"; absent = follow the app theme.
+    public string? WindowTheme { get; init; }
+    // Restored (non-maximised) window bounds in physical screen pixels, plus the maximised state.
+    public int? WindowX { get; init; }
+    public int? WindowY { get; init; }
+    public int? WindowWidth { get; init; }
+    public int? WindowHeight { get; init; }
+    public bool? WindowMaximized { get; init; }
 }
 
 internal sealed partial record AppearanceSettings
@@ -132,6 +149,21 @@ internal sealed partial record AppearanceSettings
             && pref.LastDisplayWidth is > 0 and var w && pref.LastDisplayHeight is > 0 and var h)
             return (w, h);
         return null;
+    }
+
+    internal VmConsolePreference GetVmConsolePreference(Guid vmId) =>
+        vmId != Guid.Empty && TryGetVmConsolePreference(vmId, out var pref) ? pref : new VmConsolePreference();
+
+    // Updates one VM's console preference; returns this instance when nothing changes (no save).
+    internal AppearanceSettings WithVmConsole(Guid vmId, Func<VmConsolePreference, VmConsolePreference> change)
+    {
+        if (vmId == Guid.Empty) return this;
+        TryGetVmConsolePreference(vmId, out var current);
+        var next = change(current ?? new VmConsolePreference());
+        if (next == (current ?? new VmConsolePreference())) return this;
+        var map = CloneVmPreferences();
+        map[FormatVmPreferenceKey(vmId)] = next;
+        return this with { VmConsolePreferences = map };
     }
 
     internal AppearanceSettings WithVmConsoleAspectLocked(Guid vmId, bool locked)

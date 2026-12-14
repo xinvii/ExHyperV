@@ -80,6 +80,7 @@ public sealed partial class ConsoleWindow : Window
         Appearance.Changed += OnAppearance;
         L10n.LanguageChanged += OnLanguage;
         Root.RequestedTheme = Appearance.Settings.Theme;
+        ApplySavedWindowTheme();
         SyncNativeTheme();
         SyncCaptionButtons();
         TitleStrip.PointerEntered += (_, _) => HandlePointerLeftSurface();
@@ -218,10 +219,12 @@ public sealed partial class ConsoleWindow : Window
                     autoStartWhenStopped = autoStartIfStopped
                 };
                 WindowsByVm.Add(target.Id, window);
+                window.RestoreSavedBounds();
                 window.Activate();
                 if (autoStartIfStopped)
                     SingleInstanceCoordinator.BringWindowToFront(window.windowHwnd);
                 window.BeginMonitoring();
+                window.KeepRestoredBounds();
                 return null;
             }
             if (existing.closed || existing.closeWork is { IsCompleted: true } || existing.vm.Id != target.Id)
@@ -276,8 +279,11 @@ public sealed partial class ConsoleWindow : Window
         bool switched = WindowsByVm.TryAdd(target.Id, this);
         if (switched)
         {
+            SaveWindowBounds();
             autoStartWhenStopped = false;
             vm = target;
+            ApplySavedWindowTheme();
+            SyncNativeTheme();
             RemoveVmMapping(previous.Id);
             ApplyTaskbarIdentity();
             connectRequestedAt = requestedAt;
@@ -342,6 +348,7 @@ public sealed partial class ConsoleWindow : Window
 
     private async Task CloseConsoleAsync()
     {
+        SaveWindowBounds();
         closing = true;
         closingCts.Cancel();
         SyncCompositorBoost();
@@ -503,6 +510,7 @@ public sealed partial class ConsoleWindow : Window
         var state = windowed.State;
         var currentSize = sender.Size;
         var previousSize = lastWindowSize;
+        TrackRestoredBounds();
         if (fullscreen && !updatingFullscreen && !closing && kind != AppWindowPresenterKind.FullScreen)
         {
             SetFullscreen(false);
@@ -555,7 +563,7 @@ public sealed partial class ConsoleWindow : Window
 
     private void FitWindowToAspect(int? frameWidth = null, int? frameHeight = null)
     {
-        if (closing || fullscreen || (!UsesGuestDesktopScale && zoom != 0) || windowed.State != OverlappedPresenterState.Restored)
+        if (closing || fullscreen || keepRestoredBounds || (!UsesGuestDesktopScale && zoom != 0) || windowed.State != OverlappedPresenterState.Restored)
             return;
         if (!viewportReady || Root.XamlRoot is not { } root)
         {
@@ -739,11 +747,25 @@ public sealed partial class ConsoleWindow : Window
         Render();
     }
 
-    // Title strip theme button: switches only this console window and is not written back to the settings.
+    // Title strip theme button: switches only this console window (the app theme is left alone) and is
+    // remembered for this VM, so its console reopens in the same theme.
     private void OnThemeToggle(object sender, RoutedEventArgs args)
     {
         themeOverride = Root.ActualTheme == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark;
         Root.RequestedTheme = themeOverride.Value;
+        string saved = themeOverride == ElementTheme.Light ? "Light" : "Dark";
+        PersistSetting(Appearance.Settings.WithVmConsole(vm.Id, p => p with { WindowTheme = saved }));
+    }
+
+    private void ApplySavedWindowTheme()
+    {
+        themeOverride = Appearance.Settings.GetVmConsolePreference(vm.Id).WindowTheme switch
+        {
+            "Light" => ElementTheme.Light,
+            "Dark" => ElementTheme.Dark,
+            _ => null
+        };
+        Root.RequestedTheme = themeOverride ?? Appearance.Settings.Theme;
     }
 
     private void SyncCaptionButtons()

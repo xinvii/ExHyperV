@@ -1016,10 +1016,10 @@ public sealed partial class ConsoleWindow
         };
         var options = new List<CompactMenuOption>(4)
         {
-            new(L10n.Get("Settings_Basic"), !IsAppSession && sessionState.ActiveBackend == "RdpBasic", true, () => SwitchSessionMode(ConsoleSessionMode.RdpBasic)),
-            new(L10n.Get("Settings_Enhanced"), !IsAppSession && IsEnhanced, canEnhanced, () => SwitchSessionMode(ConsoleSessionMode.RdpEnhanced),
+            new(L10n.Get("Settings_Basic"), !IsAppSession && sessionState.ActiveBackend == "RdpBasic", true, () => ChooseSessionMode(ConsoleSessionMode.RdpBasic)),
+            new(L10n.Get("Settings_Enhanced"), !IsAppSession && IsEnhanced, canEnhanced, () => ChooseSessionMode(ConsoleSessionMode.RdpEnhanced),
                 canEnhanced ? null : enhancedUnavailableReason),
-            new(L10n.Get("Settings_AppSession"), IsAppSession, canEnhanced, () => EnterAppSession(forcePrompt: false),
+            new(L10n.Get("Settings_AppSession"), IsAppSession, canEnhanced, () => { RememberSessionChoice(ConsoleSessionMode.RdpEnhanced); EnterAppSession(forcePrompt: false); },
                 canEnhanced ? null : enhancedUnavailableReason)
         };
         if (AppBackend.Current.Extensions.Current?.Console == null || Appearance.Settings.ShowsConsole || sessionState.ActiveBackend == ConsoleBackendIds.External || sessionState.Target == ConsoleSessionMode.External)
@@ -1028,11 +1028,22 @@ public sealed partial class ConsoleWindow
             string? externalReason = null;
             bool canExternal = activeExternal || CanSelectExternalSession(out externalReason);
             options.Add(new(L10n.Get("Settings_SuperSession"), activeExternal, canExternal,
-                () => SwitchSessionMode(ConsoleSessionMode.External), canExternal ? null : externalReason));
+                () => ChooseSessionMode(ConsoleSessionMode.External), canExternal ? null : externalReason));
         }
         return options;
     }
 
+
+    // A session mode picked in the title bar is remembered for this VM across app restarts; the
+    // default session setting itself is left alone. The app session reopens as enhanced.
+    private void ChooseSessionMode(ConsoleSessionMode mode)
+    {
+        RememberSessionChoice(mode);
+        SwitchSessionMode(mode);
+    }
+
+    private void RememberSessionChoice(ConsoleSessionMode mode) =>
+        PersistSetting(Appearance.Settings.WithVmConsole(vm.Id, p => p with { LastConsoleSession = mode }));
 
     private bool CanRunPower(VmPowerAction action) =>
         !busyPower || (activePowerAction != VmPowerAction.TurnOff
