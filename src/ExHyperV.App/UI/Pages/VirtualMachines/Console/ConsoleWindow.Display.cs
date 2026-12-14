@@ -287,6 +287,7 @@ public sealed partial class ConsoleWindow
     {
         if (liveSize == (width, height)) return;
         liveSize = lastLiveSize = (width, height);
+        QueueLastDisplaySize(width, height);
         if (resizeFreezeActive || resizeTargetSize != null)
         {
             if (resizeTargetSize is not { } expected ||

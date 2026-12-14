@@ -372,6 +372,9 @@ public sealed partial class ConsoleWindow : Window
         closed = true;
         RemoveVmMapping(vm.Id);
         fileDropHost?.Dispose();
+        aspectLock?.Dispose();
+        aspectLock = null;
+        FlushLastDisplaySize();
         Appearance.Changed -= OnAppearance;
         L10n.LanguageChanged -= OnLanguage;
         theme.Changed -= OnSystemTheme;
@@ -537,6 +540,8 @@ public sealed partial class ConsoleWindow : Window
         if (previousSize.Width > 0 && currentSize == previousSize) return;
         if (autoResizes.TryConsume(currentSize.Width, currentSize.Height, System.Diagnostics.Stopwatch.GetTimestamp()))
             return;
+        // A drag corrected by the aspect lock is settled once, on WM_EXITSIZEMOVE (OnAspectResizeEnded).
+        if (aspectLock?.IsAdjustingResize == true) return;
         fixedSize = null;
         manualWindowSize = true;
         RememberDisplay();

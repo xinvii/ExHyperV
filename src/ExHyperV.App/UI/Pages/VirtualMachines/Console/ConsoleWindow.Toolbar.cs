@@ -115,7 +115,8 @@ public sealed partial class ConsoleWindow
         // Not running or not connected: keep showing the last resolution, greyed like a disabled button,
         // instead of leaving a bare arrow. Prefer what this window last showed, then the remembered per-VM display.
         bool lastSizeOnly = displayedSize == null && !connecting && (!running || !connected);
-        if (lastSizeOnly) displayedSize = lastLiveSize ?? RememberedDisplaySize() ?? (1920, 1080);
+        if (lastSizeOnly)
+            displayedSize = lastLiveSize ?? Appearance.Settings.GetConsoleLastDisplaySize(vm.Id) ?? RememberedDisplaySize() ?? (1920, 1080);
         if (displayedSize is { } size)
         {
             ResolutionLabel.Text = CapsuleResolutionLabel.Text = L10n.Format("Console_Size", size.Width, size.Height);
@@ -216,6 +217,9 @@ public sealed partial class ConsoleWindow
             ? TransparentBackdrop
             : ConsoleBrush("ConsoleTitleBackground", windowTheme);
         ThemeToggleIcon.Kind = windowTheme == ElementTheme.Light ? ConsoleIconKind.Sun : ConsoleIconKind.Moon;
+        if (aspectLocked) AspectLockButton.Background = ConsoleBrush("ConsoleToolSelected", windowTheme);
+        else AspectLockButton.ClearValue(Control.BackgroundProperty);
+        Tip(AspectLockButton, L10n.Get(aspectLocked ? "Console_AspectUnlock" : "Console_AspectLock"));
         Tip(ThemeToggle, L10n.Get(windowTheme == ElementTheme.Light ? "Console_ThemeToDark" : "Console_ThemeToLight"));
         StateCard.Visibility = ShowWhen(showingState && (!IsAppSession || appFailedState));
         bool isResumeState = view == View.Stopped && powerState is VmState.Saved or VmState.Suspended;

@@ -33,6 +33,9 @@ internal sealed record VmConsolePreference
     public ConsoleEnhancedQuality? EnhancedQuality { get; init; }
     public bool? AudioMuted { get; init; }
     public bool? MicrophoneEnabled { get; init; }
+    public bool? AspectLocked { get; init; }
+    public int? LastDisplayWidth { get; init; }
+    public int? LastDisplayHeight { get; init; }
 }
 
 internal sealed partial record AppearanceSettings
@@ -115,6 +118,43 @@ internal sealed partial record AppearanceSettings
         return false;
     }
 
+    internal bool GetConsoleAspectLocked(Guid vmId)
+    {
+        if (vmId != Guid.Empty && TryGetVmConsolePreference(vmId, out var pref) && pref.AspectLocked.HasValue)
+            return pref.AspectLocked.Value;
+        return false;
+    }
+
+    // Last guest frame size seen in a console window, shown greyed while the VM is off.
+    internal (int Width, int Height)? GetConsoleLastDisplaySize(Guid vmId)
+    {
+        if (vmId != Guid.Empty && TryGetVmConsolePreference(vmId, out var pref)
+            && pref.LastDisplayWidth is > 0 and var w && pref.LastDisplayHeight is > 0 and var h)
+            return (w, h);
+        return null;
+    }
+
+    internal AppearanceSettings WithVmConsoleAspectLocked(Guid vmId, bool locked)
+    {
+        if (vmId == Guid.Empty) return this;
+        string key = FormatVmPreferenceKey(vmId);
+        if (TryGetVmConsolePreference(vmId, out var current) && current.AspectLocked == locked) return this;
+        var map = CloneVmPreferences();
+        map[key] = (current ?? new VmConsolePreference()) with { AspectLocked = locked };
+        return this with { VmConsolePreferences = map };
+    }
+
+    internal AppearanceSettings WithVmConsoleLastDisplaySize(Guid vmId, int width, int height)
+    {
+        if (vmId == Guid.Empty || width <= 0 || height <= 0) return this;
+        string key = FormatVmPreferenceKey(vmId);
+        if (TryGetVmConsolePreference(vmId, out var current) && current.LastDisplayWidth == width && current.LastDisplayHeight == height)
+            return this;
+        var map = CloneVmPreferences();
+        map[key] = (current ?? new VmConsolePreference()) with { LastDisplayWidth = width, LastDisplayHeight = height };
+        return this with { VmConsolePreferences = map };
+    }
+
     internal AppearanceSettings WithVmConsoleAudioMuted(Guid vmId, bool muted)
     {
         if (vmId == Guid.Empty) return this;
@@ -187,8 +227,10 @@ internal sealed partial record AppearanceSettings
                 ? (!allowExternal && m == ConsoleSessionMode.External ? ConsoleSessionMode.RdpBasic : m)
                 : null;
             ConsoleEnhancedQuality? quality = rawValue.EnhancedQuality is { } q && Enum.IsDefined(q) ? q : null;
+            bool hasLastSize = rawValue.LastDisplayWidth is > 0 && rawValue.LastDisplayHeight is > 0;
             if (!rawValue.AutoOpenConsole.HasValue && !mode.HasValue && !quality.HasValue &&
-                !rawValue.AudioMuted.HasValue && !rawValue.MicrophoneEnabled.HasValue) continue;
+                !rawValue.AudioMuted.HasValue && !rawValue.MicrophoneEnabled.HasValue &&
+                !rawValue.AspectLocked.HasValue && !hasLastSize) continue;
             result ??= new Dictionary<string, VmConsolePreference>(StringComparer.OrdinalIgnoreCase);
             result[FormatVmPreferenceKey(vmId)] = new VmConsolePreference
             {
@@ -196,7 +238,10 @@ internal sealed partial record AppearanceSettings
                 DefaultConsoleSession = mode,
                 EnhancedQuality = quality,
                 AudioMuted = rawValue.AudioMuted,
-                MicrophoneEnabled = rawValue.MicrophoneEnabled
+                MicrophoneEnabled = rawValue.MicrophoneEnabled,
+                AspectLocked = rawValue.AspectLocked,
+                LastDisplayWidth = hasLastSize ? rawValue.LastDisplayWidth : null,
+                LastDisplayHeight = hasLastSize ? rawValue.LastDisplayHeight : null
             };
         }
         return result;

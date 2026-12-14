@@ -3924,6 +3924,8 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Console_ExitFullscreen" xml:space="preserve"><value>Exit full screen</value></data>
   <data name="Console_ThemeToLight" xml:space="preserve"><value>Switch to light theme</value></data>
   <data name="Console_ThemeToDark" xml:space="preserve"><value>Switch to dark theme</value></data>
+  <data name="Console_AspectLock" xml:space="preserve"><value>Lock window aspect ratio</value></data>
+  <data name="Console_AspectUnlock" xml:space="preserve"><value>Unlock window aspect ratio</value></data>
   <data name="Console_Pin" xml:space="preserve"><value>Pin or automatically hide the toolbar</value></data>
   <data name="Console_Current" xml:space="preserve"><value>Current</value></data>
   <data name="Console_Open" xml:space="preserve"><value>Open</value></data>

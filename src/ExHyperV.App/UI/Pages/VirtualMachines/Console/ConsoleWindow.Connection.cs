@@ -172,6 +172,8 @@ public sealed partial class ConsoleWindow
         desktopScale = preferences?.DesktopScale ?? 0;
         muted = preferences?.Muted ?? Appearance.Settings.GetConsoleAudioMuted(vm.Id);
         microphoneEnabled = preferences?.MicrophoneEnabled ?? Appearance.Settings.GetConsoleMicrophoneEnabled(vm.Id);
+        aspectLocked = Appearance.Settings.GetConsoleAspectLocked(vm.Id);
+        SyncAspectLock();
         openedPreferenceRevision = consolePreferenceRevision;
         sessionState.Preference = PreferredMode(vm.Id);
         extensionStatus = false;

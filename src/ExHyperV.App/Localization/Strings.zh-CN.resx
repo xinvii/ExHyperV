@@ -3925,6 +3925,8 @@
   <data name="Console_ExitFullscreen" xml:space="preserve"><value>退出全屏</value></data>
   <data name="Console_ThemeToLight" xml:space="preserve"><value>切换为浅色主题</value></data>
   <data name="Console_ThemeToDark" xml:space="preserve"><value>切换为深色主题</value></data>
+  <data name="Console_AspectLock" xml:space="preserve"><value>锁定窗口比例</value></data>
+  <data name="Console_AspectUnlock" xml:space="preserve"><value>取消锁定窗口比例</value></data>
   <data name="Console_Pin" xml:space="preserve"><value>固定或自动隐藏工具栏</value></data>
   <data name="Console_Current" xml:space="preserve"><value>当前</value></data>
   <data name="Console_Open" xml:space="preserve"><value>已打开</value></data>
