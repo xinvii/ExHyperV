@@ -179,8 +179,9 @@ public sealed partial class ConsoleWindow
             return;
         }
 
-        if (key == "console-stopped")
+        if (key is "console-stopped" or "console-stopped-locked")
         {
+            aspectLocked = key == "console-stopped-locked";
             powerState = VmState.PoweredOff;
             view = View.Stopped;
             liveSize = null;
@@ -247,6 +248,7 @@ public sealed partial class ConsoleWindow
             OnZoomMenu(Zoom, new RoutedEventArgs());
             await Task.Delay(300);
             HoverMenuItem(2);
+            DumpMenuMetrics(key);
         }
         else if (key == "console-switcher-menu")
         {
@@ -343,8 +345,12 @@ public sealed partial class ConsoleWindow
                 var presenter = FindAll<Border>(child).FirstOrDefault(b => b.Name == ConsoleMenuSurface.SurfaceName);
                 if (presenter == null) sb.AppendLine($"popup child {child.GetType().Name}");
                 if (presenter == null) continue;
-                var anchor = key switch { "console-power-menu" => (FrameworkElement)Power, "console-resolution-menu" => Resolution, "console-session-menu" => SessionMode, _ => Switcher };
+                var anchor = key switch { "console-power-menu" => (FrameworkElement)Power, "console-resolution-menu" => Resolution, "console-session-menu" => SessionMode, "console-zoom-menu" => Zoom, _ => Switcher };
                 var p0 = presenter.TransformToVisual(anchor).TransformPoint(default);
+                double? buttonLead = FirstContentLeft((anchor as ContentControl)?.Content as DependencyObject, anchor);
+                double? menuLead = FindAll<Button>(presenter).Select(b => FirstContentLeft(b, anchor)).FirstOrDefault(x => x != null);
+                double scale = Root.XamlRoot.RasterizationScale;
+                sb.AppendLine($"ALIGN button-first={buttonLead:0.##} menu-first={menuLead:0.##} diff={(menuLead - buttonLead):0.##} DIP (x{scale}: {(menuLead - buttonLead) * scale:0.##} px)");
                 sb.AppendLine($"panel width={presenter.ActualWidth:0.#} height={presenter.ActualHeight:0.#} left-from-button={p0.X:0.#} top-from-button-bottom={p0.Y - anchor.ActualHeight:0.#}");
                 foreach (var text in FindAll<TextBlock>(anchor)) 
                     sb.AppendLine($"button text '{text.Text}' left={text.TransformToVisual(anchor).TransformPoint(default).X:0.#}");

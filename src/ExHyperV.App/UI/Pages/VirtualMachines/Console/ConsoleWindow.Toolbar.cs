@@ -282,6 +282,8 @@ public sealed partial class ConsoleWindow
             ? TransparentBackdrop
             : ConsoleBrush("ConsoleTitleBackground", windowTheme);
         ThemeToggleIcon.Kind = windowTheme == ElementTheme.Light ? ConsoleIconKind.Sun : ConsoleIconKind.Moon;
+        // Only a live picture has a ratio to keep: greyed out otherwise, still showing the saved switch.
+        AspectLockButton.IsEnabled = connected || view == View.WaitingForFrame;
         ConsoleGlowButton.SetActive(AspectLockButton, aspectLocked);
         AspectLockIcon.Kind = aspectLocked ? ConsoleIconKind.LockRatioOn : ConsoleIconKind.LockRatio;
         Tip(AspectLockButton, L10n.Get(aspectLocked ? "Console_AspectUnlock" : "Console_AspectLock"));
@@ -713,31 +715,62 @@ public sealed partial class ConsoleWindow
     private static void ShowAligned(FlyoutBase flyout, FrameworkElement anchor, double? menuLeft)
     {
         var margin = ConsoleMenuSurface.ShadowMargin;
+        // Snapped to a whole device pixel, as the popup itself is placed.
+        double scale = anchor.XamlRoot?.RasterizationScale is > 0 and var s ? s : 1;
+        double x = Math.Round(((menuLeft ?? 0) - margin.Left) * scale, MidpointRounding.AwayFromZero) / scale;
         flyout.ShowAt(anchor, new FlyoutShowOptions
         {
-            Position = new Windows.Foundation.Point((menuLeft ?? 0) - margin.Left, anchor.ActualHeight + MenuGapBelow - margin.Top),
+            Position = new Windows.Foundation.Point(x, anchor.ActualHeight + MenuGapBelow - margin.Top),
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
             ShowMode = FlyoutShowMode.Standard
         });
     }
 
-    // Menu left edge relative to the anchor:
-    //   text button: the menu item text starts where the button text starts;
-    //   icon-only button (power): the menu's icon column centre on the button icon's centre.
+    // Menu left edge relative to the anchor: the menu's first column (icon, or text when the menu has
+    // no icons) starts where the button's first content starts, icon or text (zoom: its magnifier;
+    // power: its icon). The resolution button's small caret is not counted: its text leads.
     private static double? AlignedMenuLeft(FrameworkElement anchor, bool menuHasIcons)
     {
         if (anchor is not ContentControl { Tag: DropdownTag } control) return null;
         try
         {
-            if (FindDescendant<TextBlock>(control.Content as DependencyObject) is { } text)
-                return TextLeft(text, anchor) - (MenuContentInset + MenuItemPadding + (menuHasIcons ? MenuIconSize + MenuIconGap : 0));
-            if (FindDescendant<ConsoleStrokeIcon>(control.Content as DependencyObject) is { } icon)
-            {
-                double centre = icon.TransformToVisual(anchor).TransformPoint(new Windows.Foundation.Point(icon.ActualWidth / 2, 0)).X;
-                return centre - (MenuContentInset + MenuItemPadding + MenuIconSize / 2);
-            }
+            double? lead = FirstContentLeft(control.Content as DependencyObject, anchor);
+            return lead is { } left ? left - (LaidOutContentInset(anchor) + MenuItemPadding) : null;
         }
         catch (ArgumentException) { }
+        return null;
+    }
+
+    // The card's 1 DIP border is laid out as whole device pixels (2 px at 150%), so the items start a
+    // little further in than MenuContentInset at some scales.
+    private static double LaidOutContentInset(FrameworkElement anchor)
+    {
+        double scale = anchor.XamlRoot?.RasterizationScale is > 0 and var s ? s : 1;
+        return Math.Round(scale, MidpointRounding.AwayFromZero) / scale + (MenuContentInset - 1);
+    }
+
+    private static double? FirstContentLeft(DependencyObject? node, FrameworkElement anchor)
+    {
+        switch (node)
+        {
+            case null:
+                return null;
+            case UIElement { Visibility: Visibility.Collapsed }:
+                return null;
+            case TextBlock text:
+                return TextLeft(text, anchor);
+            case Image image:
+                return image.TransformToVisual(anchor).TransformPoint(default).X;
+            case ConsoleStrokeIcon { Kind: ConsoleIconKind.CaretRight }:
+                return null;
+            case ConsoleStrokeIcon icon:
+                // The 16 x 16 icon box, also when the icon element is laid out wider.
+                return icon.TransformToVisual(anchor).TransformPoint(
+                    new Windows.Foundation.Point((icon.ActualWidth - icon.IconSize) / 2, 0)).X;
+        }
+        int count = VisualTreeHelper.GetChildrenCount(node);
+        for (int i = 0; i < count; i++)
+            if (FirstContentLeft(VisualTreeHelper.GetChild(node, i), anchor) is { } left) return left;
         return null;
     }
 
@@ -1498,9 +1531,9 @@ public sealed partial class ConsoleWindow
         try
         {
             menuLeft = anchor == Switcher
-                ? SwitchIcon.TransformToVisual(anchor).TransformPoint(default).X - (MenuContentInset + SwitcherRowPadding)
+                ? SwitchIcon.TransformToVisual(anchor).TransformPoint(default).X - (LaidOutContentInset(anchor) + SwitcherRowPadding)
                 : FindDescendant<TextBlock>((anchor as ContentControl)?.Content as DependencyObject) is { } nameText
-                    ? TextLeft(nameText, anchor) - (MenuContentInset + SwitcherRowPadding + MenuIconSize + 8)
+                    ? TextLeft(nameText, anchor) - (LaidOutContentInset(anchor) + SwitcherRowPadding + MenuIconSize + 8)
                     : null;
         }
         catch (ArgumentException) { }

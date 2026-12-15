@@ -303,6 +303,7 @@ internal static partial class DebugUiSnapshot
         "console-connected",
         "console-connecting",
         "console-stopped",
+        "console-stopped-locked",
         "console-session-menu",
         "console-fps-notice",
         "console-glow",
