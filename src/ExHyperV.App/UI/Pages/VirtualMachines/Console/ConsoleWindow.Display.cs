@@ -1329,6 +1329,7 @@ public sealed partial class ConsoleWindow
         Surface.Width = width;
         Surface.Height = height;
         CursorClip.Rect = new(0, 0, width, height);
+        RefreshZoomLabel();
         UpdateCompositionScale();
         lock (renderMetricsGate)
         {

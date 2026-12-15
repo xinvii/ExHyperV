@@ -493,6 +493,16 @@ public sealed partial class ConsoleWindow
         fixedSize = requestedSize = (1920, 1080);
         await Menu("resolution menu, 1920x1080", () => ShowFixedResolutionMenu(Resolution));
         await Menu("zoom menu", () => OnZoomMenu(Zoom, new RoutedEventArgs()));
+        zoom = 0;
+        foreach (var (w, h) in new[] { (1200, 800), (1800, 1000), (2600, 1500) })
+        {
+            AppWindow.Resize(new SizeInt32(w, h));
+            await Task.Delay(500);
+            sb.AppendLine($"zoom button at window {w}x{h}: \"{ZoomLabel.Text}\" + \"{(ZoomValue.Visibility == Visibility.Visible ? ZoomValue.Text : "")}\" gap {(ZoomValue.TransformToVisual(ZoomLabel).TransformPoint(default).X - ZoomLabel.ActualWidth) * Root.XamlRoot.RasterizationScale:0.#} px (capsule \"{CapsuleZoomLabel.Text} {CapsuleZoomValue.Text}\")");
+        }
+        zoom = 100;
+        Render();
+        sb.AppendLine($"zoom button with 100% chosen: \"{ZoomLabel.Text}\" value shown {ZoomValue.Visibility}");
         File.WriteAllText(reportPath, sb.ToString());
     }
 

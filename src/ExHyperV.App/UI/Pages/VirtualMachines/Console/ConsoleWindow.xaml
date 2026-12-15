@@ -109,6 +109,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="2">
                         <local:ConsoleStrokeIcon Kind="Zoom"/>
                         <TextBlock x:Name="ZoomLabel" FontSize="12" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ZoomValue" FontSize="12" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="Collapsed"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="SessionMode" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Padding="6,0" Click="OnSessionModeMenu">
@@ -243,6 +244,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="2">
                             <local:ConsoleStrokeIcon Kind="Zoom"/>
                             <TextBlock x:Name="CapsuleZoomLabel" FontSize="12" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="CapsuleZoomValue" FontSize="12" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="CapsuleMode" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Padding="7,0" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnSessionModeMenu">
