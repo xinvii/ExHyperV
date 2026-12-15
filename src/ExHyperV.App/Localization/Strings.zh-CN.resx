@@ -3917,7 +3917,7 @@
   <data name="Console_SendSas" xml:space="preserve"><value>发送 Ctrl + Alt + Del</value></data>
   <data name="Console_Sas" xml:space="preserve"><value>Ctrl+Alt+Del</value></data>
   <data name="Console_Capture" xml:space="preserve"><value>截取当前画面</value></data>
-  <data name="Console_Copied" xml:space="preserve"><value>已复制到剪贴板</value></data>
+  <data name="Console_Copied" xml:space="preserve"><value>已截图到粘贴板</value></data>
   <data name="Console_NoFrame" xml:space="preserve"><value>尚未收到画面</value></data>
   <data name="Console_Mute" xml:space="preserve"><value>静音虚拟机音频</value></data>
   <data name="Console_Unmute" xml:space="preserve"><value>开启虚拟机音频</value></data>

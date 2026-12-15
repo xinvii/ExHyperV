@@ -3916,7 +3916,7 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Console_SendSas" xml:space="preserve"><value>Send Ctrl + Alt + Del</value></data>
   <data name="Console_Sas" xml:space="preserve"><value>Ctrl+Alt+Del</value></data>
   <data name="Console_Capture" xml:space="preserve"><value>Copy a screenshot</value></data>
-  <data name="Console_Copied" xml:space="preserve"><value>Copied to clipboard</value></data>
+  <data name="Console_Copied" xml:space="preserve"><value>Screenshot copied to clipboard</value></data>
   <data name="Console_NoFrame" xml:space="preserve"><value>No frame is available yet</value></data>
   <data name="Console_Mute" xml:space="preserve"><value>Mute VM audio</value></data>
   <data name="Console_Unmute" xml:space="preserve"><value>Unmute VM audio</value></data>

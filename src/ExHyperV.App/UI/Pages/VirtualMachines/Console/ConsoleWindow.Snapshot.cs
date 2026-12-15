@@ -460,7 +460,51 @@ public sealed partial class ConsoleWindow
         RememberDisplay();
         OnUserResizedWindow(ConsoleUserResize.EdgeDrag);
         sb.AppendLine($"edge drag: {Choice()} saved {Saved()}");
+        // Menus: the selected Auto row shows its value; the other rows keep their columns.
+        AppWindow.Resize(new SizeInt32(1800, 1000));
+        await Task.Delay(500);
+        async Task Menu(string label, Action open)
+        {
+            open();
+            await Task.Delay(700);
+            double sc = Root.XamlRoot.RasterizationScale;
+            foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot))
+            {
+                if (popup.Child is not FrameworkElement child) continue;
+                sb.AppendLine($"{label}: panel width {child.ActualWidth * sc:0}");
+                foreach (var button in Descendants(child).OfType<Button>())
+                {
+                    var parts = Descendants(button).OfType<TextBlock>().Where(t => !string.IsNullOrEmpty(t.Text)).Select(t =>
+                    {
+                        var x = t.TransformToVisual(child).TransformPoint(default).X;
+                        string color = t.Foreground is SolidColorBrush b ? b.Color.ToString() : "?";
+                        return $"\"{t.Text}\"@{x * sc:0} {t.FontSize} {color}";
+                    });
+                    bool check = Descendants(button).OfType<ConsoleStrokeIcon>().Any(i => i.Kind == ConsoleIconKind.Check);
+                    sb.AppendLine("  " + string.Join("  ", parts) + (check ? "  ✓" : ""));
+                }
+                popup.IsOpen = false;
+            }
+            await Task.Delay(300);
+        }
+        fixedSize = null;
+        Render();
+        await Menu("resolution menu, auto", () => ShowFixedResolutionMenu(Resolution));
+        fixedSize = requestedSize = (1920, 1080);
+        await Menu("resolution menu, 1920x1080", () => ShowFixedResolutionMenu(Resolution));
+        await Menu("zoom menu", () => OnZoomMenu(Zoom, new RoutedEventArgs()));
         File.WriteAllText(reportPath, sb.ToString());
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        int n = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < n; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var d in Descendants(child)) yield return d;
+        }
     }
 
     // Screen rectangles (physical px) of the title-bar dropdowns, for a test driver that clicks them.

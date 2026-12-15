@@ -181,6 +181,7 @@ public sealed partial class ConsoleWindow
         bool lastSizeOnly = displayedSize == null && !connecting && (!running || !connected);
         if (lastSizeOnly)
             displayedSize = lastLiveSize ?? Appearance.Settings.GetConsoleLastDisplaySize(vm.Id) ?? RememberedDisplaySize() ?? (1920, 1080);
+        shownSize = displayedSize;
         if (displayedSize is { } size)
         {
             ResolutionLabel.Text = CapsuleResolutionLabel.Text = L10n.Format("Console_Size", size.Width, size.Height);
@@ -423,7 +424,30 @@ public sealed partial class ConsoleWindow
         FontFamily? IconFontFamily = null,
         bool IsDanger = false,
         ConsoleIconKind Icon = ConsoleIconKind.None,
-        string? Trailing = null);
+        string? Trailing = null,
+        Func<string?>? Value = null);
+
+    // Figma: the selected Auto item shows what Auto came to ("自动  2880 × 1620", "自动  150%"),
+    // 8 after the label in the text colour; it spans the label and aspect columns.
+    private CompactMenuOption WithAutoValue(CompactMenuOption option, Func<string?> value) =>
+        option.Selected ? option with { Value = value } : option;
+
+    private (int Width, int Height)? shownSize;
+
+    private string? AutoResolutionValue() =>
+        (liveSize ?? shownSize ?? ResolvePreferredEnhancedSize()) is { Width: > 0, Height: > 0 } size
+            ? L10n.Format("Console_SizeChoice", size.Width, size.Height)
+            : null;
+
+    private string? AutoZoomValue()
+    {
+        if (closing) return null;
+        if (UsesGuestDesktopScale) return L10n.Format("Console_Percent", appliedGuestScale);
+        if (liveSize is not { Width: > 0 } size) return null;
+        double width = double.IsNaN(Surface.Width) ? Surface.ActualWidth : Surface.Width;
+        if (width <= 0) return null;
+        return L10n.Format("Console_Percent", (int)Math.Round(width * HostScaleFactor() / size.Width * 100));
+    }
 
     // Figma resolution menu: each size carries its aspect ratio on the right ("16 : 9").
     private static CompactMenuOption WithAspect(CompactMenuOption option, int width, int height) =>
@@ -481,9 +505,17 @@ public sealed partial class ConsoleWindow
         // Table layout: every row shares the column widths, measured over the whole menu, and every
         // column is left-aligned. Columns: [icon 16 + 12] label | 16 | trailing | free | 8 + check 16.
         bool hasLeading = optionList.Any(o => o.Icon != ConsoleIconKind.None || !string.IsNullOrEmpty(o.IconGlyph));
-        double labelColumn = (hasLeading ? MenuIconSize + MenuIconGap : 0)
-            + optionList.Select(o => TextWidth(o.Label, 12.5)).DefaultIfEmpty(0).Max();
+        double leadingWidth = hasLeading ? MenuIconSize + MenuIconGap : 0;
+        // A row with a value ("自动  2880 × 1620") spans the label and aspect columns, so it does not
+        // widen the label column; the table is only widened when that span is too narrow for it.
+        double labelColumn = leadingWidth
+            + optionList.Where(o => o.Value == null).Select(o => TextWidth(o.Label, 12.5)).DefaultIfEmpty(0).Max();
         double trailingColumn = optionList.Select(o => TextWidth(o.Trailing, 12.5)).DefaultIfEmpty(0).Max();
+        double spanColumn = optionList.Where(o => o.Value != null)
+            .Select(o => leadingWidth + TextWidth(o.Label, 12.5) + 8 + TextWidth(o.Value!() ?? "", 12.5)).DefaultIfEmpty(0).Max();
+        double tableMinWidth = Math.Max(0, spanColumn - labelColumn - (trailingColumn > 0 ? 16 + trailingColumn : 0)) > 0
+            ? spanColumn + (hasChecks ? 8 + MenuIconSize : 0)
+            : 0;
         var dividerBrush = ConsoleBrush("ConsoleMenuSeparator", theme);
         var textBrush = ConsoleBrush("ConsoleMenuText", theme);
         foreach (var option in options)
@@ -495,6 +527,21 @@ public sealed partial class ConsoleWindow
                 VerticalAlignment = VerticalAlignment.Center
             };
             object buttonContent;
+            TextBlock? valueText = null;
+            if (option.Value is { } valueSource)
+            {
+                valueText = new TextBlock { Text = valueSource() ?? "", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
+                var live = valueText;
+                Microsoft.UI.Dispatching.DispatcherQueueTimer? refresh = null;
+                live.Loaded += (_, _) =>
+                {
+                    refresh ??= live.DispatcherQueue.CreateTimer();
+                    refresh.Interval = TimeSpan.FromMilliseconds(500);
+                    refresh.Tick += (_, _) => live.Text = valueSource() ?? "";
+                    refresh.Start();
+                };
+                live.Unloaded += (_, _) => refresh?.Stop();
+            }
             if (option.Icon != ConsoleIconKind.None || !string.IsNullOrEmpty(option.IconGlyph))
             {
                 FrameworkElement leadingIcon;
@@ -525,19 +572,32 @@ public sealed partial class ConsoleWindow
                 };
                 contentPanel.Children.Add(leadingIcon);
                 contentPanel.Children.Add(labelText);
+                if (valueText != null)
+                {
+                    valueText.Margin = new Thickness(8 - MenuIconGap, 0, 0, 0);
+                    contentPanel.Children.Add(valueText);
+                }
                 buttonContent = contentPanel;
+            }
+            else if (valueText != null)
+            {
+                var labelWithValue = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+                labelWithValue.Children.Add(labelText);
+                labelWithValue.Children.Add(valueText);
+                buttonContent = labelWithValue;
             }
             else
             {
                 buttonContent = labelText;
             }
             {
-                var table = new Grid();
+                var table = new Grid { MinWidth = tableMinWidth };
                 table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelColumn) });
                 table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(trailingColumn > 0 ? 16 + trailingColumn : 0) });
                 table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(hasChecks ? 8 + MenuIconSize : 0) });
-                if (hasLeading && buttonContent is TextBlock bare) bare.Margin = new Thickness(MenuIconSize + MenuIconGap, 0, 0, 0);
+                if (hasLeading && buttonContent is TextBlock or StackPanel { Children: [TextBlock, ..] }) ((FrameworkElement)buttonContent).Margin = new Thickness(MenuIconSize + MenuIconGap, 0, 0, 0);
+                if (valueText != null) Grid.SetColumnSpan((FrameworkElement)buttonContent, 3);
                 table.Children.Add((UIElement)buttonContent);
                 if (!string.IsNullOrEmpty(option.Trailing))
                 {
@@ -854,7 +914,7 @@ public sealed partial class ConsoleWindow
         var source = connection;
         var menuOptions = new List<CompactMenuOption>(Resolutions.Length + 1)
         {
-            new(L10n.Get("Common_Auto"), fixedSize == null, true, () =>
+            WithAutoValue(new(L10n.Get("Common_Auto"), fixedSize == null, true, () =>
             {
                 if (!CanChangeDisplay || source != connection) return;
                 ForgetExpandedPreset();
@@ -874,7 +934,7 @@ public sealed partial class ConsoleWindow
                     ScheduleAutoGuestResize();
                 Render();
                 FocusGuestSurface();
-            }, SeparatorAfter: true)
+            }, SeparatorAfter: true), AutoResolutionValue)
         };
         foreach (var size in Resolutions)
         {
@@ -924,7 +984,7 @@ public sealed partial class ConsoleWindow
     {
         var options = new List<CompactMenuOption>
         {
-            AsyncMenuOption(L10n.Get("Common_Auto"), fixedSize == null, true, async () =>
+            WithAutoValue(AsyncMenuOption(L10n.Get("Common_Auto"), fixedSize == null, true, async () =>
             {
                 if (!await AcquireDisplayControlOnClickAsync(controls)) return;
                 ForgetExpandedPreset();
@@ -943,7 +1003,7 @@ public sealed partial class ConsoleWindow
                 else ScheduleAutoGuestResize(immediate: true);
                 Render();
                 FocusGuestSurface();
-            }, separatorAfter: true)
+            }, separatorAfter: true), AutoResolutionValue)
         };
         foreach (var mode in choices.DistinctBy(mode => (mode.Width, mode.Height)))
         {
@@ -1014,7 +1074,7 @@ public sealed partial class ConsoleWindow
                     Render();
                     FocusGuestSurface();
                 },
-                separatorAfter: value == 0)));
+                separatorAfter: value == 0)).Select(option => option.Label == ZoomText(0) ? WithAutoValue(option, AutoZoomValue) : option));
             return;
         }
         ShowCompactFlyout(sender as FrameworkElement ?? Zoom, ((int[])[0, 200, 150, 125, 100, 75, 50]).Select(value => new CompactMenuOption(
@@ -1022,7 +1082,7 @@ public sealed partial class ConsoleWindow
             value == zoom,
             true,
             () => { zoom = value; RememberDisplay(); if (value == 0) { ResetWindowFit(); FitWindowToAspect(); } SizeSurface(); Render(); FocusGuestSurface(); },
-            SeparatorAfter: value == 0)));
+            SeparatorAfter: value == 0)).Select(option => option.Label == ZoomText(0) ? WithAutoValue(option, AutoZoomValue) : option));
     }
 
     private bool CanSelectExternalSession(out string? disabledReason)
