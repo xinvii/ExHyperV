@@ -377,6 +377,17 @@ public sealed partial class ConsoleWindow
         ]);
         AppWindow.Closing -= OnClosing;
         Closed += (_, _) => Environment.Exit(0);
+        // A preset resolution, as after choosing one (the fixture has no guest to resize), so window
+        // sizing by the user can be seen to switch it to Auto.
+        fixedSize = requestedSize = (1920, 1080);
+        // The fixture has no frame to copy: show the success notice the real capture would.
+        Screenshot.Click -= OnScreenshot;
+        Screenshot.Click += async (sender, _) =>
+        {
+            ShowToolNotice((FrameworkElement)sender, L10n.Get("Console_Copied"));
+            await Task.Delay(300);
+            WritePlaygroundButtons();
+        };
         await Task.Delay(300);
         WritePlaygroundButtons();
         AppWindow.Changed += (_, _) => WritePlaygroundButtons();
@@ -390,12 +401,15 @@ public sealed partial class ConsoleWindow
             var origin = ProbeClientOrigin();
             double scale = Root.XamlRoot.RasterizationScale;
             var sb = new System.Text.StringBuilder();
-            foreach (var (key, button) in new (string, Button)[] { ("console-power-menu", Power), ("console-resolution-menu", Resolution),
-                         ("console-zoom-menu", Zoom), ("console-session-menu", SessionMode), ("console-switcher-menu", Switcher) })
+            foreach (var (key, button) in new (string, FrameworkElement)[] { ("console-power-menu", Power), ("console-resolution-menu", Resolution),
+                         ("console-zoom-menu", Zoom), ("console-session-menu", SessionMode), ("console-switcher-menu", Switcher),
+                         ("screenshot", Screenshot), ("notice", ToolNotice), ("root", Root) })
             {
+                if (button.Visibility != Visibility.Visible) continue;
                 var at = button.TransformToVisual(null).TransformPoint(default);
                 sb.AppendLine($"{key} {origin.X + at.X * scale:0} {origin.Y + at.Y * scale:0} {origin.X + (at.X + button.ActualWidth) * scale:0} {origin.Y + (at.Y + button.ActualHeight) * scale:0}");
             }
+            sb.AppendLine($"fixed {(fixedSize is { } f ? $"{f.Width}x{f.Height}" : "auto")}");
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "exhyperv-playground-buttons.txt"), sb.ToString());
         }
         catch { }

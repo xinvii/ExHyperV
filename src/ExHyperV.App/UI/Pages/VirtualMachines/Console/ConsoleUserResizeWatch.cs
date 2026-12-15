@@ -1,0 +1,117 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
+
+// Subclasses the console HWND to tell the user's own window sizing from the app's: a drag of the
+// window edge (WM_ENTERSIZEMOVE .. WM_EXITSIZEMOVE that changed the size) and the maximise / restore
+// commands (WM_SYSCOMMAND: caption button, title-bar double-click, Win+arrow keys). The app's own
+// AppWindow resizes and presenter changes send neither, so they never report.
+internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
+{
+    private const nuint SubclassId = 0x45584857; // "EXHW"
+    private const uint WmEnterSizeMove = 0x0231;
+    private const uint WmExitSizeMove = 0x0232;
+    private const uint WmSysCommand = 0x0112;
+    private const uint WmNcDestroy = 0x0082;
+    private const nuint ScMaximize = 0xF030, ScRestore = 0xF120;
+
+    private readonly nint hwnd;
+    private readonly Action onUserResize;
+    private readonly GCHandle selfHandle;
+    private bool subclassed, disposed;
+    private (int Width, int Height) sizeAtEnter;
+
+    internal ConsoleUserResizeWatch(nint hwnd, Action onUserResize)
+    {
+        this.hwnd = hwnd;
+        this.onUserResize = onUserResize;
+        selfHandle = GCHandle.Alloc(this);
+        if (hwnd != 0)
+            subclassed = SetWindowSubclass(hwnd, &SubclassProc, SubclassId, unchecked((nuint)GCHandle.ToIntPtr(selfHandle)));
+    }
+
+    private (int Width, int Height) WindowSize() =>
+        GetWindowRect(hwnd, out var r) ? (r.Right - r.Left, r.Bottom - r.Top) : default;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static nint SubclassProc(nint hwnd, uint msg, nuint wParam, nint lParam, nuint uIdSubclass, nuint dwRefData)
+    {
+        try
+        {
+            if (dwRefData != 0 && GCHandle.FromIntPtr((nint)dwRefData).Target is ConsoleUserResizeWatch host && !host.disposed)
+            {
+                switch (msg)
+                {
+                    case WmEnterSizeMove:
+                        host.sizeAtEnter = host.WindowSize();
+                        break;
+                    case WmExitSizeMove:
+                    {
+                        nint result = DefSubclassProc(hwnd, msg, wParam, lParam);
+                        // A move keeps the size: only a resize counts.
+                        if (host.sizeAtEnter != default && host.WindowSize() != host.sizeAtEnter) host.onUserResize();
+                        host.sizeAtEnter = default;
+                        return result;
+                    }
+                    case WmSysCommand:
+                    {
+                        nuint command = wParam & 0xFFF0;
+                        // Restore counts only from maximised; restoring a minimised window keeps its size.
+                        if (command == ScMaximize || (command == ScRestore && IsZoomed(hwnd)))
+                            host.onUserResize();
+                        break;
+                    }
+                    case WmNcDestroy:
+                        host.Dispose();
+                        break;
+                }
+            }
+        }
+        catch { }
+        return DefSubclassProc(hwnd, msg, wParam, lParam);
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        if (subclassed) RemoveWindowSubclass(hwnd, &SubclassProc, SubclassId);
+        subclassed = false;
+        if (selfHandle.IsAllocated) selfHandle.Free();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect { public int Left, Top, Right, Bottom; }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowRect(nint hWnd, out NativeRect rect);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsZoomed(nint hWnd);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowSubclass(
+        nint hWnd,
+        delegate* unmanaged[Stdcall]<nint, uint, nuint, nint, nuint, nuint, nint> pfnSubclass,
+        nuint uIdSubclass,
+        nuint dwRefData);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool RemoveWindowSubclass(
+        nint hWnd,
+        delegate* unmanaged[Stdcall]<nint, uint, nuint, nint, nuint, nuint, nint> pfnSubclass,
+        nuint uIdSubclass);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("comctl32.dll")]
+    private static partial nint DefSubclassProc(nint hWnd, uint uMsg, nuint wParam, nint lParam);
+}

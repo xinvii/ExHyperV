@@ -67,6 +67,7 @@ public sealed partial class ConsoleWindow : Window
             Switcher, Power, Resolution, Zoom, SessionMode,
             CapsuleSwitcher, CapsulePower, CapsuleResolution, CapsuleZoom, CapsuleMode]);
         windowHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        userResizeWatch = new ConsoleUserResizeWatch(windowHwnd, OnUserResizedWindow);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragSpace);
         ApplyTaskbarIdentity();
@@ -385,6 +386,7 @@ public sealed partial class ConsoleWindow : Window
         RemoveVmMapping(vm.Id);
         fileDropHost?.Dispose();
         aspectLock?.Dispose();
+        userResizeWatch?.Dispose();
         aspectLock = null;
         FlushLastDisplaySize();
         Appearance.Changed -= OnAppearance;
@@ -770,6 +772,20 @@ public sealed partial class ConsoleWindow : Window
 
     // The system caption buttons take the same theme colours as the tool buttons beside them.
     private Button[] toolButtons = [];
+    private ConsoleUserResizeWatch? userResizeWatch;
+
+    // The user resized the window (edge drag, maximise or restore): a preset resolution gives way to
+    // Auto, which follows the window, and Auto is remembered for this VM. The app's own window changes
+    // (choosing a preset, the aspect lock's fit, DPI changes, restored bounds) never come here.
+    private void OnUserResizedWindow()
+    {
+        if (closing || fullscreen || fixedSize == null) return;
+        fixedSize = null;
+        manualWindowSize = true;
+        RememberDisplay();
+        ScheduleAutoGuestResize();
+        Render();
+    }
 
     private void SyncCaptionButtons()
     {
@@ -977,6 +993,39 @@ public sealed partial class ConsoleWindow : Window
     private void Notify(string text, InfoBarSeverity severity)
     {
         if (!closing) Notice.Show(text, severity);
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? toolNoticeTimer;
+
+    // Figma 2.0/Notice: a short confirmation centred under the button that raised it, 3 below it, kept
+    // 8 inside the window. Its centre comes from the button's centre, which the press's scale (about
+    // that centre) leaves in place.
+    private void ShowToolNotice(FrameworkElement anchor, string text)
+    {
+        if (closing) return;
+        if (anchor.XamlRoot == null || anchor.ActualWidth <= 0 || Root.ActualWidth <= 0)
+        {
+            Notify(text, InfoBarSeverity.Success);
+            return;
+        }
+        ToolNoticeText.Text = text;
+        ToolNotice.Visibility = Visibility.Visible;
+        ToolNotice.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        double width = ToolNotice.DesiredSize.Width;
+        var centre = anchor.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(anchor.ActualWidth / 2, anchor.ActualHeight / 2));
+        double left = Math.Clamp(centre.X - width / 2, 8, Math.Max(8, Root.ActualWidth - width - 8));
+        double top = centre.Y + anchor.ActualHeight / 2 + 3;
+        double scale = Root.XamlRoot?.RasterizationScale is > 0 and var s ? s : 1;
+        ToolNotice.Margin = new Thickness(Math.Round(left * scale) / scale, Math.Round(top * scale) / scale, 0, 0);
+        if (toolNoticeTimer == null)
+        {
+            toolNoticeTimer = DispatcherQueue.CreateTimer();
+            toolNoticeTimer.Interval = TimeSpan.FromSeconds(3);
+            toolNoticeTimer.IsRepeating = false;
+            toolNoticeTimer.Tick += (_, _) => ToolNotice.Visibility = Visibility.Collapsed;
+        }
+        toolNoticeTimer.Stop();
+        toolNoticeTimer.Start();
     }
 
     private static Visibility ShowWhen(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
