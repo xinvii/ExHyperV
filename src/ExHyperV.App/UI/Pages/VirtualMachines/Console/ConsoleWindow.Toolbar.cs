@@ -675,6 +675,8 @@ public sealed partial class ConsoleWindow
     private static void ShowCompactFlyout(FrameworkElement anchor, IEnumerable<CompactMenuOption> options, Action? onClosed = null)
     {
         if (ReopenBlocked(anchor)) return;
+        // Positions inside a button still shrunk by the click's press are scaled too: settle first.
+        ConsoleGlowButton.SettleScale(anchor);
         var theme = anchor.ActualTheme;
         var presenterStyle = CreateCompactFlyoutPresenterStyle(theme);
         var ownedTips = new List<ToolTip>();
@@ -715,6 +717,8 @@ public sealed partial class ConsoleWindow
     private static void ShowAligned(FlyoutBase flyout, FrameworkElement anchor, double? menuLeft)
     {
         var margin = ConsoleMenuSurface.ShadowMargin;
+        // The popup is placed against the anchor as rendered: settle the click's shrink first.
+        ConsoleGlowButton.SettleScale(anchor);
         // Snapped to a whole device pixel, as the popup itself is placed.
         double scale = anchor.XamlRoot?.RasterizationScale is > 0 and var s ? s : 1;
         double x = Math.Round(((menuLeft ?? 0) - margin.Left) * scale, MidpointRounding.AwayFromZero) / scale;
@@ -727,8 +731,8 @@ public sealed partial class ConsoleWindow
     }
 
     // Menu left edge relative to the anchor: the menu's first column (icon, or text when the menu has
-    // no icons) starts where the button's first content starts, icon or text (zoom: its magnifier;
-    // power: its icon). The resolution button's small caret is not counted: its text leads.
+    // no icons) starts where the button's first content starts, icon or text (power: its icon; VM:
+    // its OS icon). The resolution caret and the zoom magnifier are not counted: their text leads.
     private static double? AlignedMenuLeft(FrameworkElement anchor, bool menuHasIcons)
     {
         if (anchor is not ContentControl { Tag: DropdownTag } control) return null;
@@ -761,7 +765,7 @@ public sealed partial class ConsoleWindow
                 return TextLeft(text, anchor);
             case Image image:
                 return image.TransformToVisual(anchor).TransformPoint(default).X;
-            case ConsoleStrokeIcon { Kind: ConsoleIconKind.CaretRight }:
+            case ConsoleStrokeIcon { Kind: ConsoleIconKind.CaretRight or ConsoleIconKind.Zoom }:
                 return null;
             case ConsoleStrokeIcon icon:
                 // The 16 x 16 icon box, also when the icon element is laid out wider.
@@ -1421,6 +1425,8 @@ public sealed partial class ConsoleWindow
     // VM switcher menu rows for the given machines (already sorted).
     private void ShowSwitcherMenu(FrameworkElement anchor, IReadOnlyList<VmListItem> targets)
     {
+        // Positions inside a button still shrunk by the click's press are scaled too: settle first.
+        ConsoleGlowButton.SettleScale(anchor);
         var theme = anchor.ActualTheme;
         // Figma 2.0/Flyout/VM switcher: panel 198, one 188 x 30 item per machine; MaxWidth lets long names grow.
         var list = new StackPanel { MinWidth = 110 - 2 * MenuContentInset, Spacing = 2, RequestedTheme = theme };

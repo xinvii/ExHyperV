@@ -44,6 +44,11 @@ public sealed partial class ConsoleWindow
             Math.Max(640, (int)Math.Round(1040 * scale)),
             Math.Max(480, (int)Math.Round(680 * scale))));
         await Task.Delay(100);
+        if (Environment.GetEnvironmentVariable("EXHYPERV_PROBE_MAXIMIZE") == "1")
+        {
+            win.windowed.Maximize();
+            await Task.Delay(400);
+        }
         return win;
     }
 
@@ -245,10 +250,12 @@ public sealed partial class ConsoleWindow
             Activate();
             Root.UpdateLayout();
             Zoom.IsEnabled = true;
+            ProbePress(Zoom);
             OnZoomMenu(Zoom, new RoutedEventArgs());
             await Task.Delay(300);
             HoverMenuItem(2);
             DumpMenuMetrics(key);
+            if (Environment.GetEnvironmentVariable("EXHYPERV_PROBE_HOLD") is { } hold) await Task.Delay(int.Parse(hold));
         }
         else if (key == "console-switcher-menu")
         {
@@ -259,6 +266,7 @@ public sealed partial class ConsoleWindow
             var openSample = Guid.NewGuid();
             WindowsByVm.TryAdd(vm.Id, this);
             WindowsByVm.TryAdd(openSample, this);
+            ProbePress(Switcher);
             ShowSwitcherMenu(Switcher,
             (VmListItem[])[
                 new VmListItem(vm.Id, vm.Name, VmState.Running, "") { OsIconName = "windows" },
@@ -269,6 +277,7 @@ public sealed partial class ConsoleWindow
             await Task.Delay(800);
             HoverMenuItem(2);
             DumpMenuMetrics(key);
+            if (Environment.GetEnvironmentVariable("EXHYPERV_PROBE_HOLD") is { } hold) await Task.Delay(int.Parse(hold));
         }
         else if (key is "console-power-menu" or "console-resolution-menu")
         {
@@ -280,21 +289,25 @@ public sealed partial class ConsoleWindow
                 powerState = VmState.Running;
                 PowerIcon.Kind = ConsoleIconKind.Power;
                 Power.IsEnabled = true;
+                ProbePress(Power);
                 OnPowerMenu(Power, new RoutedEventArgs());
             }
             else
             {
                 // The real enhanced-session builder (the fixture only skips the CanChangeDisplay gate).
+                ProbePress(Resolution);
                 ShowFixedResolutionMenu(Resolution);
             }
             await Task.Delay(300);
             DumpMenuMetrics(key);
+            if (Environment.GetEnvironmentVariable("EXHYPERV_PROBE_HOLD") is { } hold) await Task.Delay(int.Parse(hold));
         }
         else if (key == "console-session-menu")
         {
             Activate();
             Root.UpdateLayout();
             // The real menu (ShowCompactFlyout) with the live order; only availability and selection are simulated.
+            ProbePress(SessionMode);
             ShowCompactFlyout(SessionMode, SessionModeOptions().Select(option => option with
             {
                 Selected = option.Label == L10n.Get("Settings_Enhanced"),
@@ -305,6 +318,7 @@ public sealed partial class ConsoleWindow
             await Task.Delay(300);
             HoverMenuItem(2);
             DumpMenuMetrics(key);
+            if (Environment.GetEnvironmentVariable("EXHYPERV_PROBE_HOLD") is { } hold) await Task.Delay(int.Parse(hold));
         }
         else if (key == "console-power-confirm" && Root.XamlRoot != null)
         {
@@ -323,6 +337,13 @@ public sealed partial class ConsoleWindow
             _ = dlg.ShowAsync();
             await Task.Delay(180);
         }
+    }
+
+    // Real-screen alignment probe: open the menu from a button still shrunk by a press, as a click does.
+    private static void ProbePress(Button anchor)
+    {
+        if (Environment.GetEnvironmentVariable("EXHYPERV_PROBE_PRESS") == "1")
+            ConsoleGlowButton.ForceState(anchor, hover: true, press: true);
     }
 
     // Shows the pointer-over look on the index-th item of the open menu (a screenshot has no pointer).
@@ -346,10 +367,20 @@ public sealed partial class ConsoleWindow
                 if (presenter == null) sb.AppendLine($"popup child {child.GetType().Name}");
                 if (presenter == null) continue;
                 var anchor = key switch { "console-power-menu" => (FrameworkElement)Power, "console-resolution-menu" => Resolution, "console-session-menu" => SessionMode, "console-zoom-menu" => Zoom, _ => Switcher };
+                // The probe's press ends here, as the pointer release after a click does.
+                if (Environment.GetEnvironmentVariable("EXHYPERV_PROBE_PRESS") == "1" && anchor is Button pressedButton)
+                    ConsoleGlowButton.ForceState(pressedButton, hover: true, press: false);
                 var p0 = presenter.TransformToVisual(anchor).TransformPoint(default);
                 double? buttonLead = FirstContentLeft((anchor as ContentControl)?.Content as DependencyObject, anchor);
                 double? menuLead = FindAll<Button>(presenter).Select(b => FirstContentLeft(b, anchor)).FirstOrDefault(x => x != null);
                 double scale = Root.XamlRoot.RasterizationScale;
+                var origin = ProbeClientOrigin();
+                var anchorAt = anchor.TransformToVisual(null).TransformPoint(default);
+                var cardAt = presenter.TransformToVisual(null).TransformPoint(default);
+                double s2 = Root.XamlRoot.RasterizationScale;
+                sb.AppendLine($"SCREEN client-origin={origin.X},{origin.Y} anchor-left={origin.X + anchorAt.X * s2:0.#} expected-card-left={origin.X + cardAt.X * s2:0.#} button-first={origin.X + (anchorAt.X + (buttonLead ?? 0)) * s2:0.#}");
+                foreach (var w in ProbePopupWindows())
+                    sb.AppendLine($"SCREEN popup '{w.Class}' rect={w.Left},{w.Top},{w.Right},{w.Bottom} w={w.Right - w.Left} card-left-if-margin16={w.Left + ConsoleMenuSurface.ShadowMargin.Left * s2:0.#}");
                 sb.AppendLine($"ALIGN button-first={buttonLead:0.##} menu-first={menuLead:0.##} diff={(menuLead - buttonLead):0.##} DIP (x{scale}: {(menuLead - buttonLead) * scale:0.##} px)");
                 sb.AppendLine($"panel width={presenter.ActualWidth:0.#} height={presenter.ActualHeight:0.#} left-from-button={p0.X:0.#} top-from-button-bottom={p0.Y - anchor.ActualHeight:0.#}");
                 foreach (var text in FindAll<TextBlock>(anchor)) 
