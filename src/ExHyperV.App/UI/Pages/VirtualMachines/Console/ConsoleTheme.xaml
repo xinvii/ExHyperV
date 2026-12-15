@@ -12,17 +12,11 @@
             <SolidColorBrush x:Key="ConsoleTitleBackground" Color="#AD202020"/>
             <SolidColorBrush x:Key="ConsoleChromeForeground" Color="#FFFFFFFF"/>
             <SolidColorBrush x:Key="ConsoleChromeForegroundDisabled" Color="#62FFFFFF"/>
-            <SolidColorBrush x:Key="ConsoleChromeReadout" Color="#B8FFFFFF"/>
             <SolidColorBrush x:Key="ConsoleToolHover" Color="#0FFFFFFF"/>
             <SolidColorBrush x:Key="ConsoleToolPressed" Color="#0AFFFFFF"/>
             <SolidColorBrush x:Key="ConsoleToolSelected" Color="#26969696"/>
             <SolidColorBrush x:Key="ConsoleStateActionBackground" Color="#0FFFFFFF"/>
             <SolidColorBrush x:Key="ConsoleStateActionBorder" Color="#00000000"/>
-            <!-- Figma SubLens/IconButton · Video Glow (dark). -->
-            <SolidColorBrush x:Key="ConsoleGlowMuted" Color="#AAAAAA"/>
-            <!-- Lit icon colour; the glow always uses the icon's own colour. -->
-            <SolidColorBrush x:Key="ConsoleGlowText" Color="#AAAAAA"/>
-            <SolidColorBrush x:Key="ConsoleGlowDisabled" Color="#666666"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="ConsoleFlyoutBackground" Color="#F9F9F9"/>
@@ -32,15 +26,11 @@
             <SolidColorBrush x:Key="ConsoleTitleBackground" Color="#F3F3F3"/>
             <SolidColorBrush x:Key="ConsoleChromeForeground" Color="#FF1A1A1A"/>
             <SolidColorBrush x:Key="ConsoleChromeForegroundDisabled" Color="#611A1A1A"/>
-            <SolidColorBrush x:Key="ConsoleChromeReadout" Color="#B81A1A1A"/>
             <SolidColorBrush x:Key="ConsoleToolHover" Color="#0F000000"/>
             <SolidColorBrush x:Key="ConsoleToolPressed" Color="#0A000000"/>
             <SolidColorBrush x:Key="ConsoleToolSelected" Color="#26969696"/>
             <SolidColorBrush x:Key="ConsoleStateActionBackground" Color="#B3FFFFFF"/>
             <SolidColorBrush x:Key="ConsoleStateActionBorder" Color="#0F000000"/>
-            <SolidColorBrush x:Key="ConsoleGlowMuted" Color="#991A1A1A"/>
-            <SolidColorBrush x:Key="ConsoleGlowText" Color="#991A1A1A"/>
-            <SolidColorBrush x:Key="ConsoleGlowDisabled" Color="#4D1A1A1A"/>
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

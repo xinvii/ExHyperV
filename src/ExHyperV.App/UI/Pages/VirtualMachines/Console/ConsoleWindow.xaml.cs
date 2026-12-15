@@ -61,11 +61,11 @@ public sealed partial class ConsoleWindow : Window
         closingToken = closingCts.Token;
         vm = target;
         InitializeComponent();
-        ConsoleGlowButton.Attach(ConsoleBrush,
+        ConsoleGlowButton.Attach(ConsoleBrush, toolButtons = [
             AspectLockButton, Audio, Mic, Sas, Fps, Screenshot, ThemeToggle, Fullscreen,
             Pin, CapsuleAudio, CapsuleMic, CapsuleSas, CapsuleFps, CapsuleScreenshot, LeaveFullscreen,
             Switcher, Power, Resolution, Zoom, SessionMode,
-            CapsuleSwitcher, CapsulePower, CapsuleResolution, CapsuleZoom, CapsuleMode);
+            CapsuleSwitcher, CapsulePower, CapsuleResolution, CapsuleZoom, CapsuleMode]);
         windowHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragSpace);
@@ -768,17 +768,35 @@ public sealed partial class ConsoleWindow : Window
         Root.RequestedTheme = themeOverride ?? Appearance.Settings.Theme;
     }
 
+    // The system caption buttons take the same theme colours as the tool buttons beside them.
+    private Button[] toolButtons = [];
+
     private void SyncCaptionButtons()
     {
-        bool dark = Root.ActualTheme != ElementTheme.Light;
+        var theme = Root.ActualTheme == ElementTheme.Light ? ElementTheme.Light : ElementTheme.Dark;
+        Windows.UI.Color Key(string key) => ((SolidColorBrush)ConsoleBrush(key, theme)).Color;
         var bar = AppWindow.TitleBar;
-        var foreground = dark ? Microsoft.UI.Colors.White : Windows.UI.Color.FromArgb(255, 26, 26, 26);
-        bar.ButtonForegroundColor = foreground;
+        var foreground = Key("ConsoleChromeForeground");
+        // Caption colours ignore alpha (measured: a 38% colour drew at full strength), so the dimmed
+        // colour is the disabled colour flattened over the title-bar background, as the tools show it.
+        var background = Key("ConsoleTitleBackground");
+        var dimmed = Key("ConsoleChromeForegroundDisabled");
+        byte Mix(byte over, byte under) => (byte)Math.Round((over * dimmed.A + under * (255 - dimmed.A)) / 255.0);
+        var inactive = Windows.UI.Color.FromArgb(255, Mix(dimmed.R, background.R), Mix(dimmed.G, background.G), Mix(dimmed.B, background.B));
+        bar.ButtonForegroundColor = active ? foreground : inactive;
         bar.ButtonHoverForegroundColor = foreground;
         bar.ButtonPressedForegroundColor = foreground;
-        bar.ButtonInactiveForegroundColor = dark ? Windows.UI.Color.FromArgb(98, 255, 255, 255) : Windows.UI.Color.FromArgb(97, 26, 26, 26);
-        bar.ButtonHoverBackgroundColor = dark ? Windows.UI.Color.FromArgb(15, 255, 255, 255) : Windows.UI.Color.FromArgb(15, 0, 0, 0);
-        bar.ButtonPressedBackgroundColor = dark ? Windows.UI.Color.FromArgb(10, 255, 255, 255) : Windows.UI.Color.FromArgb(10, 0, 0, 0);
+        bar.ButtonInactiveForegroundColor = inactive;
+        bar.ButtonHoverBackgroundColor = Key("ConsoleToolHover");
+        bar.ButtonPressedBackgroundColor = Key("ConsoleToolPressed");
+    }
+
+    // An inactive window shows its title-bar content at the disabled colour (38%), as Windows dims the
+    // caption buttons; disabled tools keep that colour either way.
+    private void SyncChromeActivation()
+    {
+        foreach (var button in toolButtons) ConsoleGlowButton.SetWindowActive(button, active);
+        SyncCaptionButtons();
     }
 
     private void OnSystemTheme(ThemeSettings sender, object args) =>
@@ -833,6 +851,7 @@ public sealed partial class ConsoleWindow : Window
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
         active = args.WindowActivationState != WindowActivationState.Deactivated;
+        SyncChromeActivation();
         pointerOverSurface = active && IsCursorPhysicallyInsideSurface();
         if (!active)
         {

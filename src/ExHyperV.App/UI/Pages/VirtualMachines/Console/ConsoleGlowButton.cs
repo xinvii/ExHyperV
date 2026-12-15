@@ -10,13 +10,13 @@ using Windows.UI;
 
 namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 
-// Five-state icon button (Figma SubLens/IconButton · Video Glow), used with the GlowTool style: no fills.
-//   default  muted foreground (#AAAAAA dark), no glow
-//   hover    lit foreground (#EEEEEE dark, #4CC2FF light) + two-layer glow in that same colour (dark r6 + r2, light r3 + r1)
-//   pressed  lit foreground, whole button scaled to 90% around the centre (strokes scale too), glow off
-//   active   (toggle buttons only) lit foreground + the same glow as hover, also without the pointer;
-//            switching it off under the pointer drops the hover look until the pointer re-enters
-//   disabled #666666 dark, no glow, no interaction
+// Title-bar tool button (Figma 2.0/Tool button), used with the GlowTool style:
+//   foreground  ConsoleChromeForeground (#1A1A1A light, #FFFFFF dark) in every enabled state;
+//               ConsoleChromeForegroundDisabled (38%) when disabled or while its window is inactive,
+//               as the system caption buttons beside it
+//   hover       ConsoleToolHover fill; pressed: ConsoleToolPressed fill and the whole button scaled
+//               to 90% around its centre
+//   active      (toggles, open menus) shown only through the icon or text, no fill
 // Hover in/out and release ease out over 120 ms; press eases out over 80 ms.
 internal sealed class ConsoleGlowButton
 {
@@ -29,7 +29,7 @@ internal sealed class ConsoleGlowButton
     private readonly Func<string, ElementTheme, Brush> brush;
     private readonly Visual visual;
     private float scale = 1f;
-    private bool hovered, pressed, active;
+    private bool hovered, pressed, active, windowInactive;
     // Set when a toggle is switched off under the pointer: the hover look stays off until the pointer
     // leaves and enters again, so the click visibly turns the button off.
     private bool hoverSuppressed;
@@ -71,6 +71,15 @@ internal sealed class ConsoleGlowButton
         glow.Update(HoverMs);
     }
 
+    // The window's activation: an inactive window shows its tools at the disabled colour, as Windows
+    // dims the caption buttons.
+    internal static void SetWindowActive(Button button, bool value)
+    {
+        if (!Attached.TryGetValue(button, out var glow) || glow.windowInactive == !value) return;
+        glow.windowInactive = !value;
+        glow.Update(0);
+    }
+
     // Debug UI snapshots only: show a pointer state that a screenshot cannot produce.
     internal static void ForceState(Button button, bool hover, bool press)
     {
@@ -87,12 +96,10 @@ internal sealed class ConsoleGlowButton
         var theme = button.ActualTheme == ElementTheme.Light ? ElementTheme.Light : ElementTheme.Dark;
         bool enabled = button.IsEnabled;
         bool hover = hovered && !hoverSuppressed;
-        bool lit = enabled && (hover || pressed || active);
-        button.Foreground = brush(!enabled ? "ConsoleGlowDisabled" : lit ? "ConsoleGlowText" : "ConsoleGlowMuted", theme);
+        button.Foreground = brush(!enabled || windowInactive ? "ConsoleChromeForegroundDisabled" : "ConsoleChromeForeground", theme);
 
-        // Figma 2.0/Tool button, no glow: hover and pressed are background fills (ConsoleToolHover /
-        // ConsoleToolPressed); switch-on and open-menu states show only through icon or text. Transparent
-        // rather than null at rest, so the whole button stays hit-testable.
+        // Hover and pressed are background fills; switch-on and open-menu states show only through icon
+        // or text. Transparent rather than null at rest, so the whole button stays hit-testable.
         button.Background = !enabled ? Transparent
             : pressed ? brush("ConsoleToolPressed", theme)
             : hover ? brush("ConsoleToolHover", theme)

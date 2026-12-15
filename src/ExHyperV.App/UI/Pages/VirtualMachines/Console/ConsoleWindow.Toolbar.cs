@@ -25,7 +25,6 @@ public sealed partial class ConsoleWindow
     // Figma: aspect column is #6E6E6E in both themes.
     private static readonly SolidColorBrush AspectTextBrush = new(Color.FromArgb(255, 0x6E, 0x6E, 0x6E));
     private static readonly SolidColorBrush SelectedFill = new(Color.FromArgb(38, 150, 150, 150));
-    private static readonly SolidColorBrush ReadoutForeground = new(Color.FromArgb(184, 255, 255, 255));
     private static readonly SolidColorBrush DangerRedBrush = new(Color.FromArgb(255, 232, 17, 35));
     private static readonly SolidColorBrush VideoBackdrop = new(Color.FromArgb(255, 13, 13, 13));
     private static readonly SolidColorBrush TransparentBackdrop = new(Color.FromArgb(0, 0, 0, 0));
@@ -194,16 +193,6 @@ public sealed partial class ConsoleWindow
         }
         bool canResize = running && connected && CanChangeDisplay && (DisplayModes != null || connection?.Video?.SupportsResize == true);
         Resolution.IsEnabled = CapsuleResolution.IsEnabled = canResize;
-        if (!canResize && displayedSize != null && !lastSizeOnly)
-        {
-            ResolutionLabel.Foreground = ConsoleBrush("ConsoleChromeReadout", Root.ActualTheme);
-            CapsuleResolutionLabel.Foreground = ReadoutForeground;
-        }
-        else
-        {
-            ResolutionLabel.ClearValue(TextBlock.ForegroundProperty);
-            CapsuleResolutionLabel.ClearValue(TextBlock.ForegroundProperty);
-        }
         string resolutionTip = L10n.Get(displayedBackend != "RdpBasic" || displayedSize == null ? "Console_Resolution" : "Console_BasicResolution");
         Tip(Resolution, resolutionTip);
         Tip(CapsuleResolution, resolutionTip);
