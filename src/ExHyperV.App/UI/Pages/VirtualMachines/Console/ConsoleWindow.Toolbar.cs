@@ -1162,8 +1162,8 @@ public sealed partial class ConsoleWindow
         AddToggle(ConsoleFullscreenBarItems.Audio, "Console_FsItem_Audio");
         AddToggle(ConsoleFullscreenBarItems.Mic, "Console_FsItem_Mic");
         AddToggle(ConsoleFullscreenBarItems.Sas, "Console_Sas");
-        AddToggle(ConsoleFullscreenBarItems.Fps, "Console_Fps");
         AddToggle(ConsoleFullscreenBarItems.Screenshot, "Console_FsItem_Screenshot");
+        AddToggle(ConsoleFullscreenBarItems.Fps, "Console_Fps");
 
         if (args.TryGetPosition(Capsule, out var pos))
             ContextMenuHelper.ShowAtPointer(menu, Capsule, pos);

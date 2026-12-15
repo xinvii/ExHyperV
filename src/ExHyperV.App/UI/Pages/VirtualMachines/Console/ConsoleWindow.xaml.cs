@@ -888,7 +888,12 @@ public sealed partial class ConsoleWindow : Window
         }
     }
 
-    private void OnFullscreen(object sender, RoutedEventArgs args) => SetFullscreen(!fullscreen);
+    private void OnFullscreen(object sender, RoutedEventArgs args)
+    {
+        // Entering fullscreen is the user's resize too: a preset resolution gives way to Auto.
+        if (!fullscreen) OnUserResizedWindow();
+        SetFullscreen(!fullscreen);
+    }
 
     private void SchedulePresenterResize()
     {
@@ -997,13 +1002,12 @@ public sealed partial class ConsoleWindow : Window
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? toolNoticeTimer;
 
-    // Figma 2.0/Notice: a short confirmation centred under the button that raised it, 3 below it, kept
-    // 8 inside the window. Its centre comes from the button's centre, which the press's scale (about
-    // that centre) leaves in place.
-    private void ShowToolNotice(FrameworkElement anchor, string text)
+    // Figma 2.0/Notice: a short confirmation centred at the top of the picture area, 3 below its top
+    // edge (in fullscreen, 3 below the toolbar capsule when it shows), kept 8 inside the window.
+    private void ShowToolNotice(string text)
     {
         if (closing) return;
-        if (anchor.XamlRoot == null || anchor.ActualWidth <= 0 || Root.ActualWidth <= 0)
+        if (Viewport.XamlRoot == null || Viewport.ActualWidth <= 0)
         {
             Notify(text, InfoBarSeverity.Success);
             return;
@@ -1012,9 +1016,11 @@ public sealed partial class ConsoleWindow : Window
         ToolNotice.Visibility = Visibility.Visible;
         ToolNotice.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         double width = ToolNotice.DesiredSize.Width;
-        var centre = anchor.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(anchor.ActualWidth / 2, anchor.ActualHeight / 2));
-        double left = Math.Clamp(centre.X - width / 2, 8, Math.Max(8, Root.ActualWidth - width - 8));
-        double top = centre.Y + anchor.ActualHeight / 2 + 3;
+        var area = Viewport.TransformToVisual(Root).TransformPoint(default);
+        double top = area.Y + 3;
+        if (Capsule.Visibility == Visibility.Visible && Capsule.ActualHeight > 0)
+            top = Math.Max(top, Capsule.TransformToVisual(Root).TransformPoint(default).Y + Capsule.ActualHeight + 3);
+        double left = Math.Clamp(area.X + (Viewport.ActualWidth - width) / 2, 8, Math.Max(8, Root.ActualWidth - width - 8));
         double scale = Root.XamlRoot?.RasterizationScale is > 0 and var s ? s : 1;
         ToolNotice.Margin = new Thickness(Math.Round(left * scale) / scale, Math.Round(top * scale) / scale, 0, 0);
         if (toolNoticeTimer == null)

@@ -1476,7 +1476,7 @@ public sealed partial class ConsoleWindow
         byte[] pixels;
         using (var frame = await CaptureFrameAsync(source))
         {
-            if (frame == null) { ShowToolNotice(sender as FrameworkElement ?? Screenshot, L10n.Get("Console_NoFrame")); return; }
+            if (frame == null) { ShowToolNotice(L10n.Get("Console_NoFrame")); return; }
             width = frame.Width;
             height = frame.Height;
             if (frame.Stride == width * 4) pixels = frame.CopyPixels();
@@ -1496,6 +1496,6 @@ public sealed partial class ConsoleWindow
         data.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
         Clipboard.SetContent(data);
         Clipboard.Flush();
-        ShowToolNotice(sender as FrameworkElement ?? Screenshot, L10n.Get("Console_Copied"));
+        ShowToolNotice(L10n.Get("Console_Copied"));
     }, Notify);
 }

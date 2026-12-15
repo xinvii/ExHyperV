@@ -382,9 +382,9 @@ public sealed partial class ConsoleWindow
         fixedSize = requestedSize = (1920, 1080);
         // The fixture has no frame to copy: show the success notice the real capture would.
         Screenshot.Click -= OnScreenshot;
-        Screenshot.Click += async (sender, _) =>
+        Screenshot.Click += async (_, _) =>
         {
-            ShowToolNotice((FrameworkElement)sender, L10n.Get("Console_Copied"));
+            ShowToolNotice(L10n.Get("Console_Copied"));
             await Task.Delay(300);
             WritePlaygroundButtons();
         };
