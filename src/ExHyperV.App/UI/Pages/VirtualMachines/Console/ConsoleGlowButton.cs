@@ -71,16 +71,6 @@ internal sealed class ConsoleGlowButton
         glow.Update(HoverMs);
     }
 
-    // Ends a press animation at once (scale 1). A flyout shown at the button is placed against the
-    // button's rendered bounds, so a button still shrunk by the press would push the menu right and down.
-    internal static void SettleScale(FrameworkElement element)
-    {
-        if (element is not Button button || !Attached.TryGetValue(button, out var glow)) return;
-        glow.scale = 1f;
-        glow.visual.StopAnimation("Scale");
-        glow.visual.Scale = new Vector3(1, 1, 1);
-    }
-
     // Debug UI snapshots only: show a pointer state that a screenshot cannot produce.
     internal static void ForceState(Button button, bool hover, bool press)
     {

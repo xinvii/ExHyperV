@@ -419,6 +419,14 @@ internal static partial class DebugUiSnapshot
 
     internal static async Task RunAsync(MainWindow window, DebugUiSnapshotOptions options)
     {
+        // --snapshot-target=console-playground: an interactive console window, nothing captured.
+        if (options.Targets is ["console-playground"])
+        {
+            await window.WaitUntilDebugLoadedAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            var playground = await ConsoleWindow.CreateDebugSnapshotWindowAsync(options.Theme);
+            await playground.EnterDebugPlaygroundAsync();
+            return;
+        }
         Directory.CreateDirectory(options.OutputDirectory);
         var entries = new List<(string Target, string Path, string LayoutPath, int PixelWidth, int PixelHeight, string? NetworkData, DebugSnapshotFrameMetrics Metrics)>();
         var extraShots = new List<DebugCopyReviewShot>();

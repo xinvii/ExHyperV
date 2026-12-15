@@ -675,8 +675,6 @@ public sealed partial class ConsoleWindow
     private static void ShowCompactFlyout(FrameworkElement anchor, IEnumerable<CompactMenuOption> options, Action? onClosed = null)
     {
         if (ReopenBlocked(anchor)) return;
-        // Positions inside a button still shrunk by the click's press are scaled too: settle first.
-        ConsoleGlowButton.SettleScale(anchor);
         var theme = anchor.ActualTheme;
         var presenterStyle = CreateCompactFlyoutPresenterStyle(theme);
         var ownedTips = new List<ToolTip>();
@@ -714,17 +712,23 @@ public sealed partial class ConsoleWindow
     // Opens a title-strip dropdown menu so its content lines up with the button's content; other
     // anchors keep the default placement.
     // The card sits inside ConsoleMenuSurface.ShadowMargin, so the popup opens that much up and left.
+    // The menu is placed against the button's parent, not the button: a click opens it while the
+    // button is still shrinking from its press (scale 0.9 about its centre), and a windowed popup takes
+    // a position given against the button through the button's rendered scale, which moved the menu
+    // right by up to 5% of the button's width. The parent is never scaled, and the button's layout
+    // offset in it is unaffected by the press.
     private static void ShowAligned(FlyoutBase flyout, FrameworkElement anchor, double? menuLeft)
     {
         var margin = ConsoleMenuSurface.ShadowMargin;
-        // The popup is placed against the anchor as rendered: settle the click's shrink first.
-        ConsoleGlowButton.SettleScale(anchor);
+        var target = VisualTreeHelper.GetParent(anchor) as FrameworkElement ?? anchor;
+        // Layout offset (ActualOffset): a transform query would include the press's scale.
+        var at = target == anchor ? default : anchor.ActualOffset;
         // Snapped to a whole device pixel, as the popup itself is placed.
         double scale = anchor.XamlRoot?.RasterizationScale is > 0 and var s ? s : 1;
-        double x = Math.Round(((menuLeft ?? 0) - margin.Left) * scale, MidpointRounding.AwayFromZero) / scale;
-        flyout.ShowAt(anchor, new FlyoutShowOptions
+        double x = Math.Round(((double)at.X + (menuLeft ?? 0) - margin.Left) * scale, MidpointRounding.AwayFromZero) / scale;
+        flyout.ShowAt(target, new FlyoutShowOptions
         {
-            Position = new Windows.Foundation.Point(x, anchor.ActualHeight + MenuGapBelow - margin.Top),
+            Position = new Windows.Foundation.Point(x, (double)at.Y + anchor.ActualHeight + MenuGapBelow - margin.Top),
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
             ShowMode = FlyoutShowMode.Standard
         });
@@ -1425,8 +1429,6 @@ public sealed partial class ConsoleWindow
     // VM switcher menu rows for the given machines (already sorted).
     private void ShowSwitcherMenu(FrameworkElement anchor, IReadOnlyList<VmListItem> targets)
     {
-        // Positions inside a button still shrunk by the click's press are scaled too: settle first.
-        ConsoleGlowButton.SettleScale(anchor);
         var theme = anchor.ActualTheme;
         // Figma 2.0/Flyout/VM switcher: panel 198, one 188 x 30 item per machine; MaxWidth lets long names grow.
         var list = new StackPanel { MinWidth = 110 - 2 * MenuContentInset, Spacing = 2, RequestedTheme = theme };

@@ -339,6 +339,80 @@ public sealed partial class ConsoleWindow
         }
     }
 
+    // Interactive test window (debug builds, --ui-snapshot --snapshot-target=console-playground): the connected fixture with
+    // every title-bar menu opened by a real click through the builders the snapshots use. Nothing is
+    // captured or simulated; the window stays open until it is closed, which ends the process.
+    internal async Task EnterDebugPlaygroundAsync()
+    {
+        await ApplyDebugSnapshotStageAsync("console-connected", null);
+        Activate();
+        Zoom.IsEnabled = true;
+        Power.IsEnabled = true;
+        PowerIcon.Kind = ConsoleIconKind.Power;
+        Power.Click -= OnPrimaryPower;
+        Power.Click += (sender, args) => { OnPowerMenu(sender, args); RecordPlaygroundMenu("console-power-menu"); };
+        Resolution.Click -= OnResolutionMenu;
+        Resolution.Click += (_, _) => { ShowFixedResolutionMenu(Resolution); RecordPlaygroundMenu("console-resolution-menu"); };
+        Zoom.Click += (_, _) => RecordPlaygroundMenu("console-zoom-menu");
+        SessionMode.Click -= OnSessionModeMenu;
+        SessionMode.Click += (_, _) => RecordPlaygroundMenu("console-session-menu");
+        SessionMode.Click += (_, _) => ShowCompactFlyout(SessionMode, SessionModeOptions().Select(option => option with
+        {
+            Selected = option.Label == L10n.Get("Settings_Enhanced"),
+            Enabled = true,
+            Tooltip = null,
+            OnClick = static () => { }
+        }));
+        var openSample = Guid.NewGuid();
+        WindowsByVm.TryAdd(vm.Id, this);
+        WindowsByVm.TryAdd(openSample, this);
+        Switcher.Click -= OnSwitcher;
+        Switcher.Click += (_, _) => RecordPlaygroundMenu("console-switcher-menu");
+        Switcher.Click += (_, _) => ShowSwitcherMenu(Switcher,
+        (VmListItem[])[
+            new VmListItem(vm.Id, vm.Name, VmState.Running, "") { OsIconName = "windows" },
+            new VmListItem(Guid.NewGuid(), "ubuntu-srv", VmState.Running, "") { OsIconName = "ubuntu" },
+            new VmListItem(openSample, "win11-dev", VmState.Running, "") { OsIconName = "windows" },
+            new VmListItem(Guid.NewGuid(), "win2025-lab", VmState.PoweredOff, "") { OsIconName = "windows" },
+        ]);
+        AppWindow.Closing -= OnClosing;
+        Closed += (_, _) => Environment.Exit(0);
+        await Task.Delay(300);
+        WritePlaygroundButtons();
+        AppWindow.Changed += (_, _) => WritePlaygroundButtons();
+    }
+
+    // Screen rectangles (physical px) of the title-bar dropdowns, for a test driver that clicks them.
+    private void WritePlaygroundButtons()
+    {
+        try
+        {
+            var origin = ProbeClientOrigin();
+            double scale = Root.XamlRoot.RasterizationScale;
+            var sb = new System.Text.StringBuilder();
+            foreach (var (key, button) in new (string, Button)[] { ("console-power-menu", Power), ("console-resolution-menu", Resolution),
+                         ("console-zoom-menu", Zoom), ("console-session-menu", SessionMode), ("console-switcher-menu", Switcher) })
+            {
+                var at = button.TransformToVisual(null).TransformPoint(default);
+                sb.AppendLine($"{key} {origin.X + at.X * scale:0} {origin.Y + at.Y * scale:0} {origin.X + (at.X + button.ActualWidth) * scale:0} {origin.Y + (at.Y + button.ActualHeight) * scale:0}");
+            }
+            File.WriteAllText(Path.Combine(Path.GetTempPath(), "exhyperv-playground-buttons.txt"), sb.ToString());
+        }
+        catch { }
+    }
+
+    private static readonly string PlaygroundLog = Path.Combine(Path.GetTempPath(), "exhyperv-playground-align.log");
+
+    // After a real click has opened a menu: write its placement data, as the snapshot probe does.
+    private async void RecordPlaygroundMenu(string key)
+    {
+        await Task.Delay(400);
+        DumpMenuMetrics(key);
+        string dump = Path.Combine(Path.GetTempPath(), $"exhyperv-{key}-{Root.ActualTheme}.txt");
+        if (File.Exists(dump))
+            File.AppendAllText(PlaygroundLog, $"=== {key} {DateTime.Now:HH:mm:ss.fff}\n{File.ReadAllText(dump)}");
+    }
+
     // Real-screen alignment probe: open the menu from a button still shrunk by a press, as a click does.
     private static void ProbePress(Button anchor)
     {
