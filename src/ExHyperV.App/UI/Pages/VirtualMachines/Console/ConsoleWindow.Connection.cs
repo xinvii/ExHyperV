@@ -107,9 +107,10 @@ public sealed partial class ConsoleWindow
         var mode = sessionState.Preference;
         if (mode == ConsoleSessionMode.External && (!Appearance.Settings.ShowsConsole || openedPreferenceRevision != consolePreferenceRevision))
             mode = Appearance.Settings.GetDefaultConsoleSession(vm.Id);
-        Preferences[vm.Id] = new(fixedSize, requestedSize, zoom, desktopScale, muted, microphoneEnabled, mode);
+        // While maximised or fullscreen a preset runs as Auto for the time being: the choice kept is the preset.
+        var fixedChoice = expandedPreset ?? fixedSize;
+        Preferences[vm.Id] = new(fixedChoice, requestedSize, zoom, desktopScale, muted, microphoneEnabled, mode);
         // Resolution choice and zoom also go to the settings file, so they survive an app restart.
-        var fixedChoice = fixedSize;
         int zoomChoice = zoom;
         PersistSetting(Appearance.Settings.WithVmConsole(vm.Id, p => p with
         {

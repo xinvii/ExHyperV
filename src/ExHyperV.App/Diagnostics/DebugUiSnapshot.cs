@@ -427,6 +427,17 @@ internal static partial class DebugUiSnapshot
             await playground.EnterDebugPlaygroundAsync();
             return;
         }
+        // --snapshot-target=console-check: placement self-check in a live console window, then exit.
+        if (options.Targets is ["console-check"])
+        {
+            await window.WaitUntilDebugLoadedAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            var check = await ConsoleWindow.CreateDebugSnapshotWindowAsync(options.Theme);
+            Directory.CreateDirectory(options.OutputDirectory);
+            await check.RunDebugSelfCheckAsync(Path.Combine(options.OutputDirectory, "console-check.txt"));
+            try { await check.ShutdownDebugSnapshotWindowAsync(); } catch { }
+            await window.ShutdownFromDebugSnapshotAsync();
+            return;
+        }
         Directory.CreateDirectory(options.OutputDirectory);
         var entries = new List<(string Target, string Path, string LayoutPath, int PixelWidth, int PixelHeight, string? NetworkData, DebugSnapshotFrameMetrics Metrics)>();
         var extraShots = new List<DebugCopyReviewShot>();

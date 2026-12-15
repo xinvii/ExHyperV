@@ -774,16 +774,88 @@ public sealed partial class ConsoleWindow : Window
     private Button[] toolButtons = [];
     private ConsoleUserResizeWatch? userResizeWatch;
 
-    // The user resized the window (edge drag, maximise or restore): a preset resolution gives way to
-    // Auto, which follows the window, and Auto is remembered for this VM. The app's own window changes
-    // (choosing a preset, the aspect lock's fit, DPI changes, restored bounds) never come here.
-    private void OnUserResizedWindow()
+    // Set while the user has the window maximised or fullscreen: the preset resolution chosen before,
+    // which runs as Auto (following the window) until the window is back to normal size.
+    private (int Width, int Height)? expandedPreset;
+    private bool expanded;
+
+    // The user's own window sizing (the app's resizes for a preset, the aspect lock's fit, DPI changes
+    // and restored bounds never come here):
+    //   edge drag              a preset gives way to Auto for good, and Auto is remembered for this VM
+    //   maximise / fullscreen  a preset runs as Auto for the time being; the saved choice stays the preset
+    //   back to normal size    the preset chosen before comes back, unless a resolution was chosen meanwhile
+    private void OnUserResizedWindow(ConsoleUserResize kind)
     {
-        if (closing || fullscreen || fixedSize == null) return;
+        if (closing) return;
+        switch (kind)
+        {
+            case ConsoleUserResize.EdgeDrag:
+                // Dragging a maximised window off its place ends the maximised spell as well.
+                expanded = false;
+                expandedPreset = null;
+                if (fullscreen || fixedSize == null) return;
+                fixedSize = null;
+                manualWindowSize = true;
+                RememberDisplay();
+                ScheduleAutoGuestResize();
+                Render();
+                break;
+            case ConsoleUserResize.Maximize:
+                EnterExpanded();
+                break;
+            case ConsoleUserResize.RestoreFromMaximized:
+                // After the system has restored the window, so the preset fits the restored size.
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, LeaveExpanded);
+                break;
+        }
+    }
+
+    private void EnterExpanded()
+    {
+        if (expanded) return;
+        expanded = true;
+        expandedPreset = fixedSize;
+        if (fixedSize == null) return;
         fixedSize = null;
-        manualWindowSize = true;
-        RememberDisplay();
         ScheduleAutoGuestResize();
+        Render();
+    }
+
+    private void LeaveExpanded()
+    {
+        if (!expanded || closing || fullscreen || windowed.State == OverlappedPresenterState.Maximized) return;
+        expanded = false;
+        var preset = expandedPreset;
+        expandedPreset = null;
+        if (preset is { } size && fixedSize == null) RestorePreset(size);
+    }
+
+    // A resolution chosen in the menu while maximised or fullscreen is the user's new choice: the preset
+    // from before is not brought back.
+    private void ForgetExpandedPreset() => expandedPreset = null;
+
+    // Applies a preset again as its menu item does (without the menu's control and capability prompts).
+    private void RestorePreset((int Width, int Height) size)
+    {
+        if (!CanChangeDisplay)
+        {
+            fixedSize = requestedSize = size;
+            RememberDisplay();
+            Render();
+            return;
+        }
+        ResetWindowFit();
+        if (DisplayModes is { } modes && ConsoleBackend.GetDesktopControls(modes as IConsoleConnection) is { CanDynamicDisplay: true } controls)
+        {
+            EnqueueExternalDisplayResize(controls.Connection, size.Width, size.Height, EffectiveDesktopScale(size.Width), dynamic: false, userInitiated: true);
+            return;
+        }
+        fixedSize = requestedSize = size;
+        var (guestW, guestH, scale) = GuestTarget(size.Width, size.Height);
+        userResizePending = true;
+        if (connection?.Video?.Resize(guestW, guestH, scale) == true) appliedGuestScale = scale;
+        FitWindowToAspect(size.Width, size.Height);
+        RememberDisplay();
         Render();
     }
 
@@ -890,9 +962,10 @@ public sealed partial class ConsoleWindow : Window
 
     private void OnFullscreen(object sender, RoutedEventArgs args)
     {
-        // Entering fullscreen is the user's resize too: a preset resolution gives way to Auto.
-        if (!fullscreen) OnUserResizedWindow();
-        SetFullscreen(!fullscreen);
+        // Fullscreen runs a preset as Auto until the window is back to normal size (LeaveExpanded).
+        bool entering = !fullscreen;
+        if (entering) EnterExpanded();
+        SetFullscreen(entering);
     }
 
     private void SchedulePresenterResize()
@@ -932,6 +1005,8 @@ public sealed partial class ConsoleWindow : Window
                     AppWindow.SetPresenter(windowed);
                 interactiveRects = [];
                 UpdateLayoutMetrics();
+                // However fullscreen ends (button, Esc, app session), a preset held as Auto comes back.
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, LeaveExpanded);
             }
         }
         finally
@@ -1002,8 +1077,11 @@ public sealed partial class ConsoleWindow : Window
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? toolNoticeTimer;
 
-    // Figma 2.0/Notice: a short confirmation centred at the top of the picture area, 3 below its top
-    // edge (in fullscreen, 3 below the toolbar capsule when it shows), kept 8 inside the window.
+    private bool toolNoticeTracking;
+
+    // Figma 2.0/Notice: a short confirmation centred on the guest picture (letterbox excluded), 3 below
+    // its top edge, or below the title strip / fullscreen capsule when those cover it; kept 8 inside
+    // the window. Placed again whenever the picture or the window changes size while it shows.
     private void ShowToolNotice(string text)
     {
         if (closing) return;
@@ -1014,15 +1092,16 @@ public sealed partial class ConsoleWindow : Window
         }
         ToolNoticeText.Text = text;
         ToolNotice.Visibility = Visibility.Visible;
-        ToolNotice.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        double width = ToolNotice.DesiredSize.Width;
-        var area = Viewport.TransformToVisual(Root).TransformPoint(default);
-        double top = area.Y + 3;
-        if (Capsule.Visibility == Visibility.Visible && Capsule.ActualHeight > 0)
-            top = Math.Max(top, Capsule.TransformToVisual(Root).TransformPoint(default).Y + Capsule.ActualHeight + 3);
-        double left = Math.Clamp(area.X + (Viewport.ActualWidth - width) / 2, 8, Math.Max(8, Root.ActualWidth - width - 8));
-        double scale = Root.XamlRoot?.RasterizationScale is > 0 and var s ? s : 1;
-        ToolNotice.Margin = new Thickness(Math.Round(left * scale) / scale, Math.Round(top * scale) / scale, 0, 0);
+        if (!toolNoticeTracking)
+        {
+            toolNoticeTracking = true;
+            void Replace(object sender, SizeChangedEventArgs args) { if (ToolNotice.Visibility == Visibility.Visible) PlaceToolNotice(); }
+            Viewport.SizeChanged += Replace;
+            Screen.SizeChanged += Replace;
+            GpuScreen.SizeChanged += Replace;
+            ToolNotice.SizeChanged += Replace;
+        }
+        PlaceToolNotice();
         if (toolNoticeTimer == null)
         {
             toolNoticeTimer = DispatcherQueue.CreateTimer();
@@ -1032,6 +1111,32 @@ public sealed partial class ConsoleWindow : Window
         }
         toolNoticeTimer.Stop();
         toolNoticeTimer.Start();
+    }
+
+    private void PlaceToolNotice()
+    {
+        if (Root.ActualWidth <= 0 || Viewport.ActualWidth <= 0) return;
+        // Measured without the previous offset, which would count in its desired size.
+        ToolNotice.Margin = default;
+        ToolNotice.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        double width = ToolNotice.DesiredSize.Width;
+        var area = Viewport.TransformToVisual(Root).TransformBounds(new Windows.Foundation.Rect(0, 0, Viewport.ActualWidth, Viewport.ActualHeight));
+        FrameworkElement? picture = GpuScreen.Visibility == Visibility.Visible && GpuScreen.ActualWidth > 0 ? GpuScreen
+            : Screen.Visibility == Visibility.Visible && Screen.ActualWidth > 0 ? Screen : null;
+        var shown = area;
+        if (picture != null)
+        {
+            var rect = picture.TransformToVisual(Root).TransformBounds(new Windows.Foundation.Rect(0, 0, picture.ActualWidth, picture.ActualHeight));
+            double l = Math.Max(rect.Left, area.Left), t = Math.Max(rect.Top, area.Top);
+            double r = Math.Min(rect.Right, area.Right), b = Math.Min(rect.Bottom, area.Bottom);
+            if (r > l && b > t) shown = new Windows.Foundation.Rect(l, t, r - l, b - t);
+        }
+        double top = shown.Top + 3;
+        if (Capsule.Visibility == Visibility.Visible && Capsule.ActualHeight > 0)
+            top = Math.Max(top, Capsule.TransformToVisual(Root).TransformPoint(default).Y + Capsule.ActualHeight + 3);
+        double left = Math.Clamp(shown.Left + (shown.Width - width) / 2, 8, Math.Max(8, Root.ActualWidth - width - 8));
+        double scale = Root.XamlRoot?.RasterizationScale is > 0 and var s ? s : 1;
+        ToolNotice.Margin = new Thickness(Math.Round(left * scale) / scale, Math.Round(top * scale) / scale, 0, 0);
     }
 
     private static Visibility ShowWhen(bool value) => value ? Visibility.Visible : Visibility.Collapsed;

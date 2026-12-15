@@ -393,6 +393,76 @@ public sealed partial class ConsoleWindow
         AppWindow.Changed += (_, _) => WritePlaygroundButtons();
     }
 
+    // Debug self-check: the screenshot notice stays centred on the picture across window sizes, and a
+    // preset held as Auto while maximised / fullscreen comes back afterwards. Programmatic, no input.
+    internal async Task RunDebugSelfCheckAsync(string reportPath)
+    {
+        var sb = new System.Text.StringBuilder();
+        await ApplyDebugSnapshotStageAsync("console-connected", null);
+        Activate();
+        async Task Notice(string label)
+        {
+            await Task.Delay(400);
+            ShowToolNotice(L10n.Get("Console_Copied"));
+            await Task.Delay(300);
+            FrameworkElement picture = Screen.Visibility == Visibility.Visible && Screen.ActualWidth > 0 ? Screen : Viewport;
+            var p = picture.TransformToVisual(Root).TransformBounds(new Windows.Foundation.Rect(0, 0, picture.ActualWidth, picture.ActualHeight));
+            var v = Viewport.TransformToVisual(Root).TransformBounds(new Windows.Foundation.Rect(0, 0, Viewport.ActualWidth, Viewport.ActualHeight));
+            double pl = Math.Max(p.Left, v.Left), pr = Math.Min(p.Right, v.Right), pt = Math.Max(p.Top, v.Top);
+            var n = ToolNotice.TransformToVisual(Root).TransformBounds(new Windows.Foundation.Rect(0, 0, ToolNotice.ActualWidth, ToolNotice.ActualHeight));
+            double s = Root.XamlRoot.RasterizationScale;
+            sb.AppendLine($"{label}: window {AppWindow.Size.Width}x{AppWindow.Size.Height} picture {pl * s:0}-{pr * s:0} centre {(pl + pr) / 2 * s:0.#} top {pt * s:0} | notice {n.Left * s:0}-{n.Right * s:0} centre {(n.Left + n.Right) / 2 * s:0.#} top {n.Top * s:0} | diff {((n.Left + n.Right) - (pl + pr)) / 2 * s:0.#} px, gap {(n.Top - pt) * s:0.#} px");
+        }
+        string Choice() => fixedSize is { } f ? $"{f.Width}x{f.Height}" : "auto";
+        string Saved() => Appearance.Settings.GetVmConsolePreference(vm.Id) is { } pref ? (pref.DisplayAuto == true ? "auto" : $"{pref.DisplayWidth}x{pref.DisplayHeight}") : "none";
+
+        foreach (var (w, h) in new[] { (1200, 800), (1800, 900), (900, 1000) })
+        {
+            AppWindow.Resize(new SizeInt32(w, h));
+            await Notice($"notice {w}x{h}");
+        }
+        windowed.Maximize();
+        await Notice("notice maximised");
+        windowed.Restore();
+        await Task.Delay(400);
+
+        fixedSize = requestedSize = (1920, 1080);
+        RememberDisplay();
+        sb.AppendLine($"preset chosen: {Choice()} saved {Saved()}");
+        OnUserResizedWindow(ConsoleUserResize.Maximize);
+        windowed.Maximize();
+        await Task.Delay(500);
+        sb.AppendLine($"maximised: {Choice()} saved {Saved()}");
+        await Notice("notice maximised, preset held as auto");
+        OnUserResizedWindow(ConsoleUserResize.RestoreFromMaximized);
+        windowed.Restore();
+        await Task.Delay(600);
+        sb.AppendLine($"restored: {Choice()} saved {Saved()}");
+        OnFullscreen(Fullscreen, new RoutedEventArgs());
+        await Task.Delay(600);
+        sb.AppendLine($"fullscreen: {Choice()} saved {Saved()}");
+        await Notice("notice fullscreen");
+        OnFullscreen(LeaveFullscreen, new RoutedEventArgs());
+        await Task.Delay(600);
+        sb.AppendLine($"left fullscreen: {Choice()} saved {Saved()}");
+        // A resolution chosen while maximised wins over the preset from before.
+        OnUserResizedWindow(ConsoleUserResize.Maximize);
+        windowed.Maximize();
+        await Task.Delay(400);
+        ForgetExpandedPreset();
+        RememberDisplay();
+        OnUserResizedWindow(ConsoleUserResize.RestoreFromMaximized);
+        windowed.Restore();
+        await Task.Delay(600);
+        sb.AppendLine($"auto chosen while maximised, then restored: {Choice()} saved {Saved()}");
+        // An edge drag ends a preset for good.
+        fixedSize = requestedSize = (1920, 1080);
+        RememberDisplay();
+        OnUserResizedWindow(ConsoleUserResize.EdgeDrag);
+        sb.AppendLine($"edge drag: {Choice()} saved {Saved()}");
+        File.WriteAllText(reportPath, sb.ToString());
+    }
+
     // Screen rectangles (physical px) of the title-bar dropdowns, for a test driver that clicks them.
     private void WritePlaygroundButtons()
     {

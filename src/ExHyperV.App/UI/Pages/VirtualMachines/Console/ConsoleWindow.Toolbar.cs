@@ -825,6 +825,7 @@ public sealed partial class ConsoleWindow
                 (mode.Width, mode.Height) == current, true, async () =>
                 {
                     if (!CanChangeDisplay || source != connection) return;
+                    ForgetExpandedPreset();
                     if (controls is { HasControl: false } && !await TryAcquireInputControlAsync())
                     {
                         ResizeRejected();
@@ -856,6 +857,7 @@ public sealed partial class ConsoleWindow
             new(L10n.Get("Common_Auto"), fixedSize == null, true, () =>
             {
                 if (!CanChangeDisplay || source != connection) return;
+                ForgetExpandedPreset();
                 fixedSize = null;
                 requestedSize = (1280, 720);
                 ResetWindowFit();
@@ -884,6 +886,7 @@ public sealed partial class ConsoleWindow
                 () =>
                 {
                     if (!CanChangeDisplay || source != connection) return;
+                    ForgetExpandedPreset();
                     fixedSize = chosen;
                     requestedSize = chosen;
                     ResetWindowFit();
@@ -924,6 +927,7 @@ public sealed partial class ConsoleWindow
             AsyncMenuOption(L10n.Get("Common_Auto"), fixedSize == null, true, async () =>
             {
                 if (!await AcquireDisplayControlOnClickAsync(controls)) return;
+                ForgetExpandedPreset();
                 externalResizeGeneration++;
                 externalPendingResize = null;
                 fixedSize = null;
@@ -947,6 +951,7 @@ public sealed partial class ConsoleWindow
             options.Add(WithAspect(AsyncMenuOption(L10n.Format("Console_SizeChoice", size.Width, size.Height), fixedSize == size, true, async () =>
             {
                 if (!await AcquireDisplayControlOnClickAsync(controls)) return;
+                ForgetExpandedPreset();
                 ResetWindowFit();
                 uint scale = EffectiveDesktopScale(size.Width);
                 if (!externalResizeInFlight && liveSize == size && appliedGuestScale == scale)

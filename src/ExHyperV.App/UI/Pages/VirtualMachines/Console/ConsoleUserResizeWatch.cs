@@ -7,6 +7,8 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 // window edge (WM_ENTERSIZEMOVE .. WM_EXITSIZEMOVE that changed the size) and the maximise / restore
 // commands (WM_SYSCOMMAND: caption button, title-bar double-click, Win+arrow keys). The app's own
 // AppWindow resizes and presenter changes send neither, so they never report.
+internal enum ConsoleUserResize { EdgeDrag, Maximize, RestoreFromMaximized }
+
 internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
 {
     private const nuint SubclassId = 0x45584857; // "EXHW"
@@ -17,12 +19,12 @@ internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
     private const nuint ScMaximize = 0xF030, ScRestore = 0xF120;
 
     private readonly nint hwnd;
-    private readonly Action onUserResize;
+    private readonly Action<ConsoleUserResize> onUserResize;
     private readonly GCHandle selfHandle;
     private bool subclassed, disposed;
     private (int Width, int Height) sizeAtEnter;
 
-    internal ConsoleUserResizeWatch(nint hwnd, Action onUserResize)
+    internal ConsoleUserResizeWatch(nint hwnd, Action<ConsoleUserResize> onUserResize)
     {
         this.hwnd = hwnd;
         this.onUserResize = onUserResize;
@@ -50,7 +52,7 @@ internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
                     {
                         nint result = DefSubclassProc(hwnd, msg, wParam, lParam);
                         // A move keeps the size: only a resize counts.
-                        if (host.sizeAtEnter != default && host.WindowSize() != host.sizeAtEnter) host.onUserResize();
+                        if (host.sizeAtEnter != default && host.WindowSize() != host.sizeAtEnter) host.onUserResize(ConsoleUserResize.EdgeDrag);
                         host.sizeAtEnter = default;
                         return result;
                     }
@@ -58,8 +60,8 @@ internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
                     {
                         nuint command = wParam & 0xFFF0;
                         // Restore counts only from maximised; restoring a minimised window keeps its size.
-                        if (command == ScMaximize || (command == ScRestore && IsZoomed(hwnd)))
-                            host.onUserResize();
+                        if (command == ScMaximize) host.onUserResize(ConsoleUserResize.Maximize);
+                        else if (command == ScRestore && IsZoomed(hwnd)) host.onUserResize(ConsoleUserResize.RestoreFromMaximized);
                         break;
                     }
                     case WmNcDestroy:
