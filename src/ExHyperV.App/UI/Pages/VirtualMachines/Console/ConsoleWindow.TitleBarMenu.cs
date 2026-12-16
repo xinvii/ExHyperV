@@ -196,7 +196,7 @@ public sealed partial class ConsoleWindow
             {
                 // The row is the submenu's anchor: ShowAligned places it to the row's right.
                 row.Tag = SubmenuTag;
-                row.Click += (sender, args) => open(sender, args);
+                row.Click += (sender, args) => OnSubmenuRow(row, () => open(row, args));
             }
             panel.Children.Add(row);
         }
@@ -235,6 +235,23 @@ public sealed partial class ConsoleWindow
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
             ShowMode = FlyoutShowMode.Standard
         });
+    }
+
+    // One click on a row switches submenus: an open submenu of another row closes and this row's opens
+    // right after; a click on the row whose submenu is open (or was just light-dismissed by this very
+    // press) only closes it.
+    private void OnSubmenuRow(FrameworkElement row, Action open)
+    {
+        if (OpenSubmenu is { IsOpen: true } current)
+        {
+            bool same = OpenSubmenuAnchor == row;
+            if (!same)
+                current.Closed += (_, _) => DispatcherQueue.TryEnqueue(() => { if (!closing && titleBarMenu != null) open(); });
+            current.Hide();
+            return;
+        }
+        if (SubmenuClosedAt.Row == row && Environment.TickCount64 - SubmenuClosedAt.At < 400) return;
+        open();
     }
 
     [StructLayout(LayoutKind.Sequential)]

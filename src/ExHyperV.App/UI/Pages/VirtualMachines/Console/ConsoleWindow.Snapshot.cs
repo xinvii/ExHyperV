@@ -579,8 +579,20 @@ public sealed partial class ConsoleWindow
                     var firstAt = firstRow?.TransformToVisual(Root).TransformPoint(default);
                     var firstText = firstRow == null ? null : Descendants(firstRow).OfType<TextBlock>().FirstOrDefault()?.Text;
                     sb.AppendLine($"submenu from 会话模式 row (row right {rowBox.Right:0.#}, top {rowBox.Top:0.#}): card left {cardAt?.X:0.#}, first item top {firstAt?.Y:0.#} \"{firstText}\"; parent menu open {popup.IsOpen}");
-                    sub.IsOpen = false;
                 }
+                // One click switches submenus: 电源 while the session submenu is open, then 电源 again closes it.
+                string Open() => string.Join(", ", VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Where(x => x != popup)
+                    .Select(x => Descendants(x.Child).OfType<Button>().Select(b => Descendants(b).OfType<TextBlock>().FirstOrDefault()?.Text).FirstOrDefault(t => t != null)));
+                Invoke(rowsList[1]);
+                await Task.Delay(700);
+                sb.AppendLine($"one click on 电源 while 会话 submenu open: submenus [{Open()}], parent open {popup.IsOpen}");
+                Invoke(rowsList[1]);
+                await Task.Delay(700);
+                sb.AppendLine($"click 电源 again: submenus [{Open()}], parent open {popup.IsOpen}");
+                Invoke(rowsList[1]);
+                await Task.Delay(700);
+                sb.AppendLine($"click 电源 a third time: submenus [{Open()}], parent open {popup.IsOpen}");
+                foreach (var sub in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) if (sub != popup) sub.IsOpen = false;
                 popup.IsOpen = false;
             }
         }

@@ -799,12 +799,28 @@ public sealed partial class ConsoleWindow
     // right by up to 5% of the button's width. The parent is never scaled, and the button's layout
     // offset in it is unaffected by the press.
     internal const string SubmenuTag = "ConsoleSubmenu";
+    // The submenu open from the title-bar menu, its row, and the last one closed (row, time).
+    private static FlyoutBase? OpenSubmenu;
+    private static FrameworkElement? OpenSubmenuAnchor;
+    private static (FrameworkElement? Row, long At) SubmenuClosedAt;
 
     private static void ShowAligned(FlyoutBase flyout, FrameworkElement anchor, double? menuLeft)
     {
         var margin = ConsoleMenuSurface.ShadowMargin;
         if (anchor.Tag is SubmenuTag)
         {
+            // Clicks on the parent menu reach its rows while this submenu is open, so another row
+            // switches submenus in one click (the row closes this one first, see OpenSubmenu).
+            flyout.OverlayInputPassThroughElement = VisualTreeHelper.GetParent(anchor) as UIElement;
+            OpenSubmenu = flyout;
+            OpenSubmenuAnchor = anchor;
+            flyout.Closed += (_, _) =>
+            {
+                if (OpenSubmenu != flyout) return;
+                OpenSubmenu = null;
+                OpenSubmenuAnchor = null;
+                SubmenuClosedAt = (anchor, Environment.TickCount64);
+            };
             // A title-bar dropdown opened from a row of the title-bar menu: to the right of the row, its
             // first item level with the row (card padding 4 + border 1 above it).
             flyout.ShowAt(anchor, new FlyoutShowOptions
