@@ -3913,6 +3913,7 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Console_Zoom" xml:space="preserve"><value>Zoom</value></data>
   <data name="Console_EnhancedScale" xml:space="preserve"><value>Change enhanced session display scale</value></data>
   <data name="Console_Percent" xml:space="preserve"><value>{0}%</value></data>
+  <data name="Console_SasCancel" xml:space="preserve"><value>Send Esc to leave the security screen</value></data>
   <data name="Console_SendSas" xml:space="preserve"><value>Send Ctrl + Alt + Del</value></data>
   <data name="Console_Sas" xml:space="preserve"><value>Ctrl+Alt+Del</value></data>
   <data name="Console_Capture" xml:space="preserve"><value>Copy a screenshot</value></data>

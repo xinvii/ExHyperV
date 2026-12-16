@@ -136,8 +136,7 @@ public sealed partial class ConsoleWindow
         Tip(SessionMode, L10n.Get("Console_SessionMode"));
         Tip(CapsuleMode, L10n.Get("Console_SessionMode"));
         Tip(CapsulePower, L10n.Get("Console_FsItem_Power"));
-        Tip(Sas, L10n.Get("Console_SendSas"));
-        Tip(CapsuleSas, L10n.Get("Console_SendSas"));
+        SyncSasTip();
         Tip(Screenshot, L10n.Get("Console_Capture"));
         Tip(CapsuleScreenshot, L10n.Get("Console_Capture"));
         Tip(LeaveFullscreen, L10n.Get("Console_ExitFullscreen"));

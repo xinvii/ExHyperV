@@ -12,8 +12,41 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 
 public sealed partial class ConsoleWindow
 {
+    // Ctrl+Alt+Del works as a toggle without an "on" look: the first click sends Ctrl+Alt+Del, the next
+    // one Esc, which leaves the guest's security screen. The app cannot see whether that screen is still
+    // up, so typing or clicking in the guest, or 30 s, makes the next click send Ctrl+Alt+Del again.
+    // Shared by the title bar, the fullscreen bar and the title-bar menu.
+    private const long SasCancelWindowMs = 30_000;
+    private long sasSentAt = -1;
+
+    private bool SasCancelPending => sasSentAt >= 0 && Environment.TickCount64 - sasSentAt < SasCancelWindowMs;
+
+    private void ResetSasToggle()
+    {
+        if (sasSentAt < 0) return;
+        sasSentAt = -1;
+        SyncSasTip();
+    }
+
+    private void SyncSasTip()
+    {
+        string tip = L10n.Get(SasCancelPending ? "Console_SasCancel" : "Console_SendSas");
+        Tip(Sas, tip);
+        Tip(CapsuleSas, tip);
+    }
+
     private async void OnSas(object sender, RoutedEventArgs e) => await UiEvent.RunAsync(async () =>
     {
+        if (SasCancelPending)
+        {
+            sasSentAt = -1;
+            SyncSasTip();
+            // Esc down / up leaves the Ctrl+Alt+Del screen.
+            if (Input?.SendKeys((ConsoleKeyEvent[])[new(0x01, false, true), new(0x01, false, false)]) != true)
+                Notify(L10n.Get("Console_InputRejected"), Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
+            else FocusGuestSurface();
+            return;
+        }
         if (Input == null && CanRequestTakeover)
         {
             if (!await TryAcquireInputControlAsync())
@@ -25,7 +58,15 @@ public sealed partial class ConsoleWindow
         if (Input?.SendKeys((ConsoleKeyEvent[])[new(0x1D, false, true), new(0x38, false, true), new(0x53, true, true),
             new(0x53, true, false), new(0x38, false, false), new(0x1D, false, false)]) != true)
             Notify(L10n.Get("Console_InputRejected"), Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
-        else FocusGuestSurface();
+        else
+        {
+            sasSentAt = Environment.TickCount64;
+            SyncSasTip();
+            var expire = sasSentAt;
+            _ = Task.Delay(TimeSpan.FromMilliseconds(SasCancelWindowMs)).ContinueWith(_ =>
+                DispatcherQueue.TryEnqueue(() => { if (sasSentAt == expire) ResetSasToggle(); }));
+            FocusGuestSurface();
+        }
     }, Notify);
 
     private void OnSurfaceFocus(object sender, RoutedEventArgs e)
@@ -61,7 +102,12 @@ public sealed partial class ConsoleWindow
         }
         keyboardHook ??= new(
             WinRT.Interop.WindowNative.GetWindowHandle(this),
-            (scanCode, extended, down) => { FlushPendingPointerMoves(); return Input?.SendKey(scanCode, extended, down) ?? false; },
+            (scanCode, extended, down) =>
+            {
+                FlushPendingPointerMoves();
+                if (down) DispatcherQueue.TryEnqueue(ResetSasToggle);
+                return Input?.SendKey(scanCode, extended, down) ?? false;
+            },
             () => { FlushPendingPointerMoves(); return Input?.SendPause() ?? false; },
             () => DispatcherQueue.TryEnqueue(ReleaseInputAndFocusToolbar));
         keyboardHook.SetEnabled(true);
@@ -125,7 +171,11 @@ public sealed partial class ConsoleWindow
         e.Handled = true;
     }
 
-    private void OnGuestKeyDown(object sender, KeyRoutedEventArgs e) => GuestKey(e, true);
+    private void OnGuestKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        ResetSasToggle();
+        GuestKey(e, true);
+    }
     private void OnGuestKeyUp(object sender, KeyRoutedEventArgs e) => GuestKey(e, false);
 
     private void GuestKey(KeyRoutedEventArgs e, bool down)
@@ -291,6 +341,7 @@ public sealed partial class ConsoleWindow
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        ResetSasToggle();
         if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch)
         {
             HandleTouchPressed(e);

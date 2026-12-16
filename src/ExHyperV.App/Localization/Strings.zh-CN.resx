@@ -3914,6 +3914,7 @@
   <data name="Console_Zoom" xml:space="preserve"><value>画面缩放</value></data>
   <data name="Console_EnhancedScale" xml:space="preserve"><value>调整增强会话桌面缩放</value></data>
   <data name="Console_Percent" xml:space="preserve"><value>{0}%</value></data>
+  <data name="Console_SasCancel" xml:space="preserve"><value>发送 Esc，退出安全选项界面</value></data>
   <data name="Console_SendSas" xml:space="preserve"><value>发送 Ctrl + Alt + Del</value></data>
   <data name="Console_Sas" xml:space="preserve"><value>Ctrl+Alt+Del</value></data>
   <data name="Console_Capture" xml:space="preserve"><value>截取当前画面</value></data>
