@@ -513,10 +513,35 @@ public sealed partial class ConsoleWindow
         return Math.Ceiling(probe.DesiredSize.Width);
     }
 
+    // Figma 2.0 menu rows hover with the title-bar tool hover (dark #FFF 6%, light #000 6%) instead of the
+    // shared VmSelectorButtonStyle's #16888888: its template's "Hover" layer takes the console colour.
+    private static void UseToolHover(Button button, ElementTheme theme)
+    {
+        var hover = ConsoleBrush("ConsoleToolHover", theme);
+        void Apply()
+        {
+            if (FindNamed(button, "Hover") is Border layer) layer.Background = hover;
+        }
+        button.Loaded += (_, _) => Apply();
+        if (button.IsLoaded) Apply();
+    }
+
+    private static DependencyObject? FindNamed(DependencyObject root, string name)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is FrameworkElement { Name: var n } && n == name) return child;
+            if (FindNamed(child, name) is { } found) return found;
+        }
+        return null;
+    }
+
     private static StackPanel BuildCompactMenuPanel(IEnumerable<CompactMenuOption> options, Action? dismiss = null,
         List<ToolTip>? ownedTips = null, ElementTheme theme = ElementTheme.Dark)
     {
-        var panel = new StackPanel { Spacing = 2, RequestedTheme = theme };
+        var panel = new StackPanel { Spacing = MenuRowSpacing, RequestedTheme = theme };
         var itemStyle = Application.Current.Resources["VmSelectorButtonStyle"] as Style;
         var optionList = options as IReadOnlyCollection<CompactMenuOption> ?? options.ToList();
         options = optionList;
@@ -527,38 +552,34 @@ public sealed partial class ConsoleWindow
         // column is left-aligned. Columns: [icon 16 + 12] label | 16 | trailing | free | 8 + check 16.
         bool hasLeading = optionList.Any(o => o.Icon != ConsoleIconKind.None || !string.IsNullOrEmpty(o.IconGlyph));
         double leadingWidth = hasLeading ? MenuIconSize + MenuIconGap : 0;
-        // A row with a value ("自动  2880 × 1620") spans the label and aspect columns, so it does not
-        // widen the label column; the table is only widened when that span is too narrow for it.
+        // Figma: the selected Auto row reads value first, "自动" in the second column in the body colour
+        // ("2880 × 1620   自动 ✓"); the value takes part in the label column like any other label.
+        string LabelOf(CompactMenuOption o) => o.Value?.Invoke() ?? o.Label;
+        string? TrailingOf(CompactMenuOption o) => o.Value != null ? o.Label : o.Trailing;
         double labelColumn = leadingWidth
-            + optionList.Where(o => o.Value == null).Select(o => TextWidth(o.Label, MenuFontSize)).DefaultIfEmpty(0).Max();
-        double trailingColumn = optionList.Select(o => TextWidth(o.Trailing, MenuSecondaryFontSize)).DefaultIfEmpty(0).Max();
-        double spanColumn = optionList.Where(o => o.Value != null)
-            .Select(o => leadingWidth + TextWidth(o.Label, MenuFontSize) + 8 + TextWidth(o.Value!() ?? "", MenuFontSize)).DefaultIfEmpty(0).Max();
-        double tableMinWidth = Math.Max(0, spanColumn - labelColumn - (trailingColumn > 0 ? 16 + trailingColumn : 0)) > 0
-            ? spanColumn + (hasChecks ? 8 + MenuIconSize : 0)
-            : 0;
+            + optionList.Select(o => TextWidth(LabelOf(o), MenuFontSize)).DefaultIfEmpty(0).Max();
+        double trailingColumn = optionList.Select(o => TextWidth(TrailingOf(o), MenuSecondaryFontSize)).DefaultIfEmpty(0).Max();
         var dividerBrush = ConsoleBrush("ConsoleMenuSeparator", theme);
         var textBrush = ConsoleBrush("ConsoleMenuText", theme);
         foreach (var option in options)
         {
             var labelText = new TextBlock
             {
-                Text = option.Label,
+                Text = LabelOf(option),
                 FontSize = MenuFontSize,
                 VerticalAlignment = VerticalAlignment.Center
             };
             object buttonContent;
-            TextBlock? valueText = null;
             if (option.Value is { } valueSource)
             {
-                valueText = new TextBlock { Text = valueSource() ?? "", FontSize = MenuFontSize, VerticalAlignment = VerticalAlignment.Center };
-                var live = valueText;
+                // The value follows Auto while the menu is open.
+                var live = labelText;
                 Microsoft.UI.Dispatching.DispatcherQueueTimer? refresh = null;
                 live.Loaded += (_, _) =>
                 {
                     refresh ??= live.DispatcherQueue.CreateTimer();
                     refresh.Interval = TimeSpan.FromMilliseconds(500);
-                    refresh.Tick += (_, _) => live.Text = valueSource() ?? "";
+                    refresh.Tick += (_, _) => live.Text = valueSource() ?? option.Label;
                     refresh.Start();
                 };
                 live.Unloaded += (_, _) => refresh?.Stop();
@@ -593,40 +614,27 @@ public sealed partial class ConsoleWindow
                 };
                 contentPanel.Children.Add(leadingIcon);
                 contentPanel.Children.Add(labelText);
-                if (valueText != null)
-                {
-                    valueText.Margin = new Thickness(8 - MenuIconGap, 0, 0, 0);
-                    contentPanel.Children.Add(valueText);
-                }
                 buttonContent = contentPanel;
-            }
-            else if (valueText != null)
-            {
-                var labelWithValue = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-                labelWithValue.Children.Add(labelText);
-                labelWithValue.Children.Add(valueText);
-                buttonContent = labelWithValue;
             }
             else
             {
                 buttonContent = labelText;
             }
             {
-                var table = new Grid { MinWidth = tableMinWidth };
+                var table = new Grid();
                 table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelColumn) });
                 table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(trailingColumn > 0 ? 16 + trailingColumn : 0) });
                 table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(hasChecks ? 8 + MenuIconSize : 0) });
-                if (hasLeading && buttonContent is TextBlock or StackPanel { Children: [TextBlock, ..] }) ((FrameworkElement)buttonContent).Margin = new Thickness(MenuIconSize + MenuIconGap, 0, 0, 0);
-                if (valueText != null) Grid.SetColumnSpan((FrameworkElement)buttonContent, 3);
+                if (hasLeading && buttonContent is TextBlock bare) bare.Margin = new Thickness(MenuIconSize + MenuIconGap, 0, 0, 0);
                 table.Children.Add((UIElement)buttonContent);
-                if (!string.IsNullOrEmpty(option.Trailing))
+                if (TrailingOf(option) is { Length: > 0 } trailingTextValue)
                 {
                     var trailing = new TextBlock
                     {
-                        Text = option.Trailing,
+                        Text = trailingTextValue,
                         FontSize = MenuSecondaryFontSize,
-                        Foreground = AspectTextBrush,
+                        Foreground = option.Value != null ? textBrush : AspectTextBrush,
                         Margin = new Thickness(16, 0, 0, 0),
                         VerticalAlignment = VerticalAlignment.Center
                     };
@@ -649,13 +657,14 @@ public sealed partial class ConsoleWindow
                 Height = 30,
                 MinWidth = 0,
                 MinHeight = 0,
-                // Figma 2.0/Menu item: 10 side padding, icon 16, 12 between icon and text (text at +38).
+                // Figma 2.0/Menu item: 10 side padding, icon 16, 8 between icon and text (text at +34).
                 Padding = new Thickness(MenuItemPadding, 0, MenuItemPadding, 0),
                 Foreground = textBrush,
                 IsEnabled = option.Enabled,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
+            UseToolHover(button, theme);
             if (option.IsDanger)
             {
                 // Danger items: red text only; the icon keeps the normal foreground.
@@ -777,7 +786,8 @@ public sealed partial class ConsoleWindow
     // 16 icon, 12 icon-to-text gap. The menu opens 3 px below the button.
     // Figma 2.0 menus: body text 13, secondary text (aspect ratios, VM states) 12.
     private const double MenuFontSize = 13, MenuSecondaryFontSize = 12;
-    private const double MenuContentInset = 5, MenuItemPadding = 10, MenuIconSize = 16, MenuIconGap = 12, MenuGapBelow = 3;
+    private const double MenuContentInset = 5, MenuItemPadding = 10, MenuIconSize = 16, MenuIconGap = 8, MenuGapBelow = 3,
+        MenuRowSpacing = 4;
     // VM switcher rows (Figma): 8 side padding, OS icon 16, 8 to the name.
     private const double SwitcherRowPadding = 8;
 
@@ -1508,7 +1518,7 @@ public sealed partial class ConsoleWindow
     {
         var theme = anchor.ActualTheme;
         // Figma 2.0/Flyout/VM switcher: panel 198, one 188 x 30 item per machine; MaxWidth lets long names grow.
-        var list = new StackPanel { MinWidth = 110 - 2 * MenuContentInset, Spacing = 2, RequestedTheme = theme };
+        var list = new StackPanel { MinWidth = 110 - 2 * MenuContentInset, Spacing = MenuRowSpacing, RequestedTheme = theme };
         string StatusOf(VmListItem t) => t.Id == vm.Id ? L10n.Get("Console_Current")
             : WindowsByVm.ContainsKey(t.Id) ? L10n.Get("Console_Open") : t.State;
         // Table layout as in the other menus: shared, left-aligned name and status columns (16 apart),
@@ -1552,11 +1562,11 @@ public sealed partial class ConsoleWindow
                 MinWidth = 0,
                 MinHeight = 0,
                 Padding = new Thickness(SwitcherRowPadding, 0, 4, 0),
-                Background = current ? SelectedFill : null,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
             Tip(select, target.Name);
+            UseToolHover(select, theme);
             select.Click += (_, _) => { flyout.Hide(); RequestSwitch(target); };
             if (!open)
             {
@@ -1576,6 +1586,7 @@ public sealed partial class ConsoleWindow
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 Tip(pop, L10n.Get("Console_NewWindow"));
+                UseToolHover(pop, theme);
                 pop.Click += (_, _) => { flyout.Hide(); Open(target); };
                 Grid.SetColumn(pop, 4);
                 content.Children.Add(pop);
@@ -1584,7 +1595,11 @@ public sealed partial class ConsoleWindow
         }
         list.Children.Add(new Border { Height = 1, Margin = new Thickness(4, 2, 4, 2), Background = ConsoleBrush("ConsoleMenuSeparator", theme) });
         // Figma: the ExHyperV logo and text line up with the VM rows (icon +8, text +32).
-        var openMainContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        // Figma: "ExHyperV" with the app icon in the VM rows' columns, the open-in-new-window icon on the right.
+        var openMainContent = new Grid();
+        openMainContent.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(MenuIconSize) });
+        openMainContent.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        openMainContent.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8 + 24) });
         openMainContent.Children.Add(new Image
         {
             Width = MenuIconSize,
@@ -1592,7 +1607,12 @@ public sealed partial class ConsoleWindow
             Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png")) { DecodePixelWidth = 48 },
             VerticalAlignment = VerticalAlignment.Center
         });
-        openMainContent.Children.Add(new TextBlock { Text = L10n.Get("Console_OpenMainWindow"), FontSize = MenuFontSize, VerticalAlignment = VerticalAlignment.Center });
+        var openMainText = new TextBlock { Text = "ExHyperV", FontSize = MenuFontSize, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(openMainText, 1);
+        openMainContent.Children.Add(openMainText);
+        var openMainIcon = new ConsoleStrokeIcon { Kind = ConsoleIconKind.OpenNew, IconSize = 14, Width = 24, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(openMainIcon, 2);
+        openMainContent.Children.Add(openMainIcon);
         var openMain = new Button
         {
             Content = openMainContent,
@@ -1600,10 +1620,12 @@ public sealed partial class ConsoleWindow
             Height = 30,
             MinWidth = 0,
             MinHeight = 0,
-            Padding = new Thickness(SwitcherRowPadding, 0, SwitcherRowPadding, 0),
+            Padding = new Thickness(SwitcherRowPadding, 0, 4, 0),
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left
+            HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
+        Tip(openMain, L10n.Get("Console_OpenMainWindow"));
+        UseToolHover(openMain, theme);
         openMain.Click += (_, _) =>
         {
             flyout.Hide();
