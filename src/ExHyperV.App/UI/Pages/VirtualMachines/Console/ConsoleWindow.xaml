@@ -86,9 +86,9 @@
                 <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                 <ColumnDefinition x:Name="CaptionInset" Width="138"/>
             </Grid.ColumnDefinitions>
-            <Button x:Name="Switcher" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" MaxWidth="248" Padding="7,0" Margin="0,0,4,0"
+            <Button x:Name="Switcher" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" MaxWidth="248" Padding="5,0" Margin="0,0,4,0"
                     HorizontalContentAlignment="Stretch" Click="OnSwitcher">
-                <Grid ColumnSpacing="6">
+                <Grid ColumnSpacing="4">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Image x:Name="SwitchIcon" Width="16" Height="16"/>
                     <TextBlock Grid.Column="1" x:Name="SwitchName" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis"/>
@@ -96,25 +96,32 @@
             </Button>
             <StackPanel x:Name="Actions" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                 <Button x:Name="Power" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Width="48" Click="OnPrimaryPower"><local:ConsoleStrokeIcon x:Name="PowerIcon"/></Button>
+                <Button x:Name="SessionMode" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Padding="5,0" Click="OnSessionModeMenu">
+                    <StackPanel Orientation="Horizontal" Spacing="0">
+                        <local:ConsoleStrokeIcon Kind="CaretRight" IconSize="12" RenderTransformOrigin="0.5,0.5">
+                            <local:ConsoleStrokeIcon.RenderTransform><RotateTransform/></local:ConsoleStrokeIcon.RenderTransform>
+                        </local:ConsoleStrokeIcon>
+                        <TextBlock x:Name="SessionModeLabel" FontSize="13" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="Resolution" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Padding="5,0" Click="OnResolutionMenu">
                     <StackPanel Orientation="Horizontal" Spacing="0">
                         <local:ConsoleStrokeIcon Kind="CaretRight" IconSize="12" RenderTransformOrigin="0.5,0.5">
                             <local:ConsoleStrokeIcon.RenderTransform><RotateTransform/></local:ConsoleStrokeIcon.RenderTransform>
                         </local:ConsoleStrokeIcon>
-                        <TextBlock x:Name="ResolutionLabel" FontSize="13" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock x:Name="ResolutionLabel" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="Zoom" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Padding="5,0" Click="OnZoomMenu">
+                    <StackPanel Orientation="Horizontal" Spacing="0">
+                        <local:ConsoleStrokeIcon Kind="CaretRight" IconSize="12" RenderTransformOrigin="0.5,0.5">
+                            <local:ConsoleStrokeIcon.RenderTransform><RotateTransform/></local:ConsoleStrokeIcon.RenderTransform>
+                        </local:ConsoleStrokeIcon>
+                        <TextBlock x:Name="ZoomLabel" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ZoomValue" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Collapsed"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="AspectLockButton" Style="{StaticResource GlowTool}" Width="32" Click="OnAspectLock"><local:ConsoleStrokeIcon x:Name="AspectLockIcon" Kind="LockRatio"/></Button>
-                <Button x:Name="Zoom" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Padding="5,0" Click="OnZoomMenu">
-                    <StackPanel Orientation="Horizontal" Spacing="2">
-                        <local:ConsoleStrokeIcon Kind="Zoom"/>
-                        <TextBlock x:Name="ZoomLabel" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="ZoomValue" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="Collapsed"/>
-                    </StackPanel>
-                </Button>
-                <Button x:Name="SessionMode" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Padding="6,0" Click="OnSessionModeMenu">
-                    <TextBlock x:Name="SessionModeLabel" MinWidth="48" TextAlignment="Center" FontSize="13"/>
-                </Button>
                 <Button x:Name="Audio" Style="{StaticResource GlowTool}" Width="32" Click="OnMute"><local:ConsoleStrokeIcon x:Name="AudioIcon" Kind="Speaker"/></Button>
                 <Button x:Name="Mic" Style="{StaticResource GlowTool}" Width="32" Click="OnMicToggle"><local:ConsoleStrokeIcon x:Name="MicIcon" Kind="MicOff"/></Button>
                 <Button x:Name="Sas" Style="{StaticResource GlowTool}" Width="32" Click="OnSas"><local:ConsoleStrokeIcon Kind="Keyboard"/></Button>
@@ -232,7 +239,15 @@
                     <Button x:Name="CapsulePower" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Width="26" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnPowerMenu">
                         <local:ConsoleStrokeIcon x:Name="CapsulePowerIcon"/>
                     </Button>
-                    <Button x:Name="CapsuleResolution" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Padding="6,0" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnResolutionMenu">
+                    <Button x:Name="CapsuleMode" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Padding="5,0" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnSessionModeMenu">
+                        <StackPanel Orientation="Horizontal" Spacing="0">
+                            <local:ConsoleStrokeIcon Kind="CaretRight" IconSize="12" RenderTransformOrigin="0.5,0.5">
+                                <local:ConsoleStrokeIcon.RenderTransform><RotateTransform/></local:ConsoleStrokeIcon.RenderTransform>
+                            </local:ConsoleStrokeIcon>
+                            <TextBlock x:Name="CapsuleModeLabel" FontSize="13" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="CapsuleResolution" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Padding="5,0" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnResolutionMenu">
                         <StackPanel Orientation="Horizontal" Spacing="0">
                             <local:ConsoleStrokeIcon Kind="CaretRight" IconSize="12" RenderTransformOrigin="0.5,0.5">
                                 <local:ConsoleStrokeIcon.RenderTransform><RotateTransform/></local:ConsoleStrokeIcon.RenderTransform>
@@ -240,16 +255,13 @@
                             <TextBlock x:Name="CapsuleResolutionLabel" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="CapsuleZoom" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Padding="6,0" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnZoomMenu">
-                        <StackPanel Orientation="Horizontal" Spacing="2">
-                            <local:ConsoleStrokeIcon Kind="Zoom"/>
+                    <Button x:Name="CapsuleZoom" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Padding="5,0" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnZoomMenu">
+                        <StackPanel Orientation="Horizontal" Spacing="0">
+                            <local:ConsoleStrokeIcon Kind="CaretRight" IconSize="12" RenderTransformOrigin="0.5,0.5">
+                                <local:ConsoleStrokeIcon.RenderTransform><RotateTransform/></local:ConsoleStrokeIcon.RenderTransform>
+                            </local:ConsoleStrokeIcon>
                             <TextBlock x:Name="CapsuleZoomLabel" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="CapsuleZoomValue" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="Collapsed"/>
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="CapsuleMode" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Padding="7,0" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnSessionModeMenu">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <TextBlock x:Name="CapsuleModeLabel" FontSize="13" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="CapsuleZoomValue" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="CapsuleAudio" Style="{StaticResource GlowTool}" Height="26" Width="26" CornerRadius="5" VerticalAlignment="Center" Visibility="Collapsed" Click="OnMute">

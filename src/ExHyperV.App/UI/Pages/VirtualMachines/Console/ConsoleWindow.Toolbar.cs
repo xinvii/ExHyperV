@@ -841,7 +841,7 @@ public sealed partial class ConsoleWindow
                 return TextLeft(text, anchor);
             case Image image:
                 return image.TransformToVisual(anchor).TransformPoint(default).X;
-            case ConsoleStrokeIcon { Kind: ConsoleIconKind.CaretRight or ConsoleIconKind.Zoom }:
+            case ConsoleStrokeIcon { Kind: ConsoleIconKind.CaretRight }:
                 return null;
             case ConsoleStrokeIcon icon:
                 // The 16 x 16 icon box, also when the icon element is laid out wider.
@@ -1244,9 +1244,9 @@ public sealed partial class ConsoleWindow
 
         AddToggle(ConsoleFullscreenBarItems.VmName, "Console_FsItem_VmName");
         AddToggle(ConsoleFullscreenBarItems.Power, "Console_FsItem_Power");
+        AddToggle(ConsoleFullscreenBarItems.SessionMode, "Console_FsItem_SessionMode");
         AddToggle(ConsoleFullscreenBarItems.Resolution, "Console_FsItem_Resolution");
         AddToggle(ConsoleFullscreenBarItems.Zoom, "Console_FsItem_Zoom");
-        AddToggle(ConsoleFullscreenBarItems.SessionMode, "Console_FsItem_SessionMode");
         AddToggle(ConsoleFullscreenBarItems.Audio, "Console_FsItem_Audio");
         AddToggle(ConsoleFullscreenBarItems.Mic, "Console_FsItem_Mic");
         AddToggle(ConsoleFullscreenBarItems.Sas, "Console_Sas");
