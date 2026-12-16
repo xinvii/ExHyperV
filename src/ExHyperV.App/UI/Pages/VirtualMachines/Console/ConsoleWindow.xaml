@@ -261,10 +261,10 @@
                 </StackPanel>
             </Border>
         </Grid>
-        <!-- Figma 2.0/Notice: a short confirmation centred under the button that raised it (ShowToolNotice). -->
+        <!-- Figma 2.0/Notice: a short confirmation (13) centred at the top of the picture (ShowToolNotice). -->
         <Border x:Name="ToolNotice" Grid.RowSpan="2" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"
                 IsHitTestVisible="False" Background="#99222222" CornerRadius="5" Padding="8,3">
-            <TextBlock x:Name="ToolNoticeText" FontSize="12" Foreground="White" LineHeight="14" LineStackingStrategy="BlockLineHeight"/>
+            <TextBlock x:Name="ToolNoticeText" FontSize="13" Foreground="White" LineHeight="16" LineStackingStrategy="BlockLineHeight"/>
         </Border>
     </Grid>
 </Window>
