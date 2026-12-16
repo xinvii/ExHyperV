@@ -50,94 +50,164 @@ public sealed partial class ConsoleWindow
     }
 
     private Flyout? titleBarMenu;
+    private Windows.Foundation.Point titleBarMenuAt;
 
+    // Rows: area 1 (dropdowns) opens that dropdown's menu to the right of the row; area 2 (tools) has the
+    // tool's own button in the icon column, working and showing state as on the title bar. In every row
+    // only the check area at the right shows or hides the title-bar item; an unchecked row shows its
+    // check at the disabled 38% while hovered. Clicks elsewhere on a row do nothing; the menu stays open.
     internal void ShowTitleBarMenu(Windows.Foundation.Point at)
     {
         titleBarMenu?.Hide();
+        titleBarMenuAt = at;
         var theme = Root.ActualTheme == ElementTheme.Light ? ElementTheme.Light : ElementTheme.Dark;
         var textBrush = ConsoleBrush("ConsoleMenuText", theme);
         var itemStyle = Application.Current.Resources["VmSelectorButtonStyle"] as Style;
         var panel = new StackPanel { Spacing = MenuRowSpacing, RequestedTheme = theme, MinWidth = 110 - 2 * MenuContentInset };
+        var syncs = new List<Action>();
 
-        // Columns: [caret 12] label | free | [icon 16] | 8 + check 16; the caret marks the dropdown items.
-        (ConsoleTitleBarItems Flag, string LabelKey, bool Caret, ConsoleIconKind Icon)[] rows =
+        // Area 1: the title-bar dropdowns (each row opens its menu). Area 2: the tools (icon = the tool).
+        (ConsoleTitleBarItems Flag, string LabelKey, RoutedEventHandler? Submenu, Button? Tool, Func<ConsoleIconKind>? Icon)[] rows =
         [
-            (ConsoleTitleBarItems.VmName, "Console_TitleItem_VmName", true, ConsoleIconKind.None),
-            (ConsoleTitleBarItems.Power, "Console_FsItem_Power", true, ConsoleIconKind.Power),
-            (ConsoleTitleBarItems.Resolution, "Console_FsItem_Resolution", true, ConsoleIconKind.None),
-            (ConsoleTitleBarItems.Zoom, "Console_FsItem_Zoom", true, ConsoleIconKind.None),
-            (ConsoleTitleBarItems.SessionMode, "Console_FsItem_SessionMode", true, ConsoleIconKind.None),
-            (ConsoleTitleBarItems.Audio, "Console_FsItem_Audio", false, ConsoleIconKind.Speaker),
-            (ConsoleTitleBarItems.Mic, "Console_FsItem_Mic", false, ConsoleIconKind.Mic),
-            (ConsoleTitleBarItems.Sas, "Console_Sas", false, ConsoleIconKind.Keyboard),
-            (ConsoleTitleBarItems.Screenshot, "Console_FsItem_Screenshot", false, ConsoleIconKind.Screenshot),
-            (ConsoleTitleBarItems.Fps, "Console_Fps", false, ConsoleIconKind.None),
-            (ConsoleTitleBarItems.Theme, "Console_TitleItem_Theme", false, theme == ElementTheme.Light ? ConsoleIconKind.Sun : ConsoleIconKind.Moon),
+            (ConsoleTitleBarItems.VmName, "Console_TitleItem_VmName", OnSwitcher, null, null),
+            (ConsoleTitleBarItems.Power, "Console_FsItem_Power", OnPowerMenu, null, null),
+            (ConsoleTitleBarItems.Resolution, "Console_FsItem_Resolution", OnResolutionMenu, null, null),
+            (ConsoleTitleBarItems.Zoom, "Console_FsItem_Zoom", OnZoomMenu, null, null),
+            (ConsoleTitleBarItems.SessionMode, "Console_FsItem_SessionMode", OnSessionModeMenu, null, null),
+            (ConsoleTitleBarItems.Audio, "Console_FsItem_Audio", null, Audio, () => AudioIcon.Kind),
+            (ConsoleTitleBarItems.Mic, "Console_FsItem_Mic", null, Mic, () => MicIcon.Kind),
+            (ConsoleTitleBarItems.Sas, "Console_Sas", null, Sas, () => ConsoleIconKind.Keyboard),
+            (ConsoleTitleBarItems.Screenshot, "Console_FsItem_Screenshot", null, Screenshot, () => ConsoleIconKind.Screenshot),
+            (ConsoleTitleBarItems.Fps, "Console_Fps", null, null, null),
+            (ConsoleTitleBarItems.Theme, "Console_TitleItem_Theme", null, ThemeToggle, () => ThemeToggleIcon.Kind),
         ];
         double labelColumn = rows.Select(r => TextWidth(L10n.Get(r.LabelKey), MenuFontSize))
             .Append(TextWidth(L10n.Get("Console_LowContrastBar"), MenuFontSize))
             .Append(TextWidth(L10n.Get("Console_Personalize"), MenuFontSize)).Max();
-        const double CaretColumn = 12;
+        const double CaretColumn = 12, ToolSize = 24;
 
-        Button Row(string label, bool caret, ConsoleIconKind icon, Func<bool>? isChecked, Action? toggle)
+        Button Small(UIElement content)
+        {
+            var small = new Button
+            {
+                Content = content,
+                Style = itemStyle,
+                Width = ToolSize,
+                Height = ToolSize,
+                MinWidth = 0,
+                MinHeight = 0,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(4),
+                Foreground = textBrush,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            UseToolHover(small, theme);
+            return small;
+        }
+
+        Button Row(string label, bool caret, Func<bool>? isChecked, Action? toggle, Button? tool, Func<ConsoleIconKind>? toolIcon)
         {
             var table = new Grid();
             table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CaretColumn) });
             table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelColumn) });
             table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16 + MenuIconSize) });
-            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8 + MenuIconSize) });
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16 + ToolSize) });
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4 + ToolSize) });
             if (caret)
                 table.Children.Add(new ConsoleStrokeIcon { Kind = ConsoleIconKind.CaretRight, IconSize = 12, VerticalAlignment = VerticalAlignment.Center });
             var text = new TextBlock { Text = label, FontSize = MenuFontSize, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(text, 1);
             table.Children.Add(text);
-            if (icon != ConsoleIconKind.None)
+            if (tool != null && toolIcon != null)
             {
-                var glyph = new ConsoleStrokeIcon { Kind = icon, IconSize = MenuIconSize, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-                Grid.SetColumn(glyph, 3);
-                table.Children.Add(glyph);
+                // The title-bar tool itself, from here: same action, same state icon, same availability.
+                var glyph = new ConsoleStrokeIcon { Kind = toolIcon(), IconSize = MenuIconSize };
+                var toolButton = Small(glyph);
+                toolButton.IsEnabled = tool.IsEnabled;
+                toolButton.Click += (_, _) =>
+                {
+                    if (!tool.IsEnabled) return;
+                    if (tool == ThemeToggle)
+                    {
+                        OnThemeToggle(tool, new RoutedEventArgs());
+                        // The menu is drawn in the window's theme: show it again in the new one.
+                        DispatcherQueue.TryEnqueue(() => { if (!closing) ShowTitleBarMenu(titleBarMenuAt); });
+                        return;
+                    }
+                    // The title-bar button's own handler (it may be hidden from the title bar).
+                    RoutedEventHandler action = tool == Audio ? OnMute : tool == Mic ? OnMicToggle : tool == Sas ? OnSas : OnScreenshot;
+                    action(tool, new RoutedEventArgs());
+                };
+                syncs.Add(() =>
+                {
+                    glyph.Kind = toolIcon();
+                    toolButton.IsEnabled = tool.IsEnabled;
+                });
+                Grid.SetColumn(toolButton, 3);
+                table.Children.Add(toolButton);
             }
-            var check = new ConsoleStrokeIcon { Kind = ConsoleIconKind.Check, IconSize = MenuIconSize, HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center, Visibility = ShowWhen(isChecked?.Invoke() == true) };
-            Grid.SetColumn(check, 4);
-            table.Children.Add(check);
-            var button = new Button
+            var check = new ConsoleStrokeIcon { Kind = ConsoleIconKind.Check, IconSize = MenuIconSize };
+            var checkButton = Small(check);
+            checkButton.IsEnabled = toggle != null;
+            Grid.SetColumn(checkButton, 4);
+            table.Children.Add(checkButton);
+            var row = new Button
             {
                 Content = table,
                 Style = itemStyle,
                 Height = 30,
                 MinWidth = 0,
                 MinHeight = 0,
-                Padding = new Thickness(MenuItemPadding, 0, MenuItemPadding, 0),
+                Padding = new Thickness(MenuItemPadding, 0, 4, 0),
                 Foreground = textBrush,
-                IsEnabled = toggle != null,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
-            UseToolHover(button, theme);
-            // A check toggles in one click and the menu stays open.
-            if (toggle != null) button.Click += (_, _) => { toggle(); check.Visibility = ShowWhen(isChecked?.Invoke() == true); };
-            return button;
+            UseToolHover(row, theme);
+            bool hovered = false;
+            void SyncCheck()
+            {
+                bool on = isChecked?.Invoke() == true;
+                check.Visibility = ShowWhen(on || (hovered && toggle != null));
+                check.Opacity = on ? 1 : 0.38;
+            }
+            row.PointerEntered += (_, _) => { hovered = true; SyncCheck(); };
+            row.PointerExited += (_, _) => { hovered = false; SyncCheck(); };
+            if (toggle != null) checkButton.Click += (_, _) => { toggle(); SyncCheck(); };
+            SyncCheck();
+            syncs.Add(SyncCheck);
+            return row;
         }
 
-        foreach (var row in rows)
+        foreach (var r in rows)
         {
-            var flag = row.Flag;
-            panel.Children.Add(Row(L10n.Get(row.LabelKey), row.Caret, row.Icon,
+            var flag = r.Flag;
+            var row = Row(L10n.Get(r.LabelKey), r.Submenu != null,
                 () => Appearance.Settings.TitleBarItems.HasFlag(flag),
                 () =>
                 {
                     var latest = Appearance.Settings.TitleBarItems;
                     var next = latest.HasFlag(flag) ? latest & ~flag : latest | flag;
                     Appearance.Set(Appearance.Settings with { ConsoleTitleBarMask = (int)next });
-                }));
+                },
+                r.Tool, r.Icon);
+            if (r.Submenu is { } open)
+            {
+                // The row is the submenu's anchor: ShowAligned places it to the row's right.
+                row.Tag = SubmenuTag;
+                row.Click += (sender, args) => open(sender, args);
+            }
+            panel.Children.Add(row);
         }
-        panel.Children.Add(Row(L10n.Get("Console_LowContrastBar"), false, ConsoleIconKind.None,
+        panel.Children.Add(Row(L10n.Get("Console_LowContrastBar"), false,
             () => Appearance.Settings.ConsoleLowContrastBar,
-            () => Appearance.Set(Appearance.Settings with { ConsoleLowContrastBar = !Appearance.Settings.ConsoleLowContrastBar })));
+            () => Appearance.Set(Appearance.Settings with { ConsoleLowContrastBar = !Appearance.Settings.ConsoleLowContrastBar }),
+            null, null));
         // Placeholder: theme and text colours, resolution and zoom presets (not designed yet).
-        panel.Children.Add(Row(L10n.Get("Console_Personalize"), false, ConsoleIconKind.None, null, null));
+        var personalize = Row(L10n.Get("Console_Personalize"), false, null, null, null, null);
+        personalize.IsEnabled = false;
+        panel.Children.Add(personalize);
 
         var flyout = new Flyout
         {
@@ -146,7 +216,16 @@ public sealed partial class ConsoleWindow
             FlyoutPresenterStyle = CreateCompactFlyoutPresenterStyle(theme),
             Content = ConsoleMenuSurface.Wrap(panel, theme)
         };
-        flyout.Closed += (_, _) => { if (titleBarMenu == flyout) titleBarMenu = null; };
+        // Tool states (mute, mic, theme, availability) follow the title bar while the menu is open.
+        var refresh = DispatcherQueue.CreateTimer();
+        refresh.Interval = TimeSpan.FromMilliseconds(250);
+        refresh.Tick += (_, _) => { foreach (var sync in syncs) sync(); };
+        flyout.Opened += (_, _) => refresh.Start();
+        flyout.Closed += (_, _) =>
+        {
+            refresh.Stop();
+            if (titleBarMenu == flyout) titleBarMenu = null;
+        };
         titleBarMenu = flyout;
         var margin = ConsoleMenuSurface.ShadowMargin;
         // The card's corner at the pointer (the popup carries the shadow margin around the card).

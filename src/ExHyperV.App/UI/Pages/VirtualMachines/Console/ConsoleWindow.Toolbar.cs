@@ -799,9 +799,23 @@ public sealed partial class ConsoleWindow
     // a position given against the button through the button's rendered scale, which moved the menu
     // right by up to 5% of the button's width. The parent is never scaled, and the button's layout
     // offset in it is unaffected by the press.
+    internal const string SubmenuTag = "ConsoleSubmenu";
+
     private static void ShowAligned(FlyoutBase flyout, FrameworkElement anchor, double? menuLeft)
     {
         var margin = ConsoleMenuSurface.ShadowMargin;
+        if (anchor.Tag is SubmenuTag)
+        {
+            // A title-bar dropdown opened from a row of the title-bar menu: to the right of the row, its
+            // first item level with the row (card padding 4 + border 1 above it).
+            flyout.ShowAt(anchor, new FlyoutShowOptions
+            {
+                Position = new Windows.Foundation.Point(anchor.ActualWidth + MenuContentInset + 4 - margin.Left, -MenuContentInset - margin.Top),
+                Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
+                ShowMode = FlyoutShowMode.Standard
+            });
+            return;
+        }
         var target = VisualTreeHelper.GetParent(anchor) as FrameworkElement ?? anchor;
         // Layout offset (ActualOffset): a transform query would include the press's scale.
         var at = target == anchor ? default : anchor.ActualOffset;

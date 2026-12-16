@@ -542,25 +542,45 @@ public sealed partial class ConsoleWindow
                 var card = Descendants(child).OfType<Border>().FirstOrDefault(x => x.Name == ConsoleMenuSurface.SurfaceName);
                 var origin = card?.TransformToVisual(Root).TransformPoint(default);
                 sb.AppendLine($"title-bar menu (right-click at {hit.X:0},{hit.Y:0}): card at {origin?.X:0.#},{origin?.Y:0.#} width {card?.ActualWidth:0}");
-                var rowsList = Descendants(child).OfType<Button>().ToList();
+                var rowsList = Descendants(child).OfType<StackPanel>().First(sp => sp.Children.Count > 10).Children.OfType<Button>().ToList();
+                static void Invoke(Button b) =>
+                    ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(b)
+                        .GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
+                List<Button> Inner(Button row) => Descendants(row).OfType<Button>().ToList();
                 for (int i = 0; i < rowsList.Count; i++)
                 {
                     var r = rowsList[i];
                     var y = r.TransformToVisual(child).TransformPoint(default).Y;
                     var t = Descendants(r).OfType<TextBlock>().FirstOrDefault();
-                    bool chk = Descendants(r).OfType<ConsoleStrokeIcon>().Any(ic => ic.Kind == ConsoleIconKind.Check && ic.Visibility == Visibility.Visible);
                     bool caret = Descendants(r).OfType<ConsoleStrokeIcon>().Any(ic => ic.Kind == ConsoleIconKind.CaretRight);
-                    var icon = Descendants(r).OfType<ConsoleStrokeIcon>().FirstOrDefault(ic => ic.Kind is not (ConsoleIconKind.Check or ConsoleIconKind.CaretRight));
-                    sb.AppendLine($"  y {y:0.#} h {r.ActualHeight}: {(caret ? "> " : "  ")}\"{t?.Text}\" {t?.FontSize}{(icon != null ? " icon " + icon.Kind : "")}{(chk ? " ✓" : "")}{(r.IsEnabled ? "" : " (disabled)")}");
+                    var inner = Inner(r);
+                    var check = Descendants(inner[^1]).OfType<ConsoleStrokeIcon>().First();
+                    string tool = inner.Count > 1 ? $" tool {Descendants(inner[0]).OfType<ConsoleStrokeIcon>().First().Kind}{(inner[0].IsEnabled ? "" : " (disabled)")}" : "";
+                    sb.AppendLine($"  y {y:0.#} h {r.ActualHeight}: {(caret ? "> " : "  ")}\"{t?.Text}\" {t?.FontSize}{tool} check {(check.Visibility == Visibility.Visible ? (check.Opacity < 1 ? "38%" : "on") : "off")}{(r.IsEnabled ? "" : " (row disabled)")}{(r.Tag is SubmenuTag ? " submenu" : "")}");
                 }
-                // Toggle: hide Mic, low contrast on, in one click each; the menu stays open.
-
-                var peerMic = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(rowsList[6]);
-                ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peerMic.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
-                var peerLow = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(rowsList[11]);
-                ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peerLow.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
+                // Clicking a row body does not toggle; only the check area does.
+                Invoke(rowsList[6]);
+                await Task.Delay(200);
+                sb.AppendLine($"row body click on 麦克风: Mic {Mic.Visibility}");
+                Invoke(Inner(rowsList[6])[^1]);
+                Invoke(Inner(rowsList[11])[^1]);
                 await Task.Delay(500);
                 sb.AppendLine($"after toggles: menu open {popup.IsOpen}, Mic {Mic.Visibility}, strip opacity {TitleStrip.Opacity}, caption fg {AppWindow.TitleBar.ButtonForegroundColor}, saved mask {Appearance.Settings.ConsoleTitleBarMask} low {Appearance.Settings.ConsoleLowContrastBar}");
+                // Area 1: the 会话模式 row opens the session menu to its right.
+                Invoke(rowsList[4]);
+                await Task.Delay(700);
+                var rowBox = rowsList[4].TransformToVisual(Root).TransformBounds(new Windows.Foundation.Rect(0, 0, rowsList[4].ActualWidth, rowsList[4].ActualHeight));
+                foreach (var sub in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot))
+                {
+                    if (sub == popup || sub.Child is not FrameworkElement subChild) continue;
+                    var subCard = Descendants(subChild).OfType<Border>().FirstOrDefault(x => x.Name == ConsoleMenuSurface.SurfaceName);
+                    var firstRow = Descendants(subChild).OfType<Button>().FirstOrDefault();
+                    var cardAt = subCard?.TransformToVisual(Root).TransformPoint(default);
+                    var firstAt = firstRow?.TransformToVisual(Root).TransformPoint(default);
+                    var firstText = firstRow == null ? null : Descendants(firstRow).OfType<TextBlock>().FirstOrDefault()?.Text;
+                    sb.AppendLine($"submenu from 会话模式 row (row right {rowBox.Right:0.#}, top {rowBox.Top:0.#}): card left {cardAt?.X:0.#}, first item top {firstAt?.Y:0.#} \"{firstText}\"; parent menu open {popup.IsOpen}");
+                    sub.IsOpen = false;
+                }
                 popup.IsOpen = false;
             }
         }
