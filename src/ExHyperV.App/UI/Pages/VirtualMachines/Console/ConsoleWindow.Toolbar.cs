@@ -419,19 +419,14 @@ public sealed partial class ConsoleWindow
 
     private bool zoomLabelUsesGuestScale;
 
-    // On Auto the zoom button reads "自动  150%", as the menu's Auto row: the value Auto came to, 8 after
-    // the label (6 margin + the panel's 2 spacing); plain "自动" while there is no value yet. Kept
-    // current as the picture, the guest scale or the DPI changes.
+    // On Auto the zoom button shows the value Auto came to ("150%"); plain "自动" while there is no value
+    // yet. Kept current as the picture, the guest scale or the DPI changes.
     private void RefreshZoomLabel()
     {
         int chosen = zoomLabelUsesGuestScale ? desktopScale : zoom;
-        string text = ZoomText(chosen);
-        string? value = chosen != 0 ? null
-            : zoomLabelUsesGuestScale ? L10n.Format("Console_Percent", ShownGuestScale()) : AutoZoomValue();
+        string text = chosen != 0 ? ZoomText(chosen)
+            : (zoomLabelUsesGuestScale ? L10n.Format("Console_Percent", ShownGuestScale()) : AutoZoomValue()) ?? ZoomText(0);
         if (ZoomLabel.Text != text) ZoomLabel.Text = CapsuleZoomLabel.Text = text;
-        if (ZoomValue.Text != (value ?? "")) ZoomValue.Text = CapsuleZoomValue.Text = value ?? "";
-        var shown = value != null ? Visibility.Visible : Visibility.Collapsed;
-        if (ZoomValue.Visibility != shown) ZoomValue.Visibility = CapsuleZoomValue.Visibility = shown;
     }
 
     private static string ZoomText(int value) => value == 0 ? L10n.Get("Common_Auto") : L10n.Format("Console_Percent", value);

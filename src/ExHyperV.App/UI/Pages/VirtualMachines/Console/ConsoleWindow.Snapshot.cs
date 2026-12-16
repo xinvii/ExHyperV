@@ -499,11 +499,11 @@ public sealed partial class ConsoleWindow
         {
             AppWindow.Resize(new SizeInt32(w, h));
             await Task.Delay(500);
-            sb.AppendLine($"zoom button at window {w}x{h}: \"{ZoomLabel.Text}\" + \"{(ZoomValue.Visibility == Visibility.Visible ? ZoomValue.Text : "")}\" gap {(ZoomValue.TransformToVisual(ZoomLabel).TransformPoint(default).X - ZoomLabel.ActualWidth) * Root.XamlRoot.RasterizationScale:0.#} px (capsule \"{CapsuleZoomLabel.Text} {CapsuleZoomValue.Text}\")");
+            sb.AppendLine($"zoom button at window {w}x{h}: \"{ZoomLabel.Text}\" (capsule \"{CapsuleZoomLabel.Text}\")");
         }
         zoom = 100;
         Render();
-        sb.AppendLine($"zoom button with 100% chosen: \"{ZoomLabel.Text}\" value shown {ZoomValue.Visibility}");
+        sb.AppendLine($"zoom button with 100% chosen: \"{ZoomLabel.Text}\"");
         // Round 2 (Figma 2.0 Components): title-bar geometry, type and colours, press scale, title-bar menu.
         var savedAppearance = Appearance.Settings;
         try
