@@ -11,7 +11,7 @@ using Windows.UI;
 namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 
 // Title-bar tool button (Figma 2.0/Tool button), used with the GlowTool style:
-//   foreground  ConsoleChromeForeground (#1A1A1A light, #FFFFFF dark) in every enabled state;
+//   foreground  ConsoleChromeForeground (#1B1B1B light, #FFFFFF dark) in every enabled state;
 //               ConsoleChromeForegroundDisabled (38%) when disabled or while its window is inactive,
 //               as the system caption buttons beside it
 //   hover       ConsoleToolHover fill; pressed: ConsoleToolPressed fill and the whole button scaled

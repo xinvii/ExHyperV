@@ -24,8 +24,8 @@
             <SolidColorBrush x:Key="ConsoleMenuSeparator" Color="#14000000"/>
             <SolidColorBrush x:Key="ConsoleMenuText" Color="#FF1B1B1B"/>
             <SolidColorBrush x:Key="ConsoleTitleBackground" Color="#F3F3F3"/>
-            <SolidColorBrush x:Key="ConsoleChromeForeground" Color="#FF1A1A1A"/>
-            <SolidColorBrush x:Key="ConsoleChromeForegroundDisabled" Color="#611A1A1A"/>
+            <SolidColorBrush x:Key="ConsoleChromeForeground" Color="#FF1B1B1B"/>
+            <SolidColorBrush x:Key="ConsoleChromeForegroundDisabled" Color="#611B1B1B"/>
             <SolidColorBrush x:Key="ConsoleToolHover" Color="#0F000000"/>
             <SolidColorBrush x:Key="ConsoleToolPressed" Color="#0A000000"/>
             <SolidColorBrush x:Key="ConsoleToolSelected" Color="#26969696"/>

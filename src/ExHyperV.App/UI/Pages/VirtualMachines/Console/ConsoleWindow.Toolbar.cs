@@ -530,10 +530,10 @@ public sealed partial class ConsoleWindow
         // A row with a value ("自动  2880 × 1620") spans the label and aspect columns, so it does not
         // widen the label column; the table is only widened when that span is too narrow for it.
         double labelColumn = leadingWidth
-            + optionList.Where(o => o.Value == null).Select(o => TextWidth(o.Label, 12.5)).DefaultIfEmpty(0).Max();
-        double trailingColumn = optionList.Select(o => TextWidth(o.Trailing, 12.5)).DefaultIfEmpty(0).Max();
+            + optionList.Where(o => o.Value == null).Select(o => TextWidth(o.Label, MenuFontSize)).DefaultIfEmpty(0).Max();
+        double trailingColumn = optionList.Select(o => TextWidth(o.Trailing, MenuSecondaryFontSize)).DefaultIfEmpty(0).Max();
         double spanColumn = optionList.Where(o => o.Value != null)
-            .Select(o => leadingWidth + TextWidth(o.Label, 12.5) + 8 + TextWidth(o.Value!() ?? "", 12.5)).DefaultIfEmpty(0).Max();
+            .Select(o => leadingWidth + TextWidth(o.Label, MenuFontSize) + 8 + TextWidth(o.Value!() ?? "", MenuFontSize)).DefaultIfEmpty(0).Max();
         double tableMinWidth = Math.Max(0, spanColumn - labelColumn - (trailingColumn > 0 ? 16 + trailingColumn : 0)) > 0
             ? spanColumn + (hasChecks ? 8 + MenuIconSize : 0)
             : 0;
@@ -544,14 +544,14 @@ public sealed partial class ConsoleWindow
             var labelText = new TextBlock
             {
                 Text = option.Label,
-                FontSize = 12.5,
+                FontSize = MenuFontSize,
                 VerticalAlignment = VerticalAlignment.Center
             };
             object buttonContent;
             TextBlock? valueText = null;
             if (option.Value is { } valueSource)
             {
-                valueText = new TextBlock { Text = valueSource() ?? "", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
+                valueText = new TextBlock { Text = valueSource() ?? "", FontSize = MenuFontSize, VerticalAlignment = VerticalAlignment.Center };
                 var live = valueText;
                 Microsoft.UI.Dispatching.DispatcherQueueTimer? refresh = null;
                 live.Loaded += (_, _) =>
@@ -625,7 +625,7 @@ public sealed partial class ConsoleWindow
                     var trailing = new TextBlock
                     {
                         Text = option.Trailing,
-                        FontSize = 12.5,
+                        FontSize = MenuSecondaryFontSize,
                         Foreground = AspectTextBrush,
                         Margin = new Thickness(16, 0, 0, 0),
                         VerticalAlignment = VerticalAlignment.Center
@@ -775,6 +775,8 @@ public sealed partial class ConsoleWindow
 
     // Figma 2.0/Flyout: presenter border 1 + padding 4 before the items; menu items 10 side padding,
     // 16 icon, 12 icon-to-text gap. The menu opens 3 px below the button.
+    // Figma 2.0 menus: body text 13, secondary text (aspect ratios, VM states) 12.
+    private const double MenuFontSize = 13, MenuSecondaryFontSize = 12;
     private const double MenuContentInset = 5, MenuItemPadding = 10, MenuIconSize = 16, MenuIconGap = 12, MenuGapBelow = 3;
     // VM switcher rows (Figma): 8 side padding, OS icon 16, 8 to the name.
     private const double SwitcherRowPadding = 8;
@@ -1511,8 +1513,8 @@ public sealed partial class ConsoleWindow
             : WindowsByVm.ContainsKey(t.Id) ? L10n.Get("Console_Open") : t.State;
         // Table layout as in the other menus: shared, left-aligned name and status columns (16 apart),
         // 8 before the 24-wide open-new column. Very long names are capped and trimmed.
-        double nameColumn = Math.Min(260, targets.Select(t => TextWidth(t.Name, 12.5)).DefaultIfEmpty(0).Max());
-        double statusColumn = targets.Select(t => TextWidth(StatusOf(t), 11.5)).DefaultIfEmpty(0).Max();
+        double nameColumn = Math.Min(260, targets.Select(t => TextWidth(t.Name, MenuFontSize)).DefaultIfEmpty(0).Max());
+        double statusColumn = targets.Select(t => TextWidth(StatusOf(t), MenuSecondaryFontSize)).DefaultIfEmpty(0).Max();
         var flyout = new Flyout
         {
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
@@ -1534,11 +1536,11 @@ public sealed partial class ConsoleWindow
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8 + 24) });
             content.Children.Add(new Image { Width = 16, Height = 16, Source = OsIconSource.Get(target.OsIconName), VerticalAlignment = VerticalAlignment.Center });
-            var name = new TextBlock { Text = target.Name, FontSize = 12.5, Margin = new Thickness(8, 0, 0, 0),
+            var name = new TextBlock { Text = target.Name, FontSize = MenuFontSize, Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(name, 1);
             content.Children.Add(name);
-            var status = new TextBlock { FontSize = 11.5, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = .68,
+            var status = new TextBlock { FontSize = MenuSecondaryFontSize, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = .68,
                 Text = StatusOf(target) };
             Grid.SetColumn(status, 2);
             content.Children.Add(status);
@@ -1590,7 +1592,7 @@ public sealed partial class ConsoleWindow
             Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/AppIcon.png")) { DecodePixelWidth = 48 },
             VerticalAlignment = VerticalAlignment.Center
         });
-        openMainContent.Children.Add(new TextBlock { Text = L10n.Get("Console_OpenMainWindow"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
+        openMainContent.Children.Add(new TextBlock { Text = L10n.Get("Console_OpenMainWindow"), FontSize = MenuFontSize, VerticalAlignment = VerticalAlignment.Center });
         var openMain = new Button
         {
             Content = openMainContent,
