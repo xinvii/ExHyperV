@@ -8,6 +8,26 @@ internal enum StartupMode { Off, Normal, Silent }
 internal enum WindowCloseBehavior { Exit, Tray }
 internal enum ConsoleSessionMode { RdpBasic, RdpEnhanced, External }
 
+// Console title-bar items the user can hide (right-click on the title bar). Lock ratio, fullscreen and
+// the caption buttons always show.
+[Flags]
+internal enum ConsoleTitleBarItems
+{
+    None = 0,
+    VmName = 1 << 0,
+    Power = 1 << 1,
+    SessionMode = 1 << 2,
+    Audio = 1 << 3,
+    Mic = 1 << 4,
+    Sas = 1 << 5,
+    Fps = 1 << 6,
+    Screenshot = 1 << 7,
+    Resolution = 1 << 8,
+    Zoom = 1 << 9,
+    Theme = 1 << 10,
+    All = VmName | Power | SessionMode | Audio | Mic | Sas | Fps | Screenshot | Resolution | Zoom | Theme
+}
+
 [Flags]
 internal enum ConsoleFullscreenBarItems
 {
@@ -84,6 +104,9 @@ internal sealed partial record AppearanceSettings
     public bool AutoCheckUpdate { get; init; } = true;
     public string DefaultPowerAction { get; init; } = "Shutdown";
     public int? ConsoleFullscreenBarMask { get; init; }
+    // Console title bar (all console windows): the items shown, and the low-contrast bar (70%).
+    public int? ConsoleTitleBarMask { get; init; }
+    public bool ConsoleLowContrastBar { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, VmConsolePreference>? VmConsolePreferences { get; init; }

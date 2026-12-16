@@ -4020,6 +4020,10 @@
   <data name="Console_FpsReadout" xml:space="preserve"><value>{0} FPS</value></data>
   <data name="Console_FpsButtonReadout" xml:space="preserve"><value>FPS {0}</value></data>
   <data name="Console_FpsIdle" xml:space="preserve"><value>-- FPS</value></data>
+  <data name="Console_TitleItem_Theme" xml:space="preserve"><value>窗口主题</value></data>
+  <data name="Console_LowContrastBar" xml:space="preserve"><value>低对比度控制栏</value></data>
+  <data name="Console_Personalize" xml:space="preserve"><value>个性化</value></data>
+  <data name="Console_TitleItem_VmName" xml:space="preserve"><value>虚拟机</value></data>
   <data name="Console_FsItem_VmName" xml:space="preserve"><value>虚拟机名称</value></data>
   <data name="Console_FsItem_Power" xml:space="preserve"><value>电源</value></data>
   <data name="Console_FsItem_Resolution" xml:space="preserve"><value>分辨率</value></data>

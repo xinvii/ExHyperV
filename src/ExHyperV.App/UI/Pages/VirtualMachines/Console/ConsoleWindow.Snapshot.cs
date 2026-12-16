@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 #if DEBUG
 using System.Runtime.InteropServices.WindowsRuntime;
 using ExHyperV.App.Localization;
@@ -503,8 +504,81 @@ public sealed partial class ConsoleWindow
         zoom = 100;
         Render();
         sb.AppendLine($"zoom button with 100% chosen: \"{ZoomLabel.Text}\" value shown {ZoomValue.Visibility}");
+        // Round 2 (Figma 2.0 Components): title-bar geometry, type and colours, press scale, title-bar menu.
+        var savedAppearance = Appearance.Settings;
+        try
+        {
+            fixedSize = null;
+            Render();
+            await Task.Delay(400);
+            double rs = Root.XamlRoot.RasterizationScale;
+            sb.AppendLine($"title strip height {TitleStrip.ActualHeight} opacity {TitleStrip.Opacity} theme {Root.ActualTheme}");
+            foreach (var b in new Button[] { Switcher }.Concat(Actions.Children.OfType<Button>()).Concat(TrailingActions.Children.OfType<Button>()))
+            {
+                if (b.Visibility != Visibility.Visible) { sb.AppendLine($"  {b.Name}: hidden"); continue; }
+                var x = b.TransformToVisual(Root).TransformPoint(default).X;
+                var texts = Descendants(b).OfType<TextBlock>().Where(t => t.Visibility == Visibility.Visible && !string.IsNullOrEmpty(t.Text))
+                    .Select(t => $"\"{t.Text}\" {t.FontSize} {t.FontWeight.Weight}");
+                var icons = Descendants(b).OfType<ConsoleStrokeIcon>().Select(i => $"{i.Kind}:{i.IconSize}/{i.StrokeWidth}");
+                string fg = b.Foreground is SolidColorBrush f ? f.Color.ToString() : "?";
+                sb.AppendLine($"  {b.Name}: x {x:0.#} {b.ActualWidth:0.#}x{b.ActualHeight:0.#} r{b.CornerRadius.TopLeft} pad {b.Padding.Left} fg {fg} | {string.Join(", ", icons)} | {string.Join(", ", texts)}");
+            }
+            foreach (var b in new[] { Sas, Power, Resolution, Zoom, Switcher })
+            {
+                ConsoleGlowButton.ForceState(b, false, true);
+                var v = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(b);
+                sb.AppendLine($"press {b.Name}: width {b.ActualWidth:0.#} scale {v.Scale.X:0.000} lost {b.ActualWidth * (1 - v.Scale.X):0.00} content opacity {((UIElement)b.Content).Opacity} fill {(b.Background as SolidColorBrush)?.Color}");
+                ConsoleGlowButton.ForceState(b, false, false);
+            }
+            // Title-bar menu through the window's own caption right-click path.
+            var hit = DragSpace.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(DragSpace.ActualWidth / 2, 16));
+            var pt = new PointStruct { X = (int)(hit.X * rs), Y = (int)(hit.Y * rs) };
+            ClientToScreen(windowHwnd, ref pt);
+            SendMessageW(windowHwnd, 0x00A5, 2, (nint)((pt.Y << 16) | (pt.X & 0xFFFF)));
+            await Task.Delay(700);
+            foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot))
+            {
+                if (popup.Child is not FrameworkElement child) continue;
+                var card = Descendants(child).OfType<Border>().FirstOrDefault(x => x.Name == ConsoleMenuSurface.SurfaceName);
+                var origin = card?.TransformToVisual(Root).TransformPoint(default);
+                sb.AppendLine($"title-bar menu (right-click at {hit.X:0},{hit.Y:0}): card at {origin?.X:0.#},{origin?.Y:0.#} width {card?.ActualWidth:0}");
+                var rowsList = Descendants(child).OfType<Button>().ToList();
+                for (int i = 0; i < rowsList.Count; i++)
+                {
+                    var r = rowsList[i];
+                    var y = r.TransformToVisual(child).TransformPoint(default).Y;
+                    var t = Descendants(r).OfType<TextBlock>().FirstOrDefault();
+                    bool chk = Descendants(r).OfType<ConsoleStrokeIcon>().Any(ic => ic.Kind == ConsoleIconKind.Check && ic.Visibility == Visibility.Visible);
+                    bool caret = Descendants(r).OfType<ConsoleStrokeIcon>().Any(ic => ic.Kind == ConsoleIconKind.CaretRight);
+                    var icon = Descendants(r).OfType<ConsoleStrokeIcon>().FirstOrDefault(ic => ic.Kind is not (ConsoleIconKind.Check or ConsoleIconKind.CaretRight));
+                    sb.AppendLine($"  y {y:0.#} h {r.ActualHeight}: {(caret ? "> " : "  ")}\"{t?.Text}\" {t?.FontSize}{(icon != null ? " icon " + icon.Kind : "")}{(chk ? " ✓" : "")}{(r.IsEnabled ? "" : " (disabled)")}");
+                }
+                // Toggle: hide Mic, low contrast on, in one click each; the menu stays open.
+
+                var peerMic = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(rowsList[6]);
+                ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peerMic.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
+                var peerLow = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(rowsList[11]);
+                ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peerLow.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
+                await Task.Delay(500);
+                sb.AppendLine($"after toggles: menu open {popup.IsOpen}, Mic {Mic.Visibility}, strip opacity {TitleStrip.Opacity}, caption fg {AppWindow.TitleBar.ButtonForegroundColor}, saved mask {Appearance.Settings.ConsoleTitleBarMask} low {Appearance.Settings.ConsoleLowContrastBar}");
+                popup.IsOpen = false;
+            }
+        }
+        finally
+        {
+            Appearance.Set(savedAppearance);
+            await Task.Delay(300);
+            sb.AppendLine($"restored: Mic {Mic.Visibility}, strip opacity {TitleStrip.Opacity}");
+        }
         File.WriteAllText(reportPath, sb.ToString());
     }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ClientToScreen(nint hWnd, ref PointStruct point);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint SendMessageW(nint hWnd, uint msg, nuint wParam, nint lParam);
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

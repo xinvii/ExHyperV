@@ -4019,6 +4019,10 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Console_FpsReadout" xml:space="preserve"><value>{0} FPS</value></data>
   <data name="Console_FpsButtonReadout" xml:space="preserve"><value>FPS {0}</value></data>
   <data name="Console_FpsIdle" xml:space="preserve"><value>-- FPS</value></data>
+  <data name="Console_TitleItem_Theme" xml:space="preserve"><value>Window theme</value></data>
+  <data name="Console_LowContrastBar" xml:space="preserve"><value>Low-contrast toolbar</value></data>
+  <data name="Console_Personalize" xml:space="preserve"><value>Personalization</value></data>
+  <data name="Console_TitleItem_VmName" xml:space="preserve"><value>Virtual machine</value></data>
   <data name="Console_FsItem_VmName" xml:space="preserve"><value>Virtual machine name</value></data>
   <data name="Console_FsItem_Power" xml:space="preserve"><value>Power</value></data>
   <data name="Console_FsItem_Resolution" xml:space="preserve"><value>Resolution</value></data>

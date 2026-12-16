@@ -17,6 +17,12 @@ internal sealed partial record AppearanceSettings
             ? (ConsoleFullscreenBarItems)(ConsoleFullscreenBarMask.Value & (int)ConsoleFullscreenBarItems.All)
             : ConsoleFullscreenBarItems.Default;
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ConsoleTitleBarItems TitleBarItems =>
+        ConsoleTitleBarMask.HasValue
+            ? (ConsoleTitleBarItems)(ConsoleTitleBarMask.Value & (int)ConsoleTitleBarItems.All)
+            : ConsoleTitleBarItems.All;
+
     internal static string NormalizePowerAction(string? value)
         => string.Equals(value, "Save", StringComparison.OrdinalIgnoreCase) ? "Save" : "Shutdown";
 

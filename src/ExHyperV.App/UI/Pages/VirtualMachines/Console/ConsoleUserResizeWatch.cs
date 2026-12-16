@@ -7,6 +7,8 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 // window edge (WM_ENTERSIZEMOVE .. WM_EXITSIZEMOVE that changed the size) and the maximise / restore
 // commands (WM_SYSCOMMAND: caption button, title-bar double-click, Win+arrow keys). The app's own
 // AppWindow resizes and presenter changes send neither, so they never report.
+// It also hands a right-click on the title bar's caption (drag) area to the window, which shows its own
+// menu there instead of the Windows system menu (Alt+Space still opens that).
 internal enum ConsoleUserResize { EdgeDrag, Maximize, RestoreFromMaximized }
 
 internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
@@ -16,12 +18,16 @@ internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
     private const uint WmExitSizeMove = 0x0232;
     private const uint WmSysCommand = 0x0112;
     private const uint WmNcDestroy = 0x0082;
+    private const uint WmNcRButtonDown = 0x00A4, WmNcRButtonUp = 0x00A5;
+    private const nuint HtCaption = 2;
     private const nuint ScMaximize = 0xF030, ScRestore = 0xF120;
 
     private readonly nint hwnd;
     private readonly Action<ConsoleUserResize> onUserResize;
     private readonly GCHandle selfHandle;
     private bool subclassed, disposed;
+    // Screen point (physical px) of a right-click on the caption; returns true when the window showed its menu.
+    internal Func<int, int, bool>? CaptionRightClick { get; set; }
     private (int Width, int Height) sizeAtEnter;
 
     internal ConsoleUserResizeWatch(nint hwnd, Action<ConsoleUserResize> onUserResize)
@@ -64,6 +70,11 @@ internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
                         else if (command == ScRestore && IsZoomed(hwnd)) host.onUserResize(ConsoleUserResize.RestoreFromMaximized);
                         break;
                     }
+                    case WmNcRButtonDown when wParam == HtCaption && host.CaptionRightClick != null:
+                        return 0;
+                    case WmNcRButtonUp when wParam == HtCaption && host.CaptionRightClick is { } onRightClick:
+                        if (onRightClick((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF))) return 0;
+                        break;
                     case WmNcDestroy:
                         host.Dispose();
                         break;

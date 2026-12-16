@@ -67,7 +67,7 @@ public sealed partial class ConsoleWindow : Window
             Switcher, Power, Resolution, Zoom, SessionMode,
             CapsuleSwitcher, CapsulePower, CapsuleResolution, CapsuleZoom, CapsuleMode]);
         windowHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        userResizeWatch = new ConsoleUserResizeWatch(windowHwnd, OnUserResizedWindow);
+        userResizeWatch = new ConsoleUserResizeWatch(windowHwnd, OnUserResizedWindow) { CaptionRightClick = OnCaptionRightClick };
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragSpace);
         ApplyTaskbarIdentity();
@@ -871,6 +871,16 @@ public sealed partial class ConsoleWindow : Window
         var dimmed = Key("ConsoleChromeForegroundDisabled");
         byte Mix(byte over, byte under) => (byte)Math.Round((over * dimmed.A + under * (255 - dimmed.A)) / 255.0);
         var inactive = Windows.UI.Color.FromArgb(255, Mix(dimmed.R, background.R), Mix(dimmed.G, background.G), Mix(dimmed.B, background.B));
+        if (Appearance.Settings.ConsoleLowContrastBar)
+        {
+            // Low-contrast bar: the caption glyphs at 70% as well, flattened over the strip like the rest.
+            Windows.UI.Color Fade(Windows.UI.Color c) => Windows.UI.Color.FromArgb(255,
+                (byte)Math.Round(c.R * LowContrastOpacity + background.R * (1 - LowContrastOpacity)),
+                (byte)Math.Round(c.G * LowContrastOpacity + background.G * (1 - LowContrastOpacity)),
+                (byte)Math.Round(c.B * LowContrastOpacity + background.B * (1 - LowContrastOpacity)));
+            foreground = Fade(foreground);
+            inactive = Fade(inactive);
+        }
         bar.ButtonForegroundColor = active ? foreground : inactive;
         bar.ButtonHoverForegroundColor = foreground;
         bar.ButtonPressedForegroundColor = foreground;

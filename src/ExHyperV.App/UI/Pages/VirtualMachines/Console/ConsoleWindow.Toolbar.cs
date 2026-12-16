@@ -251,6 +251,7 @@ public sealed partial class ConsoleWindow
         Fps.IsEnabled = CapsuleFps.IsEnabled = connected && !disabled;
         ConsoleGlowButton.SetActive(CapsuleFps, fpsVisible && connected);
         ApplyFullscreenBarVisibility();
+        ApplyTitleBarItems();
         Sas.IsEnabled = CapsuleSas.IsEnabled = connected && CanOperateInput;
         Screenshot.IsEnabled = CapsuleScreenshot.IsEnabled = connected && sessionState.Allows(ConsoleCapabilities.Video);
         Surface.IsTabStop = Sas.IsEnabled;
