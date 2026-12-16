@@ -220,6 +220,10 @@ public sealed partial class ConsoleWindow
         bool shownAudioMuted = appAudioReady ? hostedAppSession!.IsAudioMuted : PlaybackMuted;
         Audio.IsEnabled = CapsuleAudio.IsEnabled = (connected && playback != null) || appAudioReady;
         AudioIcon.Kind = CapsuleAudioIcon.Kind = shownAudioMuted ? ConsoleIconKind.SpeakerMute : ConsoleIconKind.Speaker;
+        // Readout (72%): buttons that only show a state here and cannot be used. Figma: audio in a basic session.
+        bool audioReadout = connected && basic && !Audio.IsEnabled;
+        ConsoleGlowButton.SetReadout(Audio, audioReadout);
+        ConsoleGlowButton.SetReadout(CapsuleAudio, audioReadout);
         string audioTip = L10n.Get(appAudioReady
             ? (shownAudioMuted ? "Console_Unmute" : "Console_Mute")
             : IsAppSession && hostedAppSession is { IsLive: true }

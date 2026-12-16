@@ -72,11 +72,11 @@
                     <ResourceDictionary.ThemeDictionaries>
                         <ResourceDictionary x:Key="Dark">
                             <SolidColorBrush x:Key="SubtleButtonBackgroundPointerOver" Color="#0FFFFFFF"/>
-                            <SolidColorBrush x:Key="SubtleButtonBackgroundPressed" Color="#0AFFFFFF"/>
+                            <SolidColorBrush x:Key="SubtleButtonBackgroundPressed" Color="#0FFFFFFF"/>
                         </ResourceDictionary>
                         <ResourceDictionary x:Key="Light">
                             <SolidColorBrush x:Key="SubtleButtonBackgroundPointerOver" Color="#0F000000"/>
-                            <SolidColorBrush x:Key="SubtleButtonBackgroundPressed" Color="#0A000000"/>
+                            <SolidColorBrush x:Key="SubtleButtonBackgroundPressed" Color="#0F000000"/>
                         </ResourceDictionary>
                     </ResourceDictionary.ThemeDictionaries>
                 </ResourceDictionary>
@@ -224,7 +224,7 @@
                     RequestedTheme="Dark" ContextRequested="OnCapsuleContextRequested">
                 <Border.Resources>
                     <SolidColorBrush x:Key="SubtleButtonBackgroundPointerOver" Color="#0FFFFFFF"/>
-                    <SolidColorBrush x:Key="SubtleButtonBackgroundPressed" Color="#0AFFFFFF"/>
+                    <SolidColorBrush x:Key="SubtleButtonBackgroundPressed" Color="#0FFFFFFF"/>
                 </Border.Resources>
                 <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <Button x:Name="Pin" Style="{StaticResource GlowTool}" Height="26" Width="26" CornerRadius="5" VerticalAlignment="Center" Click="OnPin">

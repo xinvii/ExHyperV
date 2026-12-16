@@ -12,8 +12,9 @@
             <SolidColorBrush x:Key="ConsoleTitleBackground" Color="#AD202020"/>
             <SolidColorBrush x:Key="ConsoleChromeForeground" Color="#FFFFFFFF"/>
             <SolidColorBrush x:Key="ConsoleChromeForegroundDisabled" Color="#62FFFFFF"/>
+            <SolidColorBrush x:Key="ConsoleChromeForegroundReadout" Color="#B8FFFFFF"/>
             <SolidColorBrush x:Key="ConsoleToolHover" Color="#0FFFFFFF"/>
-            <SolidColorBrush x:Key="ConsoleToolPressed" Color="#0AFFFFFF"/>
+            <SolidColorBrush x:Key="ConsoleToolPressed" Color="#0FFFFFFF"/>
             <SolidColorBrush x:Key="ConsoleToolSelected" Color="#26969696"/>
             <SolidColorBrush x:Key="ConsoleStateActionBackground" Color="#0FFFFFFF"/>
             <SolidColorBrush x:Key="ConsoleStateActionBorder" Color="#00000000"/>
@@ -26,8 +27,9 @@
             <SolidColorBrush x:Key="ConsoleTitleBackground" Color="#F3F3F3"/>
             <SolidColorBrush x:Key="ConsoleChromeForeground" Color="#FF1B1B1B"/>
             <SolidColorBrush x:Key="ConsoleChromeForegroundDisabled" Color="#611B1B1B"/>
+            <SolidColorBrush x:Key="ConsoleChromeForegroundReadout" Color="#B81B1B1B"/>
             <SolidColorBrush x:Key="ConsoleToolHover" Color="#0F000000"/>
-            <SolidColorBrush x:Key="ConsoleToolPressed" Color="#0A000000"/>
+            <SolidColorBrush x:Key="ConsoleToolPressed" Color="#0F000000"/>
             <SolidColorBrush x:Key="ConsoleToolSelected" Color="#26969696"/>
             <SolidColorBrush x:Key="ConsoleStateActionBackground" Color="#B3FFFFFF"/>
             <SolidColorBrush x:Key="ConsoleStateActionBorder" Color="#0F000000"/>

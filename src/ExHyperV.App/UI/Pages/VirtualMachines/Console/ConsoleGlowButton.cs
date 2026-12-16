@@ -14,13 +14,16 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 //   foreground  ConsoleChromeForeground (#1B1B1B light, #FFFFFF dark) in every enabled state;
 //               ConsoleChromeForegroundDisabled (38%) when disabled or while its window is inactive,
 //               as the system caption buttons beside it
-//   hover       ConsoleToolHover fill; pressed: ConsoleToolPressed fill and the whole button scaled
-//               to 90% around its centre
+//   readout     ConsoleChromeForegroundReadout (72%) for a button that only shows a state and cannot be
+//               used there (SetReadout)
+//   hover       ConsoleToolHover fill (6%)
+//   pressed     ConsoleToolPressed fill (6%), content at 80%, and the button scaled around its centre
+//               so that it loses as much width as a 32-wide icon button at 90% (3.2): scale = 1 - 3.2 / width
 //   active      (toggles, open menus) shown only through the icon or text, no fill
 // Hover in/out and release ease out over 120 ms; press eases out over 80 ms.
 internal sealed class ConsoleGlowButton
 {
-    private const float PressedScale = 0.9f;
+    private const double PressedWidthLoss = 3.2, PressedContentOpacity = 0.8;
     private const int HoverMs = 120, PressMs = 80;
 
     private static readonly ConditionalWeakTable<Button, ConsoleGlowButton> Attached = new();
@@ -29,7 +32,7 @@ internal sealed class ConsoleGlowButton
     private readonly Func<string, ElementTheme, Brush> brush;
     private readonly Visual visual;
     private float scale = 1f;
-    private bool hovered, pressed, active, windowInactive;
+    private bool hovered, pressed, active, windowInactive, readout;
     // Set when a toggle is switched off under the pointer: the hover look stays off until the pointer
     // leaves and enters again, so the click visibly turns the button off.
     private bool hoverSuppressed;
@@ -80,6 +83,15 @@ internal sealed class ConsoleGlowButton
         glow.Update(0);
     }
 
+    // A button that only shows a state and cannot be used here (disabled) reads at 72%, not the 38% of
+    // an unavailable one.
+    internal static void SetReadout(Button button, bool value)
+    {
+        if (!Attached.TryGetValue(button, out var glow) || glow.readout == value) return;
+        glow.readout = value;
+        glow.Update(0);
+    }
+
     // Debug UI snapshots only: show a pointer state that a screenshot cannot produce.
     internal static void ForceState(Button button, bool hover, bool press)
     {
@@ -96,7 +108,9 @@ internal sealed class ConsoleGlowButton
         var theme = button.ActualTheme == ElementTheme.Light ? ElementTheme.Light : ElementTheme.Dark;
         bool enabled = button.IsEnabled;
         bool hover = hovered && !hoverSuppressed;
-        button.Foreground = brush(!enabled || windowInactive ? "ConsoleChromeForegroundDisabled" : "ConsoleChromeForeground", theme);
+        button.Foreground = brush(windowInactive ? "ConsoleChromeForegroundDisabled"
+            : !enabled ? (readout ? "ConsoleChromeForegroundReadout" : "ConsoleChromeForegroundDisabled")
+            : "ConsoleChromeForeground", theme);
 
         // Hover and pressed are background fills; switch-on and open-menu states show only through icon
         // or text. Transparent rather than null at rest, so the whole button stays hit-testable.
@@ -105,7 +119,10 @@ internal sealed class ConsoleGlowButton
             : hover ? brush("ConsoleToolHover", theme)
             : Transparent;
 
-        SetScale(enabled && pressed ? PressedScale : 1f, durationMs);
+        bool down = enabled && pressed;
+        if (button.Content is UIElement content) content.Opacity = down ? PressedContentOpacity : 1;
+        double width = button.ActualWidth;
+        SetScale(down && width > PressedWidthLoss ? (float)(1 - PressedWidthLoss / width) : 1f, durationMs);
     }
 
     private void SetScale(float target, int durationMs)
