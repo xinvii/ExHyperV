@@ -270,10 +270,10 @@
                 </Grid>
             </Border>
         </Grid>
-        <!-- Figma 2.0/Notice: a short confirmation (13) centred at the top of the picture (ShowToolNotice). -->
+        <!-- Figma 2.0/Notice (dark and light): a short confirmation (13) centred at the top of the picture (ShowToolNotice). -->
         <Border x:Name="ToolNotice" Grid.RowSpan="2" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"
-                IsHitTestVisible="False" Background="#99222222" CornerRadius="5" Padding="8,3">
-            <TextBlock x:Name="ToolNoticeText" FontSize="13" Foreground="White" LineHeight="16" LineStackingStrategy="BlockLineHeight"/>
+                IsHitTestVisible="False" Background="{ThemeResource ConsoleNoticeBackground}" CornerRadius="5" Padding="8,3">
+            <TextBlock x:Name="ToolNoticeText" FontSize="13" Foreground="{ThemeResource ConsoleNoticeText}"/>
         </Border>
     </Grid>
 </Window>
