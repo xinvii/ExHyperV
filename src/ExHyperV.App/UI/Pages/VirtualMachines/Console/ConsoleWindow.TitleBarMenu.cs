@@ -180,6 +180,7 @@ public sealed partial class ConsoleWindow
         List<ConsoleTitleBarItems> rowsItems = capsule ? [ConsoleTitleBarItems.VmName, .. order] : [.. order];
         double labelColumn = rowsItems.Select(item => TextWidth(L10n.Get(Spec(item).LabelKey), MenuFontSize))
             .Append(TextWidth(L10n.Get("Console_LowContrastBar"), MenuFontSize))
+            .Append(TextWidth(L10n.Get("Console_CapsuleRevealDelay"), MenuFontSize))
             .Append(TextWidth(L10n.Get("Console_ArrangeItems"), MenuFontSize))
             .Append(TextWidth(L10n.Get("Console_Personalize"), MenuFontSize)).Max();
         const double CaretColumn = 12, ToolSize = 24;
@@ -404,6 +405,8 @@ public sealed partial class ConsoleWindow
         }
         AddSwitch("Console_LowContrastBar", () => Appearance.Settings.ConsoleLowContrastBar,
             () => Appearance.Set(Appearance.Settings with { ConsoleLowContrastBar = !Appearance.Settings.ConsoleLowContrastBar }));
+        AddSwitch("Console_CapsuleRevealDelay", () => Appearance.Settings.ConsoleCapsuleRevealDelay,
+            () => Appearance.Set(Appearance.Settings with { ConsoleCapsuleRevealDelay = !Appearance.Settings.ConsoleCapsuleRevealDelay }));
         AddSwitch("Console_ArrangeItems", () => arrangeItems, () => arrangeItems = !arrangeItems);
 
         // Placeholder, greyed out: theme and text colours, resolution and zoom presets (not designed yet).

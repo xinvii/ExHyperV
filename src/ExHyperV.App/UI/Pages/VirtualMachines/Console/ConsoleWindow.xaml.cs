@@ -30,6 +30,10 @@ public sealed partial class ConsoleWindow : Window
     private readonly ThemeSettings theme;
     private readonly OverlappedPresenter windowed;
     private readonly DispatcherTimer capsuleTimer = new() { Interval = TimeSpan.FromMilliseconds(1200) };
+    // 全屏顶栏展现延迟 on: the pointer has to stay at the top edge this long before the capsule shows.
+    private readonly DispatcherTimer capsuleRevealTimer = new() { Interval = AppearanceSettings.CapsuleRevealDelayDuration };
+    private const double CapsuleRevealEdge = 8;
+    private double lastRootPointerY = double.MaxValue;
     private Task switchWork = Task.CompletedTask;
     private ConsoleFileDropHost? fileDropHost;
     private bool droppingFiles;
@@ -99,6 +103,15 @@ public sealed partial class ConsoleWindow : Window
         Surface.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(OnWheel), true);
         GpuScreen.CompositionScaleChanged += OnGpuScreenScaleChanged;
         capsuleTimer.Tick += (_, _) => { capsuleTimer.Stop(); AnimateCapsule(false); };
+        capsuleRevealTimer.Tick += (_, _) =>
+        {
+            capsuleRevealTimer.Stop();
+            if (fullscreen && !pinned && lastRootPointerY <= CapsuleRevealEdge)
+            {
+                capsuleTimer.Stop();
+                AnimateCapsule(true);
+            }
+        };
         autoResizeTimer.Tick += (_, _) => OnAutoResizeTick();
         resizeSettleTimer.Tick += (_, _) => FadeOutResizeFreeze();
         resizeMaxHoldTimer.Tick += (_, _) => FadeOutResizeFreeze();
@@ -1068,6 +1081,7 @@ public sealed partial class ConsoleWindow : Window
         if (value) Pin.Focus(FocusState.Programmatic);
         else Fullscreen.Focus(FocusState.Programmatic);
         capsuleTimer.Stop();
+        capsuleRevealTimer.Stop();
         if (value && !pinned) capsuleTimer.Start();
         Render();
     }
@@ -1151,9 +1165,18 @@ public sealed partial class ConsoleWindow : Window
 
     private void OnRootPointerMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (!fullscreen || pinned) return;
+        if (!fullscreen || pinned) { capsuleRevealTimer.Stop(); return; }
         double y = e.GetCurrentPoint(Root).Position.Y;
-        if (y <= (Capsule.Visibility == Visibility.Visible ? 44 : 8))
+        lastRootPointerY = y;
+        bool shown = Capsule.Visibility == Visibility.Visible;
+        if (!shown && y <= CapsuleRevealEdge && Appearance.Settings.ConsoleCapsuleRevealDelay)
+        {
+            // Wait for the pointer to rest at the edge; moving away cancels.
+            if (!capsuleRevealTimer.IsEnabled) capsuleRevealTimer.Start();
+            return;
+        }
+        if (y > CapsuleRevealEdge) capsuleRevealTimer.Stop();
+        if (y <= (shown ? 44 : CapsuleRevealEdge))
         {
             capsuleTimer.Stop();
             AnimateCapsule(true);

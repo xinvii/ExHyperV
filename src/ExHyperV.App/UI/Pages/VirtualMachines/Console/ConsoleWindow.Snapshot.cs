@@ -675,6 +675,18 @@ public sealed partial class ConsoleWindow
             sb.AppendLine($"capsule show: at ~40 ms {Frame()}");
             await Task.Delay(500);
             sb.AppendLine($"capsule show: done {Frame()}");
+            // 全屏顶栏展现延迟: pointer resting at the top edge shows the capsule only after 3 s.
+            Appearance.Set(Appearance.Settings with { ConsoleCapsuleRevealDelay = true });
+            capsuleTimer.Stop();
+            AnimateCapsule(false);
+            await Task.Delay(400);
+            lastRootPointerY = 0;
+            capsuleRevealTimer.Start();
+            await Task.Delay(1500);
+            sb.AppendLine($"reveal delay: at 1.5 s {Capsule.Visibility} timer {capsuleRevealTimer.IsEnabled} fullscreen {fullscreen} pinned {pinned} y {lastRootPointerY}");
+            await Task.Delay(2000);
+            sb.AppendLine($"reveal delay: at 3.5 s {Capsule.Visibility}");
+            Appearance.Set(Appearance.Settings with { ConsoleCapsuleRevealDelay = false });
             OnPin(Pin, new RoutedEventArgs());
             OnFullscreen(LeaveFullscreen, new RoutedEventArgs());
             await Task.Delay(1000);

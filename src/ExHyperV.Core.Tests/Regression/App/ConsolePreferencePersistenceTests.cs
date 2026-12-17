@@ -97,10 +97,13 @@ public sealed class ConsolePreferencePersistenceTests
     }
 
     [TestMethod]
-    public void CapsulePinStateRoundTrips()
+    public void CapsulePinAndRevealDelayRoundTrip()
     {
         Assert.IsFalse(new AppearanceSettings().ConsoleCapsuleUnpinned);
         Assert.IsTrue(RoundTrip(new AppearanceSettings() with { ConsoleCapsuleUnpinned = true }).ConsoleCapsuleUnpinned);
+        Assert.IsFalse(new AppearanceSettings().ConsoleCapsuleRevealDelay);
+        Assert.IsTrue(RoundTrip(new AppearanceSettings() with { ConsoleCapsuleRevealDelay = true }).ConsoleCapsuleRevealDelay);
+        Assert.AreEqual(TimeSpan.FromSeconds(3), AppearanceSettings.CapsuleRevealDelayDuration);
     }
 
     [TestMethod]

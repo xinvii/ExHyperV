@@ -115,6 +115,9 @@ internal sealed partial record AppearanceSettings
     public bool ConsoleLowContrastBar { get; init; }
     // Fullscreen capsule pin, kept across runs (absent / false = pinned, the default).
     public bool ConsoleCapsuleUnpinned { get; init; }
+    // 全屏顶栏展现延迟: with the capsule auto-hiding, the pointer must rest at the top edge for 3 s.
+    public bool ConsoleCapsuleRevealDelay { get; init; }
+    internal static TimeSpan CapsuleRevealDelayDuration => TimeSpan.FromSeconds(3);
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, VmConsolePreference>? VmConsolePreferences { get; init; }

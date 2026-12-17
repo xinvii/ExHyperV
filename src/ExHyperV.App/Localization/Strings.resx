@@ -4022,6 +4022,7 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Console_FpsIdle" xml:space="preserve"><value>-- FPS</value></data>
   <data name="Console_TitleItem_Theme" xml:space="preserve"><value>Window theme</value></data>
   <data name="Console_LowContrastBar" xml:space="preserve"><value>Low-contrast UI</value></data>
+  <data name="Console_CapsuleRevealDelay" xml:space="preserve"><value>Fullscreen bar reveal delay</value></data>
   <data name="Console_TitleItem_AspectLock" xml:space="preserve"><value>Keep window aspect ratio</value></data>
   <data name="Console_ArrangeItems" xml:space="preserve"><value>Arrange items</value></data>
   <data name="Console_Personalize" xml:space="preserve"><value>Personalization</value></data>
