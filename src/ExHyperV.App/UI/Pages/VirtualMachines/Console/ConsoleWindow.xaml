@@ -259,6 +259,9 @@
                             <Button x:Name="CapsuleScreenshot" Style="{StaticResource GlowTool}" Height="32" Width="32" CornerRadius="6" VerticalAlignment="Center" Click="OnScreenshot">
                                 <local:ConsoleStrokeIcon Kind="Screenshot"/>
                             </Button>
+                            <Button x:Name="CapsuleTheme" Style="{StaticResource GlowTool}" Height="32" Width="32" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnThemeToggle">
+                                <local:ConsoleStrokeIcon x:Name="CapsuleThemeIcon" Kind="Moon"/>
+                            </Button>
                             <Button x:Name="CapsuleFps" Style="{StaticResource GlowTool}" Height="32" Padding="6,0" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnFpsToggle">
                                 <TextBlock x:Name="CapsuleFpsLabel" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
                             </Button>

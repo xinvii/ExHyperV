@@ -28,8 +28,8 @@ public sealed partial class ConsoleWindow
         ConsoleTitleBarItems.Screenshot, ConsoleTitleBarItems.Fps, ConsoleTitleBarItems.Theme
     ];
 
-    // The capsule's VM name stays centred between the pin and the tools, and it has no theme button.
-    private static readonly ConsoleTitleBarItems[] DefaultCapsuleOrder = DefaultTitleOrder[1..^1];
+    // The capsule's VM name stays centred between the pin and the tools, so only the tools move.
+    private static readonly ConsoleTitleBarItems[] DefaultCapsuleOrder = DefaultTitleOrder[1..];
 
     // Stored order first (unknown or repeated names dropped), then any item it lacks at its default place.
     internal static List<ConsoleTitleBarItems> ParseBarOrder(string? stored, ConsoleTitleBarItems[] defaults)
@@ -74,6 +74,7 @@ public sealed partial class ConsoleWindow
         ConsoleTitleBarItems.Sas => CapsuleSas,
         ConsoleTitleBarItems.Screenshot => CapsuleScreenshot,
         ConsoleTitleBarItems.Fps => CapsuleFps,
+        ConsoleTitleBarItems.Theme => CapsuleTheme,
         _ => null
     };
 
@@ -128,8 +129,8 @@ public sealed partial class ConsoleWindow
     private Flyout? titleBarMenu;
     private Windows.Foundation.Point titleBarMenuAt;
 
-    // Rows: the bar's items in its order, then the window theme (title bar only), 低对比度 UI, 位置调节 and
-    // 个性化. Item rows with a submenu (VM, power, resolution, zoom, session) open that dropdown to the
+    // Rows: the bar's items in its order (the capsule's VM name first and fixed), then 低对比度 UI, 位置调节
+    // and 个性化. Item rows with a submenu (VM, power, resolution, zoom, session) open that dropdown to the
     // right and show or hide the item only from the check area; every other row shows or hides it (or
     // flips its switch) with a click anywhere but its tool icon. The tool icon is the bar's tool itself,
     // working and showing state as on the bar. With 位置调节 on, the check area holds a drag handle,
@@ -176,7 +177,7 @@ public sealed partial class ConsoleWindow
         }
 
         var order = capsule ? CapsuleOrder() : TitleOrder();
-        List<ConsoleTitleBarItems> rowsItems = capsule ? [ConsoleTitleBarItems.VmName, .. order, ConsoleTitleBarItems.Theme] : [.. order];
+        List<ConsoleTitleBarItems> rowsItems = capsule ? [ConsoleTitleBarItems.VmName, .. order] : [.. order];
         double labelColumn = rowsItems.Select(item => TextWidth(L10n.Get(Spec(item).LabelKey), MenuFontSize))
             .Append(TextWidth(L10n.Get("Console_LowContrastBar"), MenuFontSize))
             .Append(TextWidth(L10n.Get("Console_ArrangeItems"), MenuFontSize))
@@ -332,8 +333,6 @@ public sealed partial class ConsoleWindow
         foreach (var item in rowsItems)
         {
             var spec = Spec(item);
-            bool isTheme = item == ConsoleTitleBarItems.Theme;
-            bool canFlip = !(capsule && isTheme); // the capsule has no theme button
             bool canDrag = order.Contains(item);
             var check = new ConsoleStrokeIcon { Kind = ConsoleIconKind.Check, IconSize = MenuIconSize };
             var grip = new ConsoleStrokeIcon
@@ -349,15 +348,14 @@ public sealed partial class ConsoleWindow
             trailingGlyphs.Children.Add(check);
             trailingGlyphs.Children.Add(grip);
             var checkButton = Small(trailingGlyphs);
-            checkButton.IsEnabled = canFlip;
             var (row, text) = Row(L10n.Get(spec.LabelKey), spec.Submenu != null, ToolButton(spec.Tool, spec.Icon), checkButton);
             bool hovered = false;
             void SyncCheck()
             {
-                bool on = canFlip && Shown(item);
+                bool on = Shown(item);
                 bool arrange = arrangeItems && canDrag;
                 grip.Visibility = ShowWhen(arrange);
-                check.Visibility = ShowWhen(!arrange && (on || (hovered && canFlip)));
+                check.Visibility = ShowWhen(!arrange && (on || hovered));
                 check.Opacity = on ? 1 : 0.38;
                 checkButton.IsHitTestVisible = !arrange;
                 text.Opacity = arrange && !on ? 0.38 : 1;
@@ -366,7 +364,7 @@ public sealed partial class ConsoleWindow
             row.PointerExited += (_, _) => { hovered = false; SyncCheck(); };
             checkButton.Click += (_, _) =>
             {
-                if (!canFlip || arrangeItems) return;
+                if (arrangeItems) return;
                 Flip(item);
                 SyncCheck();
             };
@@ -375,7 +373,7 @@ public sealed partial class ConsoleWindow
                 if (dragMoved && dragging == null && draggable.Contains(row)) { dragMoved = false; return; }
                 if (arrangeItems) return;
                 if (spec.Submenu is { } open) OnSubmenuRow(row, () => open(row, args));
-                else if (canFlip) { Flip(item); SyncCheck(); }
+                else { Flip(item); SyncCheck(); }
             };
             if (spec.Submenu != null) row.Tag = SubmenuTag; // ShowAligned places the submenu to the row's right
             if (canDrag)

@@ -43,9 +43,10 @@ internal enum ConsoleFullscreenBarItems
     Screenshot = 1 << 7,
     Resolution = 1 << 8,
     Zoom = 1 << 9,
+    Theme = 1 << 10,
     AspectLock = 1 << 11,
     Default = VmName | Sas | Screenshot,
-    All = VmName | Power | Resolution | Zoom | SessionMode | Audio | Mic | Sas | Fps | Screenshot | AspectLock
+    All = VmName | Power | Resolution | Zoom | SessionMode | Audio | Mic | Sas | Fps | Screenshot | AspectLock | Theme
 }
 
 internal sealed record VmConsolePreference

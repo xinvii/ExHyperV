@@ -659,8 +659,33 @@ public sealed partial class ConsoleWindow
                 }
                 popup.IsOpen = false;
             }
+            // Auto hide / show animation (unpinned).
+            OnPin(Pin, new RoutedEventArgs());
+            capsuleTimer.Stop();
+            string Frame() => $"y {(Capsule.RenderTransform as TranslateTransform)?.Y:0.#} opacity {Capsule.Opacity:0.##} {Capsule.Visibility}";
+            AnimateCapsule(false);
+            await Task.Delay(90);
+            sb.AppendLine($"capsule hide: at ~90 ms {Frame()}");
+            await Task.Delay(400);
+            sb.AppendLine($"capsule hide: done {Frame()}");
+            AnimateCapsule(true);
+            await Task.Delay(40);
+            sb.AppendLine($"capsule show: at ~40 ms {Frame()}");
+            await Task.Delay(500);
+            sb.AppendLine($"capsule show: done {Frame()}");
+            OnPin(Pin, new RoutedEventArgs());
             OnFullscreen(LeaveFullscreen, new RoutedEventArgs());
             await Task.Delay(1000);
+            // Notice colours in both window themes.
+            foreach (var t in new[] { ElementTheme.Dark, ElementTheme.Light })
+            {
+                Root.RequestedTheme = t;
+                await Task.Delay(200);
+                ShowToolNotice(L10n.Get("Console_Copied"));
+                await Task.Delay(200);
+                sb.AppendLine($"notice {t}: \"{ToolNoticeText.Text}\" background {(ToolNotice.Background as SolidColorBrush)?.Color} text {(ToolNoticeText.Foreground as SolidColorBrush)?.Color} size {ToolNoticeText.FontSize} box {ToolNotice.ActualWidth:0.#}x{ToolNotice.ActualHeight:0.#}");
+            }
+            Root.RequestedTheme = themeOverride ?? Appearance.Settings.Theme;
         }
         finally
         {

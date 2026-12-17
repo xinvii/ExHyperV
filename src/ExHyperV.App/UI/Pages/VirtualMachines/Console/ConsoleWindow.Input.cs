@@ -118,7 +118,7 @@ public sealed partial class ConsoleWindow
         if (closing) return;
         relativeAutoSuppressed = true;
         ReleaseInput();
-        if (fullscreen) { Capsule.Visibility = Visibility.Visible; Pin.Focus(FocusState.Programmatic); }
+        if (fullscreen) { AnimateCapsule(true); Pin.Focus(FocusState.Programmatic); }
         else Switcher.Focus(FocusState.Programmatic);
     }
 

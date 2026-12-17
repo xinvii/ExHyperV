@@ -65,7 +65,7 @@ public sealed partial class ConsoleWindow : Window
             AspectLockButton, Audio, Mic, Sas, Fps, Screenshot, ThemeToggle, Fullscreen,
             Pin, CapsuleAudio, CapsuleMic, CapsuleSas, CapsuleFps, CapsuleScreenshot, LeaveFullscreen,
             Switcher, Power, Resolution, Zoom, SessionMode,
-            CapsuleSwitcher, CapsulePower, CapsuleResolution, CapsuleZoom, CapsuleMode, CapsuleAspect]);
+            CapsuleSwitcher, CapsulePower, CapsuleResolution, CapsuleZoom, CapsuleMode, CapsuleAspect, CapsuleTheme]);
         windowHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         userResizeWatch = new ConsoleUserResizeWatch(windowHwnd, OnUserResizedWindow) { CaptionRightClick = OnCaptionRightClick };
         ExtendsContentIntoTitleBar = true;
@@ -97,7 +97,7 @@ public sealed partial class ConsoleWindow : Window
         Root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnRootPointerMoved), true);
         Surface.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(OnWheel), true);
         GpuScreen.CompositionScaleChanged += OnGpuScreenScaleChanged;
-        capsuleTimer.Tick += (_, _) => { capsuleTimer.Stop(); Capsule.Visibility = Visibility.Collapsed; };
+        capsuleTimer.Tick += (_, _) => { capsuleTimer.Stop(); AnimateCapsule(false); };
         autoResizeTimer.Tick += (_, _) => OnAutoResizeTick();
         resizeSettleTimer.Tick += (_, _) => FadeOutResizeFreeze();
         resizeMaxHoldTimer.Tick += (_, _) => FadeOutResizeFreeze();
@@ -999,6 +999,7 @@ public sealed partial class ConsoleWindow : Window
             if (value)
             {
                 TitleStrip.Visibility = Visibility.Collapsed;
+                ResetCapsuleAnimation();
                 Capsule.Visibility = Visibility.Visible;
                 SetTitleBar(null);
                 ExtendsContentIntoTitleBar = false;
@@ -1013,6 +1014,7 @@ public sealed partial class ConsoleWindow : Window
                 ExtendsContentIntoTitleBar = true;
                 SetTitleBar(DragSpace);
                 TitleStrip.Visibility = Visibility.Visible;
+                ResetCapsuleAnimation();
                 Capsule.Visibility = Visibility.Collapsed;
                 if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen)
                     AppWindow.SetPresenter(windowed);
@@ -1069,6 +1071,73 @@ public sealed partial class ConsoleWindow : Window
         Render();
     }
 
+    // Auto show / hide of the capsule, animated like the console menus (system Flyout): it slides in from
+    // the top edge, decelerating over 250 ms while fading in over the first 83 ms; it leaves by sliding
+    // back up, accelerating over 167 ms, fading out over the last 83 ms.
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? capsuleAnimation;
+    private bool capsuleHiding;
+
+    private void AnimateCapsule(bool show)
+    {
+        if (show ? Capsule.Visibility == Visibility.Visible && !capsuleHiding
+                 : Capsule.Visibility != Visibility.Visible || capsuleHiding) return;
+        capsuleAnimation?.Stop();
+        double opacity = Appearance.Settings.ConsoleLowContrastBar ? LowContrastOpacity : 1;
+        if (Capsule.RenderTransform is not TranslateTransform move)
+            Capsule.RenderTransform = move = new TranslateTransform();
+        double rise = Capsule.ActualHeight > 0 ? Capsule.ActualHeight : 32;
+        if (show && Capsule.Visibility != Visibility.Visible)
+        {
+            move.Y = -rise;
+            Capsule.Opacity = 0;
+            Capsule.Visibility = Visibility.Visible;
+        }
+        capsuleHiding = !show;
+        static Microsoft.UI.Xaml.Media.Animation.DoubleAnimation Animation(DependencyObject target, string property, double to,
+            double ms, double beginMs, Microsoft.UI.Xaml.Media.Animation.EasingMode mode)
+        {
+            var animation = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+            {
+                To = to,
+                Duration = TimeSpan.FromMilliseconds(ms),
+                BeginTime = TimeSpan.FromMilliseconds(beginMs),
+                EasingFunction = new Microsoft.UI.Xaml.Media.Animation.ExponentialEase { Exponent = 7, EasingMode = mode }
+            };
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(animation, target);
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(animation, property);
+            return animation;
+        }
+        var board = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        if (show)
+        {
+            board.Children.Add(Animation(move, "Y", 0, 250, 0, Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut));
+            board.Children.Add(Animation(Capsule, "Opacity", opacity, 83, 0, Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut));
+        }
+        else
+        {
+            board.Children.Add(Animation(move, "Y", -rise, 167, 0, Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseIn));
+            board.Children.Add(Animation(Capsule, "Opacity", 0, 83, 84, Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseIn));
+        }
+        board.Completed += (_, _) =>
+        {
+            if (capsuleAnimation != board) return;
+            ResetCapsuleAnimation();
+            if (!show) Capsule.Visibility = Visibility.Collapsed;
+        };
+        capsuleAnimation = board;
+        board.Begin();
+    }
+
+    // Ends any capsule animation and leaves plain local values (so 低对比度 UI keeps applying).
+    private void ResetCapsuleAnimation()
+    {
+        capsuleAnimation?.Stop();
+        capsuleAnimation = null;
+        capsuleHiding = false;
+        if (Capsule.RenderTransform is TranslateTransform move) move.Y = 0;
+        Capsule.Opacity = Appearance.Settings.ConsoleLowContrastBar ? LowContrastOpacity : 1;
+    }
+
     private void OnRootPointerMoved(object sender, PointerRoutedEventArgs e)
     {
         if (!fullscreen || pinned) return;
@@ -1076,7 +1145,7 @@ public sealed partial class ConsoleWindow : Window
         if (y <= (Capsule.Visibility == Visibility.Visible ? 44 : 8))
         {
             capsuleTimer.Stop();
-            Capsule.Visibility = Visibility.Visible;
+            AnimateCapsule(true);
         }
         else if (Capsule.Visibility == Visibility.Visible && !capsuleTimer.IsEnabled) capsuleTimer.Start();
     }

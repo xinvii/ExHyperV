@@ -278,7 +278,7 @@ public sealed partial class ConsoleWindow
         TitleStrip.Background = showingState && windowTheme == ElementTheme.Dark
             ? TransparentBackdrop
             : ConsoleBrush("ConsoleTitleBackground", windowTheme);
-        ThemeToggleIcon.Kind = windowTheme == ElementTheme.Light ? ConsoleIconKind.Sun : ConsoleIconKind.Moon;
+        ThemeToggleIcon.Kind = CapsuleThemeIcon.Kind = windowTheme == ElementTheme.Light ? ConsoleIconKind.Sun : ConsoleIconKind.Moon;
         // Only a live picture has a ratio to keep: greyed out otherwise, still showing the saved switch.
         AspectLockButton.IsEnabled = CapsuleAspect.IsEnabled = connected || view == View.WaitingForFrame;
         ConsoleGlowButton.SetActive(AspectLockButton, aspectLocked);
@@ -287,6 +287,7 @@ public sealed partial class ConsoleWindow
         Tip(AspectLockButton, L10n.Get(aspectLocked ? "Console_AspectUnlock" : "Console_AspectLock"));
         Tip(CapsuleAspect, L10n.Get(aspectLocked ? "Console_AspectUnlock" : "Console_AspectLock"));
         Tip(ThemeToggle, L10n.Get(windowTheme == ElementTheme.Light ? "Console_ThemeToDark" : "Console_ThemeToLight"));
+        Tip(CapsuleTheme, L10n.Get(windowTheme == ElementTheme.Light ? "Console_ThemeToDark" : "Console_ThemeToLight"));
         StateCard.Visibility = ShowWhen(showingState && (!IsAppSession || appFailedState));
         bool isResumeState = view == View.Stopped && powerState is VmState.Saved or VmState.Suspended;
         StateIcon.Opacity = view == View.Disabled ? 0.45 : 1.0;
@@ -1245,6 +1246,7 @@ public sealed partial class ConsoleWindow
         var items = Appearance.Settings.FullscreenBarItems;
         CapsuleSwitcher.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.VmName));
         CapsuleAspect.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.AspectLock));
+        CapsuleTheme.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Theme));
         CapsulePower.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Power));
         CapsuleResolution.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Resolution));
         CapsuleZoom.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Zoom));
