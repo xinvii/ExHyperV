@@ -259,7 +259,9 @@ public sealed partial class ConsoleWindow
         Tip(Fullscreen, L10n.Get(fullscreen ? "Console_ExitFullscreen" : "Console_Fullscreen"));
         SyncFpsTracking();
         UpdateFpsOverlay(connected);
-        ConsoleGlowButton.SetActive(Pin, pinned);
+        // Figma capsule: pinned = upright pin; unpinned = the pin turned 90° at the readout 72%.
+        PinIcon.RenderTransform = pinned ? null : new RotateTransform { Angle = 90 };
+        PinIcon.Opacity = pinned ? 1 : 0.72;
         Scroll.Visibility = ShowWhen(connected || view == View.WaitingForFrame);
         bool freezeCoversConnecting = switchFreezeActive && connecting;
         bool appFailedState = IsAppSession && appCatalogFailed && !appCatalogBusy;
@@ -278,10 +280,12 @@ public sealed partial class ConsoleWindow
             : ConsoleBrush("ConsoleTitleBackground", windowTheme);
         ThemeToggleIcon.Kind = windowTheme == ElementTheme.Light ? ConsoleIconKind.Sun : ConsoleIconKind.Moon;
         // Only a live picture has a ratio to keep: greyed out otherwise, still showing the saved switch.
-        AspectLockButton.IsEnabled = connected || view == View.WaitingForFrame;
+        AspectLockButton.IsEnabled = CapsuleAspect.IsEnabled = connected || view == View.WaitingForFrame;
         ConsoleGlowButton.SetActive(AspectLockButton, aspectLocked);
-        AspectLockIcon.Kind = aspectLocked ? ConsoleIconKind.LockRatioOn : ConsoleIconKind.LockRatio;
+        ConsoleGlowButton.SetActive(CapsuleAspect, aspectLocked);
+        AspectLockIcon.Kind = CapsuleAspectIcon.Kind = aspectLocked ? ConsoleIconKind.LockRatioOn : ConsoleIconKind.LockRatio;
         Tip(AspectLockButton, L10n.Get(aspectLocked ? "Console_AspectUnlock" : "Console_AspectLock"));
+        Tip(CapsuleAspect, L10n.Get(aspectLocked ? "Console_AspectUnlock" : "Console_AspectLock"));
         Tip(ThemeToggle, L10n.Get(windowTheme == ElementTheme.Light ? "Console_ThemeToDark" : "Console_ThemeToLight"));
         StateCard.Visibility = ShowWhen(showingState && (!IsAppSession || appFailedState));
         bool isResumeState = view == View.Stopped && powerState is VmState.Saved or VmState.Suspended;
@@ -1239,9 +1243,8 @@ public sealed partial class ConsoleWindow
     private void ApplyFullscreenBarVisibility()
     {
         var items = Appearance.Settings.FullscreenBarItems;
-        bool showName = items.HasFlag(ConsoleFullscreenBarItems.VmName);
-        CapsuleSwitcher.Visibility = ShowWhen(showName);
-        CapsuleSep.Visibility = ShowWhen(showName);
+        CapsuleSwitcher.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.VmName));
+        CapsuleAspect.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.AspectLock));
         CapsulePower.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Power));
         CapsuleResolution.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Resolution));
         CapsuleZoom.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Zoom));
@@ -1251,51 +1254,20 @@ public sealed partial class ConsoleWindow
         CapsuleSas.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Sas));
         CapsuleFps.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Fps));
         CapsuleScreenshot.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Screenshot));
+        ApplyBarOrder(CapsuleTools, CapsuleOrder(), CapsuleElement);
+        Capsule.Opacity = Appearance.Settings.ConsoleLowContrastBar ? LowContrastOpacity : 1;
     }
 
+    // Right-click on the capsule: the same display menu as the title bar, for the capsule's items.
     private void OnCapsuleContextRequested(object sender, Microsoft.UI.Xaml.Input.ContextRequestedEventArgs args)
     {
         args.Handled = true;
-        var current = Appearance.Settings.FullscreenBarItems;
-        var menu = ContextMenuHelper.CreateMenu();
-        menu.Opened += (_, _) => capsuleTimer.Stop();
-        menu.Closed += (_, _) =>
+        if (!args.TryGetPosition(Root, out var at))
         {
-            if (fullscreen && !pinned && !capsuleTimer.IsEnabled)
-                capsuleTimer.Start();
-        };
-
-        void AddToggle(ConsoleFullscreenBarItems flag, string labelKey)
-        {
-            var item = new ToggleMenuFlyoutItem
-            {
-                Text = L10n.Get(labelKey),
-                IsChecked = current.HasFlag(flag)
-            };
-            item.Click += (_, _) =>
-            {
-                var latest = Appearance.Settings.FullscreenBarItems;
-                var next = latest.HasFlag(flag) ? latest & ~flag : latest | flag;
-                Appearance.Set(Appearance.Settings with { ConsoleFullscreenBarMask = (int)next });
-            };
-            menu.Items.Add(item);
+            var corner = Capsule.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, Capsule.ActualHeight));
+            at = corner;
         }
-
-        AddToggle(ConsoleFullscreenBarItems.VmName, "Console_FsItem_VmName");
-        AddToggle(ConsoleFullscreenBarItems.Power, "Console_FsItem_Power");
-        AddToggle(ConsoleFullscreenBarItems.SessionMode, "Console_FsItem_SessionMode");
-        AddToggle(ConsoleFullscreenBarItems.Resolution, "Console_FsItem_Resolution");
-        AddToggle(ConsoleFullscreenBarItems.Zoom, "Console_FsItem_Zoom");
-        AddToggle(ConsoleFullscreenBarItems.Audio, "Console_FsItem_Audio");
-        AddToggle(ConsoleFullscreenBarItems.Mic, "Console_FsItem_Mic");
-        AddToggle(ConsoleFullscreenBarItems.Sas, "Console_Sas");
-        AddToggle(ConsoleFullscreenBarItems.Screenshot, "Console_FsItem_Screenshot");
-        AddToggle(ConsoleFullscreenBarItems.Fps, "Console_Fps");
-
-        if (args.TryGetPosition(Capsule, out var pos))
-            ContextMenuHelper.ShowAtPointer(menu, Capsule, pos);
-        else
-            menu.ShowAt(Capsule);
+        ShowTitleBarMenu(at);
     }
 
     private void OnStateAction(object sender, RoutedEventArgs e)

@@ -8,8 +8,8 @@ internal enum StartupMode { Off, Normal, Silent }
 internal enum WindowCloseBehavior { Exit, Tray }
 internal enum ConsoleSessionMode { RdpBasic, RdpEnhanced, External }
 
-// Console title-bar items the user can hide (right-click on the title bar). Lock ratio, fullscreen and
-// the caption buttons always show.
+// Console title-bar items the user can hide (right-click on the title bar). Fullscreen and the caption
+// buttons always show. AspectLock came later: a saved mask without TitleBarMaskV2 predates it and shows it.
 [Flags]
 internal enum ConsoleTitleBarItems
 {
@@ -25,7 +25,8 @@ internal enum ConsoleTitleBarItems
     Resolution = 1 << 8,
     Zoom = 1 << 9,
     Theme = 1 << 10,
-    All = VmName | Power | SessionMode | Audio | Mic | Sas | Fps | Screenshot | Resolution | Zoom | Theme
+    AspectLock = 1 << 11,
+    All = VmName | Power | SessionMode | Audio | Mic | Sas | Fps | Screenshot | Resolution | Zoom | Theme | AspectLock
 }
 
 [Flags]
@@ -42,8 +43,9 @@ internal enum ConsoleFullscreenBarItems
     Screenshot = 1 << 7,
     Resolution = 1 << 8,
     Zoom = 1 << 9,
+    AspectLock = 1 << 11,
     Default = VmName | Sas | Screenshot,
-    All = VmName | Power | Resolution | Zoom | SessionMode | Audio | Mic | Sas | Fps | Screenshot
+    All = VmName | Power | Resolution | Zoom | SessionMode | Audio | Mic | Sas | Fps | Screenshot | AspectLock
 }
 
 internal sealed record VmConsolePreference
@@ -106,6 +108,9 @@ internal sealed partial record AppearanceSettings
     public int? ConsoleFullscreenBarMask { get; init; }
     // Console title bar (all console windows): the items shown, and the low-contrast bar (70%).
     public int? ConsoleTitleBarMask { get; init; }
+    // Item order set with 位置调节 (comma-separated item names; absent = the default order).
+    public string? ConsoleTitleBarOrder { get; init; }
+    public string? ConsoleFullscreenBarOrder { get; init; }
     public bool ConsoleLowContrastBar { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

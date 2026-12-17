@@ -547,25 +547,53 @@ public sealed partial class ConsoleWindow
                     ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(b)
                         .GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
                 List<Button> Inner(Button row) => Descendants(row).OfType<Button>().ToList();
-                for (int i = 0; i < rowsList.Count; i++)
+                void Dump()
                 {
-                    var r = rowsList[i];
-                    var y = r.TransformToVisual(child).TransformPoint(default).Y;
-                    var t = Descendants(r).OfType<TextBlock>().FirstOrDefault();
-                    bool caret = Descendants(r).OfType<ConsoleStrokeIcon>().Any(ic => ic.Kind == ConsoleIconKind.CaretRight);
-                    var inner = Inner(r);
-                    var check = Descendants(inner[^1]).OfType<ConsoleStrokeIcon>().First();
-                    string tool = inner.Count > 1 ? $" tool {Descendants(inner[0]).OfType<ConsoleStrokeIcon>().First().Kind}{(inner[0].IsEnabled ? "" : " (disabled)")}" : "";
-                    sb.AppendLine($"  y {y:0.#} h {r.ActualHeight}: {(caret ? "> " : "  ")}\"{t?.Text}\" {t?.FontSize}{tool} check {(check.Visibility == Visibility.Visible ? (check.Opacity < 1 ? "38%" : "on") : "off")}{(r.IsEnabled ? "" : " (row disabled)")}{(r.Tag is SubmenuTag ? " submenu" : "")}");
+                    for (int i = 0; i < rowsList.Count; i++)
+                    {
+                        var r = rowsList[i];
+                        var y = r.TransformToVisual(child).TransformPoint(default).Y;
+                        var t = Descendants(r).OfType<TextBlock>().FirstOrDefault();
+                        var icons = Descendants(r).OfType<ConsoleStrokeIcon>().ToList();
+                        bool caret = icons.Any(ic => ic.Kind == ConsoleIconKind.CaretRight);
+                        var inner = Inner(r);
+                        string tool = inner.Count > 1 ? $" tool {Descendants(inner[0]).OfType<ConsoleStrokeIcon>().First().Kind}{(inner[0].IsEnabled ? "" : " (disabled)")}" : "";
+                        var check = icons.FirstOrDefault(ic => ic.Kind == ConsoleIconKind.Check);
+                        var grip = icons.FirstOrDefault(ic => ic.Kind == ConsoleIconKind.Grip);
+                        string trailing = grip?.Visibility == Visibility.Visible ? "grip"
+                            : check != null ? "check " + (check.Visibility == Visibility.Visible ? (check.Opacity < 1 ? "38%" : "on") : "off")
+                            : icons.Any(ic => ic.Kind == ConsoleIconKind.More) ? "more"
+                            : Descendants(r).OfType<Microsoft.UI.Xaml.Shapes.Ellipse>().FirstOrDefault() is { } knob ? $"switch {(knob.Margin.Left > 0 ? "on" : "off")}" : "?";
+                        sb.AppendLine($"  y {y:0.#} h {r.ActualHeight}: {(caret ? "> " : "  ")}\"{t?.Text}\" {t?.FontSize} opacity {t?.Opacity}{tool} {trailing}{(r.IsEnabled ? "" : " (row disabled)")}{(r.Tag is SubmenuTag ? " submenu" : "")}");
+                    }
                 }
-                // Clicking a row body does not toggle; only the check area does.
+                Dump();
+                // Rows without a submenu: a click on the row shows / hides the item (and flips switches).
                 Invoke(rowsList[6]);
-                await Task.Delay(200);
-                sb.AppendLine($"row body click on 麦克风: Mic {Mic.Visibility}");
-                Invoke(Inner(rowsList[6])[^1]);
-                Invoke(Inner(rowsList[11])[^1]);
+                await Task.Delay(300);
+                sb.AppendLine($"row click on 麦克风: Mic {Mic.Visibility}");
+                Invoke(rowsList[6]);
+                await Task.Delay(300);
+                sb.AppendLine($"row click on 麦克风 again: Mic {Mic.Visibility}");
+                Invoke(rowsList[8]);
+                await Task.Delay(300);
+                sb.AppendLine($"row click on 保持窗口比例: lock button {AspectLockButton.Visibility}");
+                Invoke(rowsList[8]);
+                Invoke(rowsList[12]);
                 await Task.Delay(500);
-                sb.AppendLine($"after toggles: menu open {popup.IsOpen}, Mic {Mic.Visibility}, strip opacity {TitleStrip.Opacity}, caption fg {AppWindow.TitleBar.ButtonForegroundColor}, saved mask {Appearance.Settings.ConsoleTitleBarMask} low {Appearance.Settings.ConsoleLowContrastBar}");
+                sb.AppendLine($"after 低对比度 UI: menu open {popup.IsOpen}, card opacity {(VisualTreeHelper.GetParent(Descendants(child).OfType<Border>().First(x => x.Name == ConsoleMenuSurface.SurfaceName)) as UIElement)?.Opacity}, capsule opacity {Capsule.Opacity}, strip opacity {TitleStrip.Opacity}, caption fg {AppWindow.TitleBar.ButtonForegroundColor}, saved mask {Appearance.Settings.ConsoleTitleBarMask} low {Appearance.Settings.ConsoleLowContrastBar}");
+                Invoke(rowsList[12]);
+                // 位置调节: handles, and clicks pause.
+                Invoke(rowsList[13]);
+                await Task.Delay(400);
+                sb.AppendLine("位置调节 on:");
+                Dump();
+                Invoke(rowsList[6]);
+                Invoke(rowsList[4]);
+                await Task.Delay(500);
+                sb.AppendLine($"arrange: row clicks on 麦克风 / 会话模式: Mic {Mic.Visibility}, submenus open {VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Count - 1}");
+                Invoke(rowsList[13]);
+                await Task.Delay(300);
                 // Area 1: the 会话模式 row opens the session menu to its right.
                 Invoke(rowsList[4]);
                 await Task.Delay(700);
@@ -595,6 +623,44 @@ public sealed partial class ConsoleWindow
                 foreach (var sub in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) if (sub != popup) sub.IsOpen = false;
                 popup.IsOpen = false;
             }
+            // Saved orders put the bar buttons in place.
+            Appearance.Set(Appearance.Settings with { ConsoleTitleBarOrder = "Fps,Sas,VmName", ConsoleFullscreenBarOrder = "Screenshot,Sas" });
+            await Task.Delay(300);
+            sb.AppendLine($"title order Fps,Sas,VmName: {string.Join(" ", Actions.Children.OfType<FrameworkElement>().Select(e => e.Name))}");
+            sb.AppendLine($"capsule order Screenshot,Sas: {string.Join(" ", CapsuleTools.Children.OfType<FrameworkElement>().Select(e => e.Name))}");
+            Appearance.Set(Appearance.Settings with { ConsoleTitleBarOrder = null, ConsoleFullscreenBarOrder = null, ConsoleFullscreenBarMask = (int)ConsoleFullscreenBarItems.All });
+            OnFullscreen(Fullscreen, new RoutedEventArgs());
+            await Task.Delay(1200);
+            Capsule.Visibility = Visibility.Visible;
+            await Task.Delay(300);
+            string Box(FrameworkElement e) { var o = e.TransformToVisual(Capsule).TransformPoint(default); return $"{e.Name} x {o.X:0.#} w {e.ActualWidth:0.#} h {e.ActualHeight:0.#}"; }
+            sb.AppendLine($"capsule (all items): width {Capsule.ActualWidth:0.#} height {Capsule.ActualHeight:0.#}; pin rotate {(PinIcon.RenderTransform as RotateTransform)?.Angle} opacity {PinIcon.Opacity}");
+            foreach (var e in new FrameworkElement[] { Pin, CapsuleSwitcher }.Concat(CapsuleTools.Children.OfType<FrameworkElement>()).Append(LeaveFullscreen))
+                sb.AppendLine("  " + Box(e));
+            OnPin(Pin, new RoutedEventArgs());
+            await Task.Delay(200);
+            sb.AppendLine($"unpinned: pin rotate {(PinIcon.RenderTransform as RotateTransform)?.Angle} opacity {PinIcon.Opacity}");
+            OnPin(Pin, new RoutedEventArgs());
+            Capsule.Visibility = Visibility.Visible;
+            Appearance.Set(Appearance.Settings with { ConsoleFullscreenBarMask = null });
+            await Task.Delay(300);
+            sb.AppendLine($"capsule (default items): width {Capsule.ActualWidth:0.#}; name centre {CapsuleSwitcher.TransformToVisual(Capsule).TransformPoint(default).X + CapsuleSwitcher.ActualWidth / 2:0.#}");
+            ShowTitleBarMenu(new Windows.Foundation.Point(Capsule.TransformToVisual(Root).TransformPoint(default).X + 40, 30));
+            await Task.Delay(700);
+            foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot))
+            {
+                if (popup.Child is not FrameworkElement child) continue;
+                sb.AppendLine("capsule menu rows:");
+                foreach (var r in Descendants(child).OfType<StackPanel>().First(sp => sp.Children.Count > 10).Children.OfType<Button>())
+                {
+                    var icons = Descendants(r).OfType<ConsoleStrokeIcon>().ToList();
+                    var check = icons.FirstOrDefault(ic => ic.Kind == ConsoleIconKind.Check);
+                    sb.AppendLine($"  \"{Descendants(r).OfType<TextBlock>().FirstOrDefault()?.Text}\" check {(check == null ? "-" : check.Visibility == Visibility.Visible ? "on" : "off")}{(r.Tag is SubmenuTag ? " submenu" : "")}");
+                }
+                popup.IsOpen = false;
+            }
+            OnFullscreen(LeaveFullscreen, new RoutedEventArgs());
+            await Task.Delay(1000);
         }
         finally
         {

@@ -5,7 +5,7 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 internal enum ConsoleIconKind
 {
     None, Power, Play, Pause, Restart, Save, Speaker, SpeakerMute, Mic, MicOff, Keyboard, Screenshot,
-    Zoom, Desktop, Caret, CaretRight, Check, LockRatio, LockRatioOn, FullScreen, FullScreenExit, Moon, Sun, Pin, Info, OpenNew
+    Zoom, Desktop, Caret, CaretRight, Check, LockRatio, LockRatioOn, FullScreen, FullScreenExit, Moon, Sun, Pin, Info, OpenNew, Grip, More
 }
 
 internal static class ConsoleIconPaths
@@ -100,6 +100,12 @@ internal static class ConsoleIconPaths
             F("M 8.75,5 C 8.75,5.414 8.414,5.75 8,5.75 C 7.586,5.75 7.25,5.414 7.25,5 C 7.25,4.586 7.586,4.25 8,4.25 C 8.414,4.25 8.75,4.586 8.75,5 Z")],
         ConsoleIconKind.OpenNew => [
             S("M 6.909,2 L 3.636,2 C 3.202,2 2.786,2.172 2.479,2.479 C 2.172,2.786 2,3.202 2,3.636 L 2,12.364 C 2,12.798 2.172,13.214 2.479,13.521 C 2.786,13.828 3.202,14 3.636,14 L 12.364,14 C 12.798,14 13.214,13.828 13.521,13.521 C 13.828,13.214 14,12.798 14,12.364 L 14,9.091 M 9.636,2 L 14,2 M 14,2 L 14,6.364 M 14,2 L 8.5,7.5")],
+        // Drag handle (位置调节) and "more" (个性化), Figma 2.0 Flyouts Frame 17.
+        ConsoleIconKind.Grip => [S("M 13,5.5 L 3,5.5 M 13,10.5 L 3,10.5")],
+        ConsoleIconKind.More => [
+            F("M 4,8 C 4,8.552 3.552,9 3,9 C 2.448,9 2,8.552 2,8 C 2,7.448 2.448,7 3,7 C 3.552,7 4,7.448 4,8 Z"),
+            F("M 9,8 C 9,8.552 8.552,9 8,9 C 7.448,9 7,8.552 7,8 C 7,7.448 7.448,7 8,7 C 8.552,7 9,7.448 9,8 Z"),
+            F("M 14,8 C 14,8.552 13.552,9 13,9 C 12.448,9 12,8.552 12,8 C 12,7.448 12.448,7 13,7 C 13.552,7 14,7.448 14,8 Z")],
         _ => []
     };
 

@@ -86,15 +86,16 @@
                 <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
                 <ColumnDefinition x:Name="CaptionInset" Width="138"/>
             </Grid.ColumnDefinitions>
-            <Button x:Name="Switcher" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" MaxWidth="248" Padding="5,0" Margin="0,0,4,0"
-                    HorizontalContentAlignment="Stretch" Click="OnSwitcher">
-                <Grid ColumnSpacing="4">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Image x:Name="SwitchIcon" Width="16" Height="16"/>
-                    <TextBlock Grid.Column="1" x:Name="SwitchName" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                </Grid>
-            </Button>
+            <!-- The switcher sits in the same panel as the tools so 位置调节 can move it (ApplyBarOrder). -->
             <StackPanel x:Name="Actions" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <Button x:Name="Switcher" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" MaxWidth="248" Padding="5,0" Margin="0,0,2,0"
+                        HorizontalContentAlignment="Stretch" Click="OnSwitcher">
+                    <Grid ColumnSpacing="4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Image x:Name="SwitchIcon" Width="16" Height="16"/>
+                        <TextBlock Grid.Column="1" x:Name="SwitchName" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                </Button>
                 <Button x:Name="Power" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Width="48" Click="OnPrimaryPower"><local:ConsoleStrokeIcon x:Name="PowerIcon"/></Button>
                 <Button x:Name="SessionMode" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Padding="5,0" Click="OnSessionModeMenu">
                     <StackPanel Orientation="Horizontal" Spacing="0">
@@ -209,56 +210,64 @@
             <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Spacing="6" Orientation="Horizontal" IsHitTestVisible="False">
             </StackPanel>
             <feedback:FloatingNoticeBanner x:Name="Notice"/>
+            <!-- Figma 2.0/Fullscreen capsule: pin | VM name (centred) | tools + leave fullscreen, at least 300 wide.
+                 Right-click: the same display menu as the title bar (ShowTitleBarMenu). -->
             <Border x:Name="Capsule" Visibility="Collapsed" Height="32" Padding="6,0" Margin="0" VerticalAlignment="Top"
                     HorizontalAlignment="Center" CornerRadius="0,0,10,10" BorderThickness="1,0,1,1" BorderBrush="{ThemeResource ConsoleCapsuleBorder}" Background="{ThemeResource ConsoleCapsuleBackground}"
                     ContextRequested="OnCapsuleContextRequested">
-                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Grid MinWidth="286" ColumnSpacing="4" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <Button x:Name="Pin" Style="{StaticResource GlowTool}" Height="26" Width="26" CornerRadius="6" VerticalAlignment="Center" Click="OnPin">
-                        <local:ConsoleStrokeIcon Kind="Pin"/>
+                        <local:ConsoleStrokeIcon x:Name="PinIcon" Kind="Pin" RenderTransformOrigin="0.5,0.5"/>
                     </Button>
-                    <Button x:Name="CapsuleSwitcher" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Padding="6,0" CornerRadius="6" VerticalAlignment="Center" Click="OnSwitcher">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <TextBlock x:Name="CapsuleName" FontSize="13" MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <Button x:Name="CapsuleSwitcher" Grid.Column="1" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="32" Padding="5,0" CornerRadius="6" HorizontalAlignment="Center" VerticalAlignment="Center" Click="OnSwitcher">
+                        <TextBlock x:Name="CapsuleName" FontSize="13" MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    </Button>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <!-- The tools, in the order set with 位置调节 (ApplyBarOrder). -->
+                        <StackPanel x:Name="CapsuleTools" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
+                            <Button x:Name="CapsulePower" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="32" Width="48" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnPowerMenu">
+                                <local:ConsoleStrokeIcon x:Name="CapsulePowerIcon"/>
+                            </Button>
+                            <Button x:Name="CapsuleMode" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="32" Padding="5,0" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnSessionModeMenu">
+                                <StackPanel Orientation="Horizontal" Spacing="0">
+                                    <TextBlock x:Name="CapsuleModeLabel" FontSize="13" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="CapsuleResolution" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="32" Padding="5,0" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnResolutionMenu">
+                                <StackPanel Orientation="Horizontal" Spacing="0">
+                                    <TextBlock x:Name="CapsuleResolutionLabel" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="CapsuleZoom" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="32" Padding="5,0" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnZoomMenu">
+                                <StackPanel Orientation="Horizontal" Spacing="0">
+                                    <TextBlock x:Name="CapsuleZoomLabel" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="CapsuleAspect" Style="{StaticResource GlowTool}" Height="32" Width="32" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnAspectLock">
+                                <local:ConsoleStrokeIcon x:Name="CapsuleAspectIcon" Kind="LockRatio"/>
+                            </Button>
+                            <Button x:Name="CapsuleAudio" Style="{StaticResource GlowTool}" Height="32" Width="32" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnMute">
+                                <local:ConsoleStrokeIcon x:Name="CapsuleAudioIcon" Kind="Speaker"/>
+                            </Button>
+                            <Button x:Name="CapsuleMic" Style="{StaticResource GlowTool}" Height="32" Width="32" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnMicToggle">
+                                <local:ConsoleStrokeIcon x:Name="CapsuleMicIcon" Kind="MicOff"/>
+                            </Button>
+                            <Button x:Name="CapsuleSas" Style="{StaticResource GlowTool}" Height="32" Width="32" CornerRadius="6" VerticalAlignment="Center" Click="OnSas">
+                                <local:ConsoleStrokeIcon Kind="Keyboard"/>
+                            </Button>
+                            <Button x:Name="CapsuleScreenshot" Style="{StaticResource GlowTool}" Height="32" Width="32" CornerRadius="6" VerticalAlignment="Center" Click="OnScreenshot">
+                                <local:ConsoleStrokeIcon Kind="Screenshot"/>
+                            </Button>
+                            <Button x:Name="CapsuleFps" Style="{StaticResource GlowTool}" Height="32" Padding="6,0" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnFpsToggle">
+                                <TextBlock x:Name="CapsuleFpsLabel" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+                            </Button>
                         </StackPanel>
-                    </Button>
-                    <Border x:Name="CapsuleSep" Width="1" Height="16" Margin="2,0" VerticalAlignment="Center" Background="{ThemeResource ConsoleCapsuleSeparator}"/>
-                    <Button x:Name="CapsulePower" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Width="26" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnPowerMenu">
-                        <local:ConsoleStrokeIcon x:Name="CapsulePowerIcon"/>
-                    </Button>
-                    <Button x:Name="CapsuleMode" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Padding="5,0" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnSessionModeMenu">
-                        <StackPanel Orientation="Horizontal" Spacing="0">
-                            <TextBlock x:Name="CapsuleModeLabel" FontSize="13" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="CapsuleResolution" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Padding="5,0" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnResolutionMenu">
-                        <StackPanel Orientation="Horizontal" Spacing="0">
-                            <TextBlock x:Name="CapsuleResolutionLabel" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="CapsuleZoom" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="26" Padding="5,0" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnZoomMenu">
-                        <StackPanel Orientation="Horizontal" Spacing="0">
-                            <TextBlock x:Name="CapsuleZoomLabel" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="CapsuleAudio" Style="{StaticResource GlowTool}" Height="26" Width="26" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnMute">
-                        <local:ConsoleStrokeIcon x:Name="CapsuleAudioIcon" Kind="Speaker"/>
-                    </Button>
-                    <Button x:Name="CapsuleMic" Style="{StaticResource GlowTool}" Height="26" Width="26" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnMicToggle">
-                        <local:ConsoleStrokeIcon x:Name="CapsuleMicIcon" Kind="MicOff"/>
-                    </Button>
-                    <Button x:Name="CapsuleSas" Style="{StaticResource GlowTool}" Height="26" Width="26" CornerRadius="6" VerticalAlignment="Center" Click="OnSas">
-                        <local:ConsoleStrokeIcon Kind="Keyboard"/>
-                    </Button>
-                    <Button x:Name="CapsuleScreenshot" Style="{StaticResource GlowTool}" Height="26" Width="26" CornerRadius="6" VerticalAlignment="Center" Click="OnScreenshot">
-                        <local:ConsoleStrokeIcon Kind="Screenshot"/>
-                    </Button>
-                    <Button x:Name="CapsuleFps" Style="{StaticResource GlowTool}" Height="26" Padding="6,0" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnFpsToggle">
-                        <TextBlock x:Name="CapsuleFpsLabel" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
-                    </Button>
-                    <Button x:Name="LeaveFullscreen" Style="{StaticResource GlowTool}" Height="26" Width="26" CornerRadius="6" VerticalAlignment="Center" Click="OnFullscreen">
-                        <local:ConsoleStrokeIcon Kind="FullScreenExit"/>
-                    </Button>
-                </StackPanel>
+                        <Button x:Name="LeaveFullscreen" Style="{StaticResource GlowTool}" Height="26" Width="26" CornerRadius="6" VerticalAlignment="Center" Click="OnFullscreen">
+                            <local:ConsoleStrokeIcon Kind="FullScreenExit"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
             </Border>
         </Grid>
         <!-- Figma 2.0/Notice: a short confirmation (13) centred at the top of the picture (ShowToolNotice). -->

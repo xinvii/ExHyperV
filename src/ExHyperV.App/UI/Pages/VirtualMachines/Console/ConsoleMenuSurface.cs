@@ -16,6 +16,8 @@ internal static class ConsoleMenuSurface
     // Blur 16 reaches 16 past the card; with the 8 px drop that is 8 above, 16 at the sides, 24 below.
     internal static readonly Thickness ShadowMargin = new(16, 8, 16, 24);
     internal const string SurfaceName = "ConsoleMenuSurface";
+    // Low-contrast UI (appearance setting, kept current by the console windows): menus at 70%.
+    internal static bool LowContrast { get; set; }
 
     internal static FrameworkElement Wrap(UIElement content, ElementTheme theme)
     {
@@ -33,7 +35,13 @@ internal static class ConsoleMenuSurface
         // Shadow source: the card's rounded shape, hidden under the card itself.
         var shape = new Rectangle { RadiusX = 8, RadiusY = 8, Fill = background, IsHitTestVisible = false };
         var host = new Grid { IsHitTestVisible = false };
-        var root = new Grid { Margin = ShadowMargin, RequestedTheme = theme };
+        // Low-contrast UI: console menus at 70% too.
+        var root = new Grid
+        {
+            Margin = ShadowMargin,
+            RequestedTheme = theme,
+            Opacity = LowContrast ? ConsoleWindow.LowContrastOpacity : 1
+        };
         root.Children.Add(host);
         root.Children.Add(shape);
         root.Children.Add(surface);

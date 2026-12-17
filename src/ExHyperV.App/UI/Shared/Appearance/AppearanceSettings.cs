@@ -19,9 +19,12 @@ internal sealed partial record AppearanceSettings
 
     [System.Text.Json.Serialization.JsonIgnore]
     public ConsoleTitleBarItems TitleBarItems =>
-        ConsoleTitleBarMask.HasValue
-            ? (ConsoleTitleBarItems)(ConsoleTitleBarMask.Value & (int)ConsoleTitleBarItems.All)
-            : ConsoleTitleBarItems.All;
+        ConsoleTitleBarMask is not { } mask ? ConsoleTitleBarItems.All
+        : (ConsoleTitleBarItems)(mask & (int)ConsoleTitleBarItems.All)
+            | ((mask & TitleBarMaskV2) == 0 ? ConsoleTitleBarItems.AspectLock : ConsoleTitleBarItems.None);
+
+    // Marks a title-bar mask saved once AspectLock could be hidden (older masks show it).
+    internal const int TitleBarMaskV2 = 1 << 30;
 
     internal static string NormalizePowerAction(string? value)
         => string.Equals(value, "Save", StringComparison.OrdinalIgnoreCase) ? "Save" : "Shutdown";

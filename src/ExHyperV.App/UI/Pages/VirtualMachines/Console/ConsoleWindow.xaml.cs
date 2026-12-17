@@ -65,7 +65,7 @@ public sealed partial class ConsoleWindow : Window
             AspectLockButton, Audio, Mic, Sas, Fps, Screenshot, ThemeToggle, Fullscreen,
             Pin, CapsuleAudio, CapsuleMic, CapsuleSas, CapsuleFps, CapsuleScreenshot, LeaveFullscreen,
             Switcher, Power, Resolution, Zoom, SessionMode,
-            CapsuleSwitcher, CapsulePower, CapsuleResolution, CapsuleZoom, CapsuleMode]);
+            CapsuleSwitcher, CapsulePower, CapsuleResolution, CapsuleZoom, CapsuleMode, CapsuleAspect]);
         windowHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         userResizeWatch = new ConsoleUserResizeWatch(windowHwnd, OnUserResizedWindow) { CaptionRightClick = OnCaptionRightClick };
         ExtendsContentIntoTitleBar = true;
@@ -703,16 +703,19 @@ public sealed partial class ConsoleWindow : Window
         if (CaptionInset.Width.Value != inset) CaptionInset.Width = new GridLength(inset);
         const double MinDragDip = 56;
         double trailing = TrailingActions.ActualWidth;
+        // The switcher sits in Actions (so 位置调节 can move it): leave it out of the tools' width, or its
+        // own MaxWidth below would depend on itself.
+        double tools = Math.Max(0, Actions.ActualWidth - (Switcher.Visibility == Visibility.Visible ? Switcher.ActualWidth + Switcher.Margin.Right + Actions.Spacing : 0));
         if (Actions.ActualWidth > 0)
         {
             // The switcher hugs its content; reserve its current width, at most 96 DIP.
             double switcherDip = Math.Min(96, Switcher.ActualWidth > 0 ? Switcher.ActualWidth : 96);
-            double minClientDip = Math.Max(760, Math.Ceiling(switcherDip + Actions.ActualWidth + trailing + inset + MinDragDip + 16));
+            double minClientDip = Math.Max(760, Math.Ceiling(switcherDip + tools + trailing + inset + MinDragDip + 16));
             int frameW = AppWindow.Size.Width >= AppWindow.ClientSize.Width ? AppWindow.Size.Width - AppWindow.ClientSize.Width : 0;
             int minOuterPx = (int)Math.Ceiling(minClientDip * scale) + frameW;
             SetPreferredMinimumSize(minOuterPx);
         }
-        double limit = Math.Clamp(Root.ActualWidth - inset - Actions.ActualWidth - trailing - MinDragDip - 16, 96, 248);
+        double limit = Math.Clamp(Root.ActualWidth - inset - tools - trailing - MinDragDip - 16, 96, 248);
         if (Switcher.MaxWidth != limit) Switcher.MaxWidth = limit;
         var end = Actions.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(Actions.ActualWidth, 0));
         int topPx = (int)Math.Round(1 * scale);
