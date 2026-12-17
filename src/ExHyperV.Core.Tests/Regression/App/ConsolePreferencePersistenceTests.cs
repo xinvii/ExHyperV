@@ -51,6 +51,58 @@ public sealed class ConsolePreferencePersistenceTests
         Assert.AreEqual(new VmConsolePreference(), RoundTrip(next).GetVmConsolePreference(vmB));
     }
 
+    // Regression: the load-time normalisation (and the copy made on every per-VM write) only kept the
+    // original eight fields, so resolution, zoom, session, theme and bounds were lost after a restart.
+    [TestMethod]
+    public void ConsoleWindowStateSurvivesLoadNormalisationAndOtherVmWrites()
+    {
+        var vmA = Guid.NewGuid();
+        var vmB = Guid.NewGuid();
+        var expected = new VmConsolePreference
+        {
+            DisplayAuto = false,
+            DisplayWidth = 2560,
+            DisplayHeight = 1440,
+            Zoom = 150,
+            LastConsoleSession = ConsoleSessionMode.RdpEnhanced,
+            WindowTheme = "Light",
+            WindowX = -1200,
+            WindowY = 80,
+            WindowWidth = 1100,
+            WindowHeight = 700,
+            WindowMaximized = true
+        };
+        var written = new AppearanceSettings().WithVmConsole(vmA, _ => expected);
+
+        // What AppearanceSettings.Load applies to the file's map.
+        var loaded = RoundTrip(written);
+        loaded = loaded with
+        {
+            VmConsolePreferences = AppearanceSettings.NormalizeVmConsolePreferences(loaded.VmConsolePreferences, allowExternal: true)
+        };
+        Assert.AreEqual(expected, loaded.GetVmConsolePreference(vmA));
+
+        // Saving another VM's options copies the whole map; vmA must keep its state.
+        var afterOther = loaded.WithVmConsoleAspectLocked(vmB, true).WithVmConsole(vmB, p => p with { WindowTheme = "Dark" });
+        Assert.AreEqual(expected, RoundTrip(afterOther).GetVmConsolePreference(vmA));
+
+        // An entry holding only console window state is kept; invalid values are dropped.
+        var onlyTheme = new AppearanceSettings().WithVmConsole(vmA, p => p with { WindowTheme = "Dark", Zoom = 999, LastConsoleSession = (ConsoleSessionMode)42 });
+        var normalised = AppearanceSettings.NormalizeVmConsolePreferences(onlyTheme.VmConsolePreferences, allowExternal: true);
+        Assert.IsNotNull(normalised);
+        var kept = normalised.Values.Single();
+        Assert.AreEqual("Dark", kept.WindowTheme);
+        Assert.IsNull(kept.Zoom);
+        Assert.IsNull(kept.LastConsoleSession);
+    }
+
+    [TestMethod]
+    public void CapsulePinStateRoundTrips()
+    {
+        Assert.IsFalse(new AppearanceSettings().ConsoleCapsuleUnpinned);
+        Assert.IsTrue(RoundTrip(new AppearanceSettings() with { ConsoleCapsuleUnpinned = true }).ConsoleCapsuleUnpinned);
+    }
+
     [TestMethod]
     public void UnchangedConsoleStateDoesNotCreateNewSettings()
     {

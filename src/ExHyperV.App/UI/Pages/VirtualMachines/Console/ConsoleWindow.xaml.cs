@@ -82,6 +82,7 @@ public sealed partial class ConsoleWindow : Window
         L10n.LanguageChanged += OnLanguage;
         Root.RequestedTheme = Appearance.Settings.Theme;
         ApplySavedWindowTheme();
+        pinned = !Appearance.Settings.ConsoleCapsuleUnpinned;
         SyncNativeTheme();
         SyncCaptionButtons();
         TitleStrip.PointerEntered += (_, _) => HandlePointerLeftSurface();
@@ -1074,6 +1075,8 @@ public sealed partial class ConsoleWindow : Window
     private void OnPin(object sender, RoutedEventArgs args)
     {
         pinned = !pinned;
+        if (Appearance.Settings.ConsoleCapsuleUnpinned == pinned)
+            PersistSetting(Appearance.Settings with { ConsoleCapsuleUnpinned = !pinned });
         capsuleTimer.Stop();
         if (!pinned) capsuleTimer.Start();
         Render();

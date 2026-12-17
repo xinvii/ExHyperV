@@ -113,6 +113,8 @@ internal sealed partial record AppearanceSettings
     public string? ConsoleTitleBarOrder { get; init; }
     public string? ConsoleFullscreenBarOrder { get; init; }
     public bool ConsoleLowContrastBar { get; init; }
+    // Fullscreen capsule pin, kept across runs (absent / false = pinned, the default).
+    public bool ConsoleCapsuleUnpinned { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, VmConsolePreference>? VmConsolePreferences { get; init; }
@@ -289,9 +291,20 @@ internal sealed partial record AppearanceSettings
                 : null;
             ConsoleEnhancedQuality? quality = rawValue.EnhancedQuality is { } q && Enum.IsDefined(q) ? q : null;
             bool hasLastSize = rawValue.LastDisplayWidth is > 0 && rawValue.LastDisplayHeight is > 0;
+            // Console window state (resolution, zoom, session, theme, bounds): keep every valid value.
+            bool hasFixedSize = rawValue.DisplayWidth is > 0 && rawValue.DisplayHeight is > 0;
+            int? zoom = rawValue.Zoom is >= 0 and <= 400 ? rawValue.Zoom : null;
+            ConsoleSessionMode? lastSession = rawValue.LastConsoleSession is { } ls && Enum.IsDefined(ls)
+                ? (!allowExternal && ls == ConsoleSessionMode.External ? ConsoleSessionMode.RdpBasic : ls)
+                : null;
+            string? windowTheme = rawValue.WindowTheme is "Light" or "Dark" ? rawValue.WindowTheme : null;
+            bool hasBounds = rawValue.WindowX.HasValue && rawValue.WindowY.HasValue &&
+                rawValue.WindowWidth is > 0 && rawValue.WindowHeight is > 0;
             if (!rawValue.AutoOpenConsole.HasValue && !mode.HasValue && !quality.HasValue &&
                 !rawValue.AudioMuted.HasValue && !rawValue.MicrophoneEnabled.HasValue &&
-                !rawValue.AspectLocked.HasValue && !hasLastSize) continue;
+                !rawValue.AspectLocked.HasValue && !hasLastSize &&
+                !rawValue.DisplayAuto.HasValue && !hasFixedSize && !zoom.HasValue && !lastSession.HasValue &&
+                windowTheme == null && !hasBounds && !rawValue.WindowMaximized.HasValue) continue;
             result ??= new Dictionary<string, VmConsolePreference>(StringComparer.OrdinalIgnoreCase);
             result[FormatVmPreferenceKey(vmId)] = new VmConsolePreference
             {
@@ -302,7 +315,18 @@ internal sealed partial record AppearanceSettings
                 MicrophoneEnabled = rawValue.MicrophoneEnabled,
                 AspectLocked = rawValue.AspectLocked,
                 LastDisplayWidth = hasLastSize ? rawValue.LastDisplayWidth : null,
-                LastDisplayHeight = hasLastSize ? rawValue.LastDisplayHeight : null
+                LastDisplayHeight = hasLastSize ? rawValue.LastDisplayHeight : null,
+                DisplayAuto = rawValue.DisplayAuto,
+                DisplayWidth = hasFixedSize ? rawValue.DisplayWidth : null,
+                DisplayHeight = hasFixedSize ? rawValue.DisplayHeight : null,
+                Zoom = zoom,
+                LastConsoleSession = lastSession,
+                WindowTheme = windowTheme,
+                WindowX = hasBounds ? rawValue.WindowX : null,
+                WindowY = hasBounds ? rawValue.WindowY : null,
+                WindowWidth = hasBounds ? rawValue.WindowWidth : null,
+                WindowHeight = hasBounds ? rawValue.WindowHeight : null,
+                WindowMaximized = rawValue.WindowMaximized
             };
         }
         return result;
