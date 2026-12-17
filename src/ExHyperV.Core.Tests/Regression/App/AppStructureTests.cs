@@ -448,6 +448,21 @@ public sealed class AppStructureTests
         }
     }
 
+    // Regression: foreach over DisplayArea.FindAll() throws InvalidCastException, which made a console window
+    // with saved bounds fail to open and stay half-initialised (saved options not applied).
+    [TestMethod]
+    public void ConsoleRestoreBounds_NeverEnumeratesDisplaysWithForeachAndCannotAbortOpen()
+    {
+        string console = Path.Combine(FindAppDirectory(), "UI", "Pages", "VirtualMachines", "Console");
+        string placement = File.ReadAllText(Path.Combine(console, "ConsoleWindow.Placement.cs"));
+        string window = File.ReadAllText(Path.Combine(console, "ConsoleWindow.xaml.cs"));
+        Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(placement, @"foreach\s*\([^)]*DisplayArea\.FindAll\(\)"),
+            "Read DisplayArea.FindAll() by Count and index; enumerating it throws InvalidCastException.");
+        Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(window,
+            @"try\s*\{\s*window\.RestoreSavedBounds\(\);\s*\}\s*catch"),
+            "A failed bounds restore must not abort opening the console window.");
+    }
+
     [TestMethod]
     public void MainWindowClose_ChecksHostPagePrepareCloseAndBusyConfirmation()
     {

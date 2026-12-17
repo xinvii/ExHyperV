@@ -21,17 +21,9 @@ public sealed partial class ConsoleWindow
             saved.WindowWidth is not { } width || saved.WindowHeight is not { } height || width <= 0 || height <= 0)
             return;
 
-        var areas = new List<ConsoleWindowRect>();
-        int primaryIndex = 0;
-        var primaryId = DisplayArea.Primary?.DisplayId.Value;
-        foreach (var display in DisplayArea.FindAll())
-        {
-            var work = display.WorkArea;
-            if (display.DisplayId.Value == primaryId) primaryIndex = areas.Count;
-            areas.Add(new ConsoleWindowRect(work.X, work.Y, work.X + work.Width, work.Y + work.Height));
-        }
-
         var rect = new ConsoleWindowRect(x, y, x + width, y + height);
+        var (areas, primaryIndex) = DisplayWorkAreas(rect);
+        if (areas.Count == 0) return;
         // Aspect lock on: match the last guest picture's ratio at the saved width.
         if (Appearance.Settings.GetConsoleAspectLocked(vm.Id) && Appearance.Settings.GetConsoleLastDisplaySize(vm.Id) is { } last)
         {
@@ -57,6 +49,43 @@ public sealed partial class ConsoleWindow
         restoredBounds = rect;
         restoredFromSettings = true;
         if (saved.WindowMaximized == true) windowed.Maximize();
+    }
+
+    // Work areas of all displays and the primary's index. Enumerating DisplayArea.FindAll() with foreach
+    // throws InvalidCastException (its projected list cannot be cast to IIterable), so read it by count
+    // and index; if even that fails, fall back to the display nearest the saved bounds.
+    private static (List<ConsoleWindowRect> Areas, int PrimaryIndex) DisplayWorkAreas(ConsoleWindowRect saved)
+    {
+        static ConsoleWindowRect Work(DisplayArea display) =>
+            new(display.WorkArea.X, display.WorkArea.Y, display.WorkArea.X + display.WorkArea.Width, display.WorkArea.Y + display.WorkArea.Height);
+        var areas = new List<ConsoleWindowRect>();
+        int primaryIndex = 0;
+        try
+        {
+            var primaryId = DisplayArea.Primary?.DisplayId.Value;
+            var displays = DisplayArea.FindAll();
+            for (int i = 0; i < displays.Count; i++)
+            {
+                var display = displays[i];
+                if (display.DisplayId.Value == primaryId) primaryIndex = areas.Count;
+                areas.Add(Work(display));
+            }
+            return (areas, primaryIndex);
+        }
+        catch (Exception error)
+        {
+            ExHyperV.App.Diagnostics.AppDiagnostics.Failure("Console", "DisplayEnumerationFailed", error);
+        }
+        try
+        {
+            var nearest = DisplayArea.GetFromRect(new RectInt32(saved.Left, saved.Top, saved.Width, saved.Height), DisplayAreaFallback.Primary);
+            if (nearest != null) return ([Work(nearest)], 0);
+        }
+        catch (Exception error)
+        {
+            ExHyperV.App.Diagnostics.AppDiagnostics.Failure("Console", "DisplayLookupFailed", error);
+        }
+        return ([], 0);
     }
 
     // After BeginMonitoring (which resets the window fit): the restored size counts as the user's.

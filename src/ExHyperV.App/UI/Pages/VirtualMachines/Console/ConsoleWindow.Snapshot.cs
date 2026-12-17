@@ -659,6 +659,8 @@ public sealed partial class ConsoleWindow
                 }
                 popup.IsOpen = false;
             }
+            var (displays, primary) = DisplayWorkAreas(new ConsoleWindowRect(0, 0, 800, 600));
+            sb.AppendLine($"displays: {displays.Count} primary {primary} first {(displays.Count > 0 ? displays[0].ToString() : "-")}");
             // Auto hide / show animation (unpinned).
             OnPin(Pin, new RoutedEventArgs());
             capsuleTimer.Stop();

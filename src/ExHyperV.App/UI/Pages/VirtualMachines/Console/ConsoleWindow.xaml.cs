@@ -220,7 +220,15 @@ public sealed partial class ConsoleWindow : Window
                     autoStartWhenStopped = autoStartIfStopped
                 };
                 WindowsByVm.Add(target.Id, window);
-                window.RestoreSavedBounds();
+                try
+                {
+                    window.RestoreSavedBounds();
+                }
+                catch (Exception error)
+                {
+                    // A failed placement must not leave a half-opened window registered for this VM.
+                    ExHyperV.App.Diagnostics.AppDiagnostics.Failure("Console", "RestoreBoundsFailed", error);
+                }
                 window.Activate();
                 if (autoStartIfStopped)
                     SingleInstanceCoordinator.BringWindowToFront(window.windowHwnd);
