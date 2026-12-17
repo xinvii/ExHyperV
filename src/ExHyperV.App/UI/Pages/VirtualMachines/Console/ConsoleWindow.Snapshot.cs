@@ -579,20 +579,51 @@ public sealed partial class ConsoleWindow
                 await Task.Delay(300);
                 sb.AppendLine($"row click on 保持窗口比例: lock button {AspectLockButton.Visibility}");
                 Invoke(rowsList[8]);
+                // 个性化 submenu.
                 Invoke(rowsList[12]);
-                await Task.Delay(500);
-                sb.AppendLine($"after 低对比度 UI: menu open {popup.IsOpen}, card opacity {(VisualTreeHelper.GetParent(Descendants(child).OfType<Border>().First(x => x.Name == ConsoleMenuSurface.SurfaceName)) as UIElement)?.Opacity}, capsule opacity {Capsule.Opacity}, strip opacity {TitleStrip.Opacity}, caption fg {AppWindow.TitleBar.ButtonForegroundColor}, saved mask {Appearance.Settings.ConsoleTitleBarMask} low {Appearance.Settings.ConsoleLowContrastBar}");
-                Invoke(rowsList[12]);
-                // 位置调节: handles, and clicks pause.
-                Invoke(rowsList[13]);
+                await Task.Delay(700);
+                var personal = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).FirstOrDefault(x => x != popup);
+                var personalRows = personal == null ? [] : Descendants(personal.Child).OfType<StackPanel>().First().Children.OfType<Button>().ToList();
+                var personalCard = personal == null ? null : Descendants(personal.Child).OfType<Border>().First(x => x.Name == ConsoleMenuSurface.SurfaceName);
+                void DumpPersonal()
+                {
+                    foreach (var r in personalRows)
+                    {
+                        var tb = Descendants(r).OfType<TextBlock>().Select(t => t.Text).ToList();
+                        var knob = Descendants(r).OfType<Microsoft.UI.Xaml.Shapes.Ellipse>().FirstOrDefault();
+                        string trail = knob != null ? $"switch {(knob.Margin.Left > 0 ? "on" : "off")}" : Descendants(r).OfType<ConsoleStrokeIcon>().Any(ic => ic.Kind == ConsoleIconKind.More) ? "more" : "?";
+                        sb.AppendLine($"    \"{string.Join("\" \"", tb)}\" {trail}{(r.IsEnabled ? "" : " (row disabled)")}");
+                    }
+                }
+                var mainRect = popup.Child.TransformToVisual(Root).TransformBounds(new Windows.Foundation.Rect(0, 0, ((FrameworkElement)popup.Child).ActualWidth, ((FrameworkElement)popup.Child).ActualHeight));
+                sb.AppendLine($"个性化 submenu: open {personal?.IsOpen}, parent open {popup.IsOpen}, rows {personalRows.Count}");
+                DumpPersonal();
+                string Effects() => $"strip content {TitleStrip.Children.OfType<UIElement>().First().Opacity:0.##} strip fill {(TitleStrip.Background as SolidColorBrush)?.Opacity:0.##}, capsule content {Capsule.Child.Opacity:0.##} fill {(Capsule.Background as SolidColorBrush)?.Opacity:0.##}, menu content {personalCard?.Child.Opacity:0.##} menu fill {((VisualTreeHelper.GetParent(personalCard) as Panel)?.Children.OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().FirstOrDefault()?.Fill as SolidColorBrush)?.Opacity:0.##}, caption fg {AppWindow.TitleBar.ButtonForegroundColor}";
+                sb.AppendLine($"  defaults: {Effects()}");
+                Invoke(personalRows[0]);
+                Invoke(personalRows[1]);
                 await Task.Delay(400);
-                sb.AppendLine("位置调节 on:");
+                sb.AppendLine($"  text + background switched on: {Effects()}");
+                DumpPersonal();
+                // Wheel steps go through the same change as the rows (value + switch on), checked live:
+                Appearance.Set(Appearance.Settings with { ConsoleTextOpacity = 5, ConsoleBackgroundOpacity = 0 });
+                await Task.Delay(300);
+                sb.AppendLine($"  text 5 (clamped to {Appearance.Settings.TextOpacityPercent}) background 0: {Effects()}");
+                Invoke(personalRows[0]);
+                Invoke(personalRows[1]);
+                await Task.Delay(300);
+                sb.AppendLine($"  switched off again: {Effects()}");
+                // 控件位置调节 from the submenu: handles in the main menu, clicks pause; the submenu still opens.
+                Invoke(personalRows[3]);
+                await Task.Delay(400);
+                sb.AppendLine("控件位置调节 on:");
                 Dump();
                 Invoke(rowsList[6]);
-                Invoke(rowsList[4]);
-                await Task.Delay(500);
-                sb.AppendLine($"arrange: row clicks on 麦克风 / 会话模式: Mic {Mic.Visibility}, submenus open {VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Count - 1}");
-                Invoke(rowsList[13]);
+                await Task.Delay(300);
+                sb.AppendLine($"arrange: row click on 麦克风: Mic {Mic.Visibility}");
+                Invoke(personalRows[3]);
+                await Task.Delay(300);
+                foreach (var sub in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) if (sub != popup) sub.IsOpen = false;
                 await Task.Delay(300);
                 // Area 1: the 会话模式 row opens the session menu to its right.
                 Invoke(rowsList[4]);
@@ -676,17 +707,18 @@ public sealed partial class ConsoleWindow
             await Task.Delay(500);
             sb.AppendLine($"capsule show: done {Frame()}");
             // 全屏顶栏展现延迟: pointer resting at the top edge shows the capsule only after 3 s.
-            Appearance.Set(Appearance.Settings with { ConsoleCapsuleRevealDelay = true });
+            Appearance.Set(Appearance.Settings with { ConsoleRevealDelayOn = true, ConsoleRevealDelayTenths = 30 });
             capsuleTimer.Stop();
             AnimateCapsule(false);
             await Task.Delay(400);
             lastRootPointerY = 0;
+            capsuleRevealTimer.Interval = Appearance.Settings.ConsoleRevealDelay;
             capsuleRevealTimer.Start();
             await Task.Delay(1500);
             sb.AppendLine($"reveal delay: at 1.5 s {Capsule.Visibility} timer {capsuleRevealTimer.IsEnabled} fullscreen {fullscreen} pinned {pinned} y {lastRootPointerY}");
             await Task.Delay(2000);
             sb.AppendLine($"reveal delay: at 3.5 s {Capsule.Visibility}");
-            Appearance.Set(Appearance.Settings with { ConsoleCapsuleRevealDelay = false });
+            Appearance.Set(Appearance.Settings with { ConsoleRevealDelayOn = true, ConsoleRevealDelayTenths = 10 });
             OnPin(Pin, new RoutedEventArgs());
             OnFullscreen(LeaveFullscreen, new RoutedEventArgs());
             await Task.Delay(1000);

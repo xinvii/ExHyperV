@@ -4024,8 +4024,11 @@
   <data name="Console_TitleItem_Theme" xml:space="preserve"><value>窗口主题</value></data>
   <data name="Console_LowContrastBar" xml:space="preserve"><value>低对比度 UI</value></data>
   <data name="Console_CapsuleRevealDelay" xml:space="preserve"><value>全屏顶栏展现延迟</value></data>
+  <data name="Console_TextOpacity" xml:space="preserve"><value>文字图标透明度</value></data>
+  <data name="Console_BackgroundOpacity" xml:space="preserve"><value>背景透明度</value></data>
+  <data name="Console_MoreSettings" xml:space="preserve"><value>更多设置</value></data>
   <data name="Console_TitleItem_AspectLock" xml:space="preserve"><value>保持窗口比例</value></data>
-  <data name="Console_ArrangeItems" xml:space="preserve"><value>位置调节</value></data>
+  <data name="Console_ArrangeItems" xml:space="preserve"><value>控件位置调节</value></data>
   <data name="Console_Personalize" xml:space="preserve"><value>个性化</value></data>
   <data name="Console_TitleItem_VmName" xml:space="preserve"><value>虚拟机</value></data>
   <data name="Console_FsItem_VmName" xml:space="preserve"><value>虚拟机名称</value></data>

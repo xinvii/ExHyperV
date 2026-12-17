@@ -4023,8 +4023,11 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Console_TitleItem_Theme" xml:space="preserve"><value>Window theme</value></data>
   <data name="Console_LowContrastBar" xml:space="preserve"><value>Low-contrast UI</value></data>
   <data name="Console_CapsuleRevealDelay" xml:space="preserve"><value>Fullscreen bar reveal delay</value></data>
+  <data name="Console_TextOpacity" xml:space="preserve"><value>Text and icon opacity</value></data>
+  <data name="Console_BackgroundOpacity" xml:space="preserve"><value>Background opacity</value></data>
+  <data name="Console_MoreSettings" xml:space="preserve"><value>More settings</value></data>
   <data name="Console_TitleItem_AspectLock" xml:space="preserve"><value>Keep window aspect ratio</value></data>
-  <data name="Console_ArrangeItems" xml:space="preserve"><value>Arrange items</value></data>
+  <data name="Console_ArrangeItems" xml:space="preserve"><value>Arrange controls</value></data>
   <data name="Console_Personalize" xml:space="preserve"><value>Personalization</value></data>
   <data name="Console_TitleItem_VmName" xml:space="preserve"><value>Virtual machine</value></data>
   <data name="Console_FsItem_VmName" xml:space="preserve"><value>Virtual machine name</value></data>

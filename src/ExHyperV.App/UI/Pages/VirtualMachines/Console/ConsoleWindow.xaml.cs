@@ -31,7 +31,7 @@ public sealed partial class ConsoleWindow : Window
     private readonly OverlappedPresenter windowed;
     private readonly DispatcherTimer capsuleTimer = new() { Interval = TimeSpan.FromMilliseconds(1200) };
     // 全屏顶栏展现延迟 on: the pointer has to stay at the top edge this long before the capsule shows.
-    private readonly DispatcherTimer capsuleRevealTimer = new() { Interval = AppearanceSettings.CapsuleRevealDelayDuration };
+    private readonly DispatcherTimer capsuleRevealTimer = new();
     private const double CapsuleRevealEdge = 8;
     private double lastRootPointerY = double.MaxValue;
     private Task switchWork = Task.CompletedTask;
@@ -896,13 +896,14 @@ public sealed partial class ConsoleWindow : Window
         var dimmed = Key("ConsoleChromeForegroundDisabled");
         byte Mix(byte over, byte under) => (byte)Math.Round((over * dimmed.A + under * (255 - dimmed.A)) / 255.0);
         var inactive = Windows.UI.Color.FromArgb(255, Mix(dimmed.R, background.R), Mix(dimmed.G, background.G), Mix(dimmed.B, background.B));
-        if (Appearance.Settings.ConsoleLowContrastBar)
+        double text = Appearance.Settings.ConsoleTextOpacityFactor;
+        if (text < 1)
         {
-            // Low-contrast bar: the caption glyphs at 70% as well, flattened over the strip like the rest.
+            // 文字图标透明度: the caption glyphs at that opacity too, flattened over the strip like the rest.
             Windows.UI.Color Fade(Windows.UI.Color c) => Windows.UI.Color.FromArgb(255,
-                (byte)Math.Round(c.R * LowContrastOpacity + background.R * (1 - LowContrastOpacity)),
-                (byte)Math.Round(c.G * LowContrastOpacity + background.G * (1 - LowContrastOpacity)),
-                (byte)Math.Round(c.B * LowContrastOpacity + background.B * (1 - LowContrastOpacity)));
+                (byte)Math.Round(c.R * text + background.R * (1 - text)),
+                (byte)Math.Round(c.G * text + background.G * (1 - text)),
+                (byte)Math.Round(c.B * text + background.B * (1 - text)));
             foreground = Fade(foreground);
             inactive = Fade(inactive);
         }
@@ -1107,7 +1108,7 @@ public sealed partial class ConsoleWindow : Window
         if (show ? Capsule.Visibility == Visibility.Visible && !capsuleHiding
                  : Capsule.Visibility != Visibility.Visible || capsuleHiding) return;
         capsuleAnimation?.Stop();
-        double opacity = Appearance.Settings.ConsoleLowContrastBar ? LowContrastOpacity : 1;
+        const double opacity = 1; // 个性化 opacities sit on the capsule's fill and content
         if (Capsule.RenderTransform is not TranslateTransform move)
             Capsule.RenderTransform = move = new TranslateTransform();
         double rise = Capsule.ActualHeight > 0 ? Capsule.ActualHeight : 32;
@@ -1160,7 +1161,7 @@ public sealed partial class ConsoleWindow : Window
         capsuleAnimation = null;
         capsuleHiding = false;
         if (Capsule.RenderTransform is TranslateTransform move) move.Y = 0;
-        Capsule.Opacity = Appearance.Settings.ConsoleLowContrastBar ? LowContrastOpacity : 1;
+        Capsule.Opacity = 1;
     }
 
     private void OnRootPointerMoved(object sender, PointerRoutedEventArgs e)
@@ -1169,10 +1170,14 @@ public sealed partial class ConsoleWindow : Window
         double y = e.GetCurrentPoint(Root).Position.Y;
         lastRootPointerY = y;
         bool shown = Capsule.Visibility == Visibility.Visible;
-        if (!shown && y <= CapsuleRevealEdge && Appearance.Settings.ConsoleCapsuleRevealDelay)
+        if (!shown && y <= CapsuleRevealEdge && Appearance.Settings.ConsoleRevealDelay > TimeSpan.Zero)
         {
             // Wait for the pointer to rest at the edge; moving away cancels.
-            if (!capsuleRevealTimer.IsEnabled) capsuleRevealTimer.Start();
+            if (!capsuleRevealTimer.IsEnabled)
+            {
+                capsuleRevealTimer.Interval = Appearance.Settings.ConsoleRevealDelay;
+                capsuleRevealTimer.Start();
+            }
             return;
         }
         if (y > CapsuleRevealEdge) capsuleRevealTimer.Stop();

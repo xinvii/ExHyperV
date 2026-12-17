@@ -97,13 +97,81 @@ public sealed class ConsolePreferencePersistenceTests
     }
 
     [TestMethod]
-    public void CapsulePinAndRevealDelayRoundTrip()
+    public void CapsulePinStateRoundTrips()
     {
         Assert.IsFalse(new AppearanceSettings().ConsoleCapsuleUnpinned);
         Assert.IsTrue(RoundTrip(new AppearanceSettings() with { ConsoleCapsuleUnpinned = true }).ConsoleCapsuleUnpinned);
-        Assert.IsFalse(new AppearanceSettings().ConsoleCapsuleRevealDelay);
-        Assert.IsTrue(RoundTrip(new AppearanceSettings() with { ConsoleCapsuleRevealDelay = true }).ConsoleCapsuleRevealDelay);
-        Assert.AreEqual(TimeSpan.FromSeconds(3), AppearanceSettings.CapsuleRevealDelayDuration);
+    }
+
+    // 个性化: text / icon opacity 20-100 %, background 0-100 % (both off, 70 %), reveal delay 0-3 s (on, 1 s).
+    [TestMethod]
+    public void PersonalizationDefaults()
+    {
+        var d = new AppearanceSettings();
+        Assert.IsFalse(d.TextOpacityEnabled);
+        Assert.AreEqual(70, d.TextOpacityPercent);
+        Assert.AreEqual(1.0, d.ConsoleTextOpacityFactor);
+        Assert.IsFalse(d.BackgroundOpacityEnabled);
+        Assert.AreEqual(70, d.BackgroundOpacityPercent);
+        Assert.AreEqual(1.0, d.ConsoleBackgroundOpacityFactor);
+        Assert.IsTrue(d.ConsoleRevealDelayOn);
+        Assert.AreEqual(TimeSpan.FromSeconds(1), d.ConsoleRevealDelay);
+    }
+
+    [TestMethod]
+    public void PersonalizationRoundTripsAndValueIsKeptWhileOff()
+    {
+        var on = RoundTrip(new AppearanceSettings() with
+        {
+            ConsoleTextOpacityOn = true, ConsoleTextOpacity = 45,
+            ConsoleBackgroundOpacityOn = true, ConsoleBackgroundOpacity = 0,
+            ConsoleRevealDelayOn = true, ConsoleRevealDelayTenths = 25
+        });
+        Assert.AreEqual(0.45, on.ConsoleTextOpacityFactor, 1e-9);
+        Assert.AreEqual(0.0, on.ConsoleBackgroundOpacityFactor, 1e-9);
+        Assert.AreEqual(TimeSpan.FromMilliseconds(2500), on.ConsoleRevealDelay);
+
+        var off = RoundTrip(on with { ConsoleTextOpacityOn = false, ConsoleBackgroundOpacityOn = false, ConsoleRevealDelayOn = false });
+        Assert.AreEqual(1.0, off.ConsoleTextOpacityFactor);
+        Assert.AreEqual(1.0, off.ConsoleBackgroundOpacityFactor);
+        Assert.AreEqual(TimeSpan.Zero, off.ConsoleRevealDelay);
+        Assert.AreEqual(45, off.TextOpacityPercent);
+        Assert.AreEqual(0, off.BackgroundOpacityPercent);
+        Assert.AreEqual(25, off.RevealDelayTenths);
+    }
+
+    [TestMethod]
+    public void PersonalizationValuesAreClamped()
+    {
+        var low = new AppearanceSettings() with
+        {
+            ConsoleTextOpacityOn = true, ConsoleTextOpacity = 5,
+            ConsoleBackgroundOpacityOn = true, ConsoleBackgroundOpacity = -10,
+            ConsoleRevealDelayTenths = -3
+        };
+        Assert.AreEqual(20, low.TextOpacityPercent);
+        Assert.AreEqual(0, low.BackgroundOpacityPercent);
+        Assert.AreEqual(TimeSpan.Zero, low.ConsoleRevealDelay);
+        var high = low with { ConsoleTextOpacity = 300, ConsoleBackgroundOpacity = 101, ConsoleRevealDelayTenths = 99 };
+        Assert.AreEqual(100, high.TextOpacityPercent);
+        Assert.AreEqual(100, high.BackgroundOpacityPercent);
+        Assert.AreEqual(TimeSpan.FromSeconds(3), high.ConsoleRevealDelay);
+    }
+
+    // The older 低对比度 UI (everything at 70 %) becomes both opacity switches on at 70 %.
+    [TestMethod]
+    public void LowContrastSettingMigratesToBothOpacities()
+    {
+        const string json = "{\"ConsoleLowContrastBar\":true}";
+        var loaded = JsonSerializer.Deserialize(json, DesktopJson.Default.AppearanceSettings)!;
+        Assert.AreEqual(0.7, loaded.ConsoleTextOpacityFactor, 1e-9);
+        Assert.AreEqual(0.7, loaded.ConsoleBackgroundOpacityFactor, 1e-9);
+        Assert.IsTrue(loaded.ConsoleRevealDelayOn);
+        // An explicit switch wins over the old setting.
+        Assert.AreEqual(1.0, (loaded with { ConsoleTextOpacityOn = false }).ConsoleTextOpacityFactor);
+        var plain = JsonSerializer.Deserialize("{}", DesktopJson.Default.AppearanceSettings)!;
+        Assert.AreEqual(1.0, plain.ConsoleTextOpacityFactor);
+        Assert.AreEqual(TimeSpan.FromSeconds(1), plain.ConsoleRevealDelay);
     }
 
     [TestMethod]

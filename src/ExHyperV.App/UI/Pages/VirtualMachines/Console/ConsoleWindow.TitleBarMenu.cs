@@ -10,11 +10,11 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 
 // Display menu (Figma 2.0 Flyouts, "Frame 16" / "Frame 17"): a right-click on the empty middle of the
 // title bar, or on the fullscreen capsule, lists that bar's items (shown or hidden, and with 位置调节 their
-// order), the low-contrast UI and the (not yet designed) personalisation entry. Choices apply to every
+// order) and the 个性化 submenu (opacities, reveal delay, 控件位置调节). Choices apply to every
 // console window and are saved in appearance.json.
 public sealed partial class ConsoleWindow
 {
-    internal const double LowContrastOpacity = 0.7;
+    private double captionTextOpacity = 1;
 
     // 位置调节: while on, the menu shows drag handles and its item rows can be dragged into a new order;
     // submenus, the tool icons and showing / hiding pause. Off again when the menu closes.
@@ -105,12 +105,14 @@ public sealed partial class ConsoleWindow
         Fps.Visibility = ShowWhen(items.HasFlag(ConsoleTitleBarItems.Fps));
         ThemeToggle.Visibility = ShowWhen(items.HasFlag(ConsoleTitleBarItems.Theme));
         ApplyBarOrder(Actions, TitleOrder(), TitleElement);
-        // Low-contrast UI: the whole strip at 70%; the caption buttons follow in SyncCaptionButtons.
-        ConsoleMenuSurface.LowContrast = Appearance.Settings.ConsoleLowContrastBar;
-        double opacity = Appearance.Settings.ConsoleLowContrastBar ? LowContrastOpacity : 1;
-        if (TitleStrip.Opacity != opacity)
+        // 个性化: the strip's content at the text opacity (its fill follows in Render); the caption buttons
+        // follow in SyncCaptionButtons, open menus through ConsoleMenuSurface.
+        ConsoleMenuSurface.Apply(Appearance.Settings.ConsoleTextOpacityFactor, Appearance.Settings.ConsoleBackgroundOpacityFactor);
+        double text = Appearance.Settings.ConsoleTextOpacityFactor;
+        foreach (var child in TitleStrip.Children) child.Opacity = text;
+        if (captionTextOpacity != text)
         {
-            TitleStrip.Opacity = opacity;
+            captionTextOpacity = text;
             SyncCaptionButtons();
         }
     }
@@ -129,8 +131,7 @@ public sealed partial class ConsoleWindow
     private Flyout? titleBarMenu;
     private Windows.Foundation.Point titleBarMenuAt;
 
-    // Rows: the bar's items in its order (the capsule's VM name first and fixed), then 低对比度 UI, 位置调节
-    // and 个性化. Item rows with a submenu (VM, power, resolution, zoom, session) open that dropdown to the
+    // Rows: the bar's items in its order (the capsule's VM name first and fixed), then 个性化 (a submenu). Item rows with a submenu (VM, power, resolution, zoom, session) open that dropdown to the
     // right and show or hide the item only from the check area; every other row shows or hides it (or
     // flips its switch) with a click anywhere but its tool icon. The tool icon is the bar's tool itself,
     // working and showing state as on the bar. With 位置调节 on, the check area holds a drag handle,
@@ -179,9 +180,6 @@ public sealed partial class ConsoleWindow
         var order = capsule ? CapsuleOrder() : TitleOrder();
         List<ConsoleTitleBarItems> rowsItems = capsule ? [ConsoleTitleBarItems.VmName, .. order] : [.. order];
         double labelColumn = rowsItems.Select(item => TextWidth(L10n.Get(Spec(item).LabelKey), MenuFontSize))
-            .Append(TextWidth(L10n.Get("Console_LowContrastBar"), MenuFontSize))
-            .Append(TextWidth(L10n.Get("Console_CapsuleRevealDelay"), MenuFontSize))
-            .Append(TextWidth(L10n.Get("Console_ArrangeItems"), MenuFontSize))
             .Append(TextWidth(L10n.Get("Console_Personalize"), MenuFontSize)).Max();
         const double CaretColumn = 12, ToolSize = 24;
 
@@ -391,34 +389,16 @@ public sealed partial class ConsoleWindow
             panel.Children.Add(row);
         }
 
-        // 低对比度 UI and 位置调节: switches; a click anywhere on the row flips them.
-        void AddSwitch(string labelKey, Func<bool> get, Action flip)
-        {
-            var glyph = new MenuSwitchGlyph(theme);
-            var holder = new Grid { Width = ToolSize, Height = ToolSize, HorizontalAlignment = HorizontalAlignment.Right };
-            holder.Children.Add(glyph.Root);
-            var (row, _) = Row(L10n.Get(labelKey), false, null, holder);
-            row.Click += (_, _) => { flip(); glyph.Set(get()); SyncAll(); };
-            glyph.Set(get());
-            syncs.Add(() => glyph.Set(get()));
-            panel.Children.Add(row);
-        }
-        AddSwitch("Console_LowContrastBar", () => Appearance.Settings.ConsoleLowContrastBar,
-            () => Appearance.Set(Appearance.Settings with { ConsoleLowContrastBar = !Appearance.Settings.ConsoleLowContrastBar }));
-        AddSwitch("Console_CapsuleRevealDelay", () => Appearance.Settings.ConsoleCapsuleRevealDelay,
-            () => Appearance.Set(Appearance.Settings with { ConsoleCapsuleRevealDelay = !Appearance.Settings.ConsoleCapsuleRevealDelay }));
-        AddSwitch("Console_ArrangeItems", () => arrangeItems, () => arrangeItems = !arrangeItems);
-
-        // Placeholder, greyed out: theme and text colours, resolution and zoom presets (not designed yet).
+        // 个性化: a submenu (opacities, reveal delay, 控件位置调节, more settings). It also opens while 控件位置调节
+        // is on, so that switch can be turned off again.
         var more = new Grid { Width = ToolSize, Height = ToolSize, HorizontalAlignment = HorizontalAlignment.Right };
         more.Children.Add(new ConsoleStrokeIcon { Kind = ConsoleIconKind.More, IconSize = MenuIconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
-        var personalize = Row(L10n.Get("Console_Personalize"), false, null, more).Row;
-        personalize.IsEnabled = false;
+        var personalize = Row(L10n.Get("Console_Personalize"), true, null, more).Row;
+        personalize.Tag = SubmenuTag;
+        personalize.Click += (_, _) => OnSubmenuRow(personalize, () => ShowPersonalizeMenu(personalize, theme, SyncAll), duringArrange: true);
         panel.Children.Add(personalize);
 
         var card = ConsoleMenuSurface.Wrap(panel, theme);
-        // 低对比度 UI flipped here: this menu follows at once.
-        syncs.Add(() => card.Opacity = Appearance.Settings.ConsoleLowContrastBar ? LowContrastOpacity : 1);
         var flyout = new Flyout
         {
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
@@ -456,6 +436,128 @@ public sealed partial class ConsoleWindow
         });
     }
 
+    // 个性化 submenu, to the right of its row: 文字图标透明度 and 背景透明度 (percent), 全屏顶栏展现延迟 (seconds),
+    // each with its switch; 控件位置调节; 更多设置 (greyed out, not designed yet). A click on a row flips its
+    // switch; the mouse wheel over a value row changes the value (1 % or 0.1 s a notch, clamped) and turns
+    // its switch on. Every change applies at once: bars, the capsule and the open menus follow.
+    private void ShowPersonalizeMenu(Button anchor, ElementTheme theme, Action syncParent)
+    {
+        var textBrush = ConsoleBrush("ConsoleMenuText", theme);
+        var itemStyle = Application.Current.Resources["VmSelectorButtonStyle"] as Style;
+        var panel = new StackPanel { Spacing = MenuRowSpacing, RequestedTheme = theme };
+        var syncs = new List<Action>();
+        void SyncAll() { foreach (var sync in syncs) sync(); syncParent(); }
+        const double ToolSize = 24;
+        string[] labels = ["Console_TextOpacity", "Console_BackgroundOpacity", "Console_CapsuleRevealDelay", "Console_ArrangeItems", "Console_MoreSettings"];
+        double labelColumn = labels.Select(key => TextWidth(L10n.Get(key), MenuFontSize)).Max();
+        double valueColumn = new[] { "100%", "2.5s" }.Select(t => TextWidth(t, MenuFontSize)).Max() + 4;
+
+        Button Row(string labelKey, TextBlock? value, UIElement trailing)
+        {
+            var table = new Grid();
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelColumn) });
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12 + valueColumn) });
+            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4 + ToolSize) });
+            table.Children.Add(new TextBlock { Text = L10n.Get(labelKey), FontSize = MenuFontSize, VerticalAlignment = VerticalAlignment.Center });
+            if (value != null)
+            {
+                Grid.SetColumn(value, 2);
+                table.Children.Add(value);
+            }
+            Grid.SetColumn((FrameworkElement)trailing, 3);
+            table.Children.Add(trailing);
+            var row = new Button
+            {
+                Content = table,
+                Style = itemStyle,
+                Height = 30,
+                MinWidth = 0,
+                MinHeight = 0,
+                Padding = new Thickness(MenuItemPadding, 0, 4, 0),
+                Foreground = textBrush,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch
+            };
+            UseToolHover(row, theme);
+            panel.Children.Add(row);
+            return row;
+        }
+
+        Grid SwitchHolder(MenuSwitchGlyph glyph)
+        {
+            var holder = new Grid { Width = ToolSize, Height = ToolSize, HorizontalAlignment = HorizontalAlignment.Right };
+            holder.Children.Add(glyph.Root);
+            return holder;
+        }
+
+        // A value row: the switch, and the value changed by the wheel (which also turns the switch on).
+        void ValueRow(string labelKey, Func<bool> on, Func<int> value, Func<int, string> format, int step,
+            Func<AppearanceSettings, bool, int?, AppearanceSettings> change)
+        {
+            var glyph = new MenuSwitchGlyph(theme);
+            var text = new TextBlock { FontSize = MenuFontSize, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+            var row = Row(labelKey, text, SwitchHolder(glyph));
+            void Sync()
+            {
+                glyph.Set(on());
+                text.Text = format(value());
+                text.Opacity = on() ? 1 : 0.6;
+            }
+            row.Click += (_, _) => { Appearance.Set(change(Appearance.Settings, !on(), null)); SyncAll(); };
+            row.PointerWheelChanged += (_, e) =>
+            {
+                e.Handled = true;
+                int delta = e.GetCurrentPoint(row).Properties.MouseWheelDelta;
+                if (delta == 0) return;
+                int notches = Math.Max(1, Math.Abs(delta) / 120);
+                Appearance.Set(change(Appearance.Settings, true, value() + Math.Sign(delta) * notches * step));
+                SyncAll();
+            };
+            Sync();
+            syncs.Add(Sync);
+        }
+
+        ValueRow("Console_TextOpacity", () => Appearance.Settings.TextOpacityEnabled, () => Appearance.Settings.TextOpacityPercent,
+            v => $"{v}%", 1, (s, on, v) => s with
+            {
+                ConsoleTextOpacityOn = on,
+                ConsoleTextOpacity = Math.Clamp(v ?? s.TextOpacityPercent, AppearanceSettings.TextOpacityMin, AppearanceSettings.TextOpacityMax)
+            });
+        ValueRow("Console_BackgroundOpacity", () => Appearance.Settings.BackgroundOpacityEnabled, () => Appearance.Settings.BackgroundOpacityPercent,
+            v => $"{v}%", 1, (s, on, v) => s with
+            {
+                ConsoleBackgroundOpacityOn = on,
+                ConsoleBackgroundOpacity = Math.Clamp(v ?? s.BackgroundOpacityPercent, AppearanceSettings.BackgroundOpacityMin, AppearanceSettings.BackgroundOpacityMax)
+            });
+        ValueRow("Console_CapsuleRevealDelay", () => Appearance.Settings.ConsoleRevealDelayOn, () => Appearance.Settings.RevealDelayTenths,
+            v => $"{(v / 10.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}s", 1, (s, on, v) => s with
+            {
+                ConsoleRevealDelayOn = on,
+                ConsoleRevealDelayTenths = Math.Clamp(v ?? s.RevealDelayTenths, AppearanceSettings.RevealDelayMinTenths, AppearanceSettings.RevealDelayMaxTenths)
+            });
+
+        // 控件位置调节 (not saved; off again when the title-bar menu closes).
+        var arrangeGlyph = new MenuSwitchGlyph(theme);
+        var arrange = Row("Console_ArrangeItems", null, SwitchHolder(arrangeGlyph));
+        arrange.Click += (_, _) => { arrangeItems = !arrangeItems; SyncAll(); };
+        arrangeGlyph.Set(arrangeItems);
+        syncs.Add(() => arrangeGlyph.Set(arrangeItems));
+
+        var moreIcon = new Grid { Width = ToolSize, Height = ToolSize, HorizontalAlignment = HorizontalAlignment.Right };
+        moreIcon.Children.Add(new ConsoleStrokeIcon { Kind = ConsoleIconKind.More, IconSize = MenuIconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        Row("Console_MoreSettings", null, moreIcon).IsEnabled = false;
+
+        var flyout = new Flyout
+        {
+            Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
+            ShouldConstrainToRootBounds = false,
+            FlyoutPresenterStyle = CreateCompactFlyoutPresenterStyle(theme),
+            Content = ConsoleMenuSurface.Wrap(panel, theme)
+        };
+        ShowAligned(flyout, anchor, null);
+    }
+
     // Figma 2.0 switch glyph in a 16 box: a 12 x 8 pill with an 8 knob; on = accent pill, white knob right.
     private sealed class MenuSwitchGlyph
     {
@@ -486,9 +588,9 @@ public sealed partial class ConsoleWindow
     // One click on a row switches submenus: an open submenu of another row closes and this row's opens
     // right after; a click on the row whose submenu is open (or was just light-dismissed by this very
     // press) only closes it.
-    private void OnSubmenuRow(FrameworkElement row, Action open)
+    private void OnSubmenuRow(FrameworkElement row, Action open, bool duringArrange = false)
     {
-        if (arrangeItems) return;
+        if (arrangeItems && !duringArrange) return;
         if (OpenSubmenu is { IsOpen: true } current)
         {
             bool same = OpenSubmenuAnchor == row;

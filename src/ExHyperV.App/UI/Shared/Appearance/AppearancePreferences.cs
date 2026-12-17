@@ -115,9 +115,40 @@ internal sealed partial record AppearanceSettings
     public bool ConsoleLowContrastBar { get; init; }
     // Fullscreen capsule pin, kept across runs (absent / false = pinned, the default).
     public bool ConsoleCapsuleUnpinned { get; init; }
-    // 全屏顶栏展现延迟: with the capsule auto-hiding, the pointer must rest at the top edge for 3 s.
-    public bool ConsoleCapsuleRevealDelay { get; init; }
-    internal static TimeSpan CapsuleRevealDelayDuration => TimeSpan.FromSeconds(3);
+    // 个性化 (console title bar, fullscreen capsule and console menus). Each has a switch and a value; the
+    // value is kept while the switch is off. Text and icons 20-100 %, background 0-100 %, both 70 % and off
+    // by default (a missing switch follows the older 低对比度 UI, which was both at 70 %).
+    public bool? ConsoleTextOpacityOn { get; init; }
+    public int ConsoleTextOpacity { get; init; } = 70;
+    public bool? ConsoleBackgroundOpacityOn { get; init; }
+    public int ConsoleBackgroundOpacity { get; init; } = 70;
+    // 全屏顶栏展现延迟: with the capsule auto-hiding, the pointer rests at the top edge this long (0-3 s, in
+    // tenths) before the capsule shows. On, 1 s by default.
+    public bool ConsoleRevealDelayOn { get; init; } = true;
+    public int ConsoleRevealDelayTenths { get; init; } = 10;
+
+    internal const int TextOpacityMin = 20, TextOpacityMax = 100, BackgroundOpacityMin = 0, BackgroundOpacityMax = 100,
+        RevealDelayMinTenths = 0, RevealDelayMaxTenths = 30;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool TextOpacityEnabled => ConsoleTextOpacityOn ?? ConsoleLowContrastBar;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int TextOpacityPercent => Math.Clamp(ConsoleTextOpacity, TextOpacityMin, TextOpacityMax);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool BackgroundOpacityEnabled => ConsoleBackgroundOpacityOn ?? ConsoleLowContrastBar;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int BackgroundOpacityPercent => Math.Clamp(ConsoleBackgroundOpacity, BackgroundOpacityMin, BackgroundOpacityMax);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int RevealDelayTenths => Math.Clamp(ConsoleRevealDelayTenths, RevealDelayMinTenths, RevealDelayMaxTenths);
+
+    // What the console draws with: 1 (and no delay) while a switch is off.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double ConsoleTextOpacityFactor => TextOpacityEnabled ? TextOpacityPercent / 100.0 : 1;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double ConsoleBackgroundOpacityFactor => BackgroundOpacityEnabled ? BackgroundOpacityPercent / 100.0 : 1;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public TimeSpan ConsoleRevealDelay => ConsoleRevealDelayOn ? TimeSpan.FromMilliseconds(RevealDelayTenths * 100) : TimeSpan.Zero;
+
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, VmConsolePreference>? VmConsolePreferences { get; init; }

@@ -275,9 +275,14 @@ public sealed partial class ConsoleWindow
         Overlay.Background = showingState ? TransparentBackdrop : VideoBackdrop;
         // Dark: translucent strip when connected, transparent over Mica otherwise. Light: solid #F3F3F3 always.
         var windowTheme = Root.ActualTheme;
-        TitleStrip.Background = showingState && windowTheme == ElementTheme.Dark
-            ? TransparentBackdrop
-            : ConsoleBrush("ConsoleTitleBackground", windowTheme);
+        // 背景透明度 (个性化): the strip's fill at that opacity (own brush: the theme's is shared).
+        if (showingState && windowTheme == ElementTheme.Dark) TitleStrip.Background = TransparentBackdrop;
+        else
+        {
+            titleBackground.Color = ((SolidColorBrush)ConsoleBrush("ConsoleTitleBackground", windowTheme)).Color;
+            titleBackground.Opacity = Appearance.Settings.ConsoleBackgroundOpacityFactor;
+            TitleStrip.Background = titleBackground;
+        }
         ThemeToggleIcon.Kind = CapsuleThemeIcon.Kind = windowTheme == ElementTheme.Light ? ConsoleIconKind.Sun : ConsoleIconKind.Moon;
         // Only a live picture has a ratio to keep: greyed out otherwise, still showing the saved switch.
         AspectLockButton.IsEnabled = CapsuleAspect.IsEnabled = connected || view == View.WaitingForFrame;
@@ -1257,8 +1262,17 @@ public sealed partial class ConsoleWindow
         CapsuleFps.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Fps));
         CapsuleScreenshot.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Screenshot));
         ApplyBarOrder(CapsuleTools, CapsuleOrder(), CapsuleElement);
-        Capsule.Opacity = Appearance.Settings.ConsoleLowContrastBar ? LowContrastOpacity : 1;
+        // 个性化: the capsule's fill and edge at the background opacity, its content at the text opacity.
+        var capsuleTheme = Root.ActualTheme == ElementTheme.Light ? ElementTheme.Light : ElementTheme.Dark;
+        capsuleBackground.Color = ((SolidColorBrush)ConsoleBrush("ConsoleCapsuleBackground", capsuleTheme)).Color;
+        capsuleBorder.Color = ((SolidColorBrush)ConsoleBrush("ConsoleCapsuleBorder", capsuleTheme)).Color;
+        capsuleBackground.Opacity = capsuleBorder.Opacity = Appearance.Settings.ConsoleBackgroundOpacityFactor;
+        Capsule.Background = capsuleBackground;
+        Capsule.BorderBrush = capsuleBorder;
+        Capsule.Child.Opacity = Appearance.Settings.ConsoleTextOpacityFactor;
     }
+
+    private readonly SolidColorBrush titleBackground = new(), capsuleBackground = new(), capsuleBorder = new();
 
     // Right-click on the capsule: the same display menu as the title bar, for the capsule's items.
     private void OnCapsuleContextRequested(object sender, Microsoft.UI.Xaml.Input.ContextRequestedEventArgs args)
