@@ -25,6 +25,7 @@ internal sealed unsafe partial class ConsoleKeyboardHook : IDisposable
     private const uint VkRControl = 0xA3;
     private const uint VkLMenu = 0xA4;
     private const uint VkRMenu = 0xA5;
+    private const uint VkRShift = 0xA1;
 
     private static ConsoleKeyboardHook? activeInstance;
     private readonly nint hwnd;
@@ -125,6 +126,9 @@ internal sealed unsafe partial class ConsoleKeyboardHook : IDisposable
                 return CallNextHookEx(nextTarget, nCode, wParam, lParam);
 
             bool extended = (info.flags & LlkhfExtended) != 0 || (rawScan & 0xFF00) == 0xE000;
+            // The LL hook flags Right Shift as extended, but RDP expects plain 0x36;
+            // the guest drops E0 36 as a fake shift (same fix as FreeRDP wf_event.c).
+            if (vk == VkRShift) extended = false;
             current.sendKey(scanCode, extended, down);
             return (nint)1;
         }
