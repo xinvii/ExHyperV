@@ -1547,7 +1547,8 @@ public sealed partial class ConsoleWindow
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
             ShouldConstrainToRootBounds = false,
             FlyoutPresenterStyle = CreateCompactFlyoutPresenterStyle(theme),
-            Content = ConsoleMenuSurface.Wrap(new ScrollViewer { MaxHeight = 400, Content = list }, theme)
+            // Scroll bar only when the list is taller than 400 (a code-made ScrollViewer shows it on hover otherwise).
+            Content = ConsoleMenuSurface.Wrap(new ScrollViewer { MaxHeight = 400, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = list }, theme)
         };
         var itemStyle = Application.Current.Resources["VmSelectorButtonStyle"] as Style;
         foreach (var target in targets)
