@@ -80,7 +80,7 @@ public sealed record ConsoleConnectionOptions
     /// <meaning>仅对增强会话生效，控制宿主端协商的图形编码模式。</meaning>
     /// <values kind="options">FrameRate（默认，帧率优先）、Balanced（平衡）、Quality（画质优先）。</values>
     /// </fielddoc>
-    public ConsoleEnhancedQuality EnhancedQuality { get; init; } = ConsoleEnhancedQuality.FrameRate;
+    public ConsoleEnhancedQuality EnhancedQuality { get; init; } = ConsoleEnhancedQuality.Balanced;
 
     /// <summary>宿主提供的不透明观众关联标识。Optional viewer correlation ID.</summary>
     /// <fielddoc><meaning>缺省为 null，仅用于关联上下文，本身不授予权限。</meaning></fielddoc>

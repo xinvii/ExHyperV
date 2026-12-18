@@ -91,7 +91,7 @@ internal sealed partial record AppearanceSettings
     public StartupMode AutoStart { get; init; }
     public WindowCloseBehavior CloseBehavior { get; init; }
     public ConsoleSessionMode DefaultConsoleSession { get; init; }
-    public ConsoleEnhancedQuality EnhancedQuality { get; init; } = ConsoleEnhancedQuality.FrameRate;
+    public ConsoleEnhancedQuality EnhancedQuality { get; init; } = ConsoleEnhancedQuality.Balanced;
     public Dictionary<string, bool>? ExtensionEntries { get; init; }
 
     internal bool ShowsExtension(string slot) => ExtensionEntries?.GetValueOrDefault(slot) == true;
@@ -177,7 +177,7 @@ internal sealed partial record AppearanceSettings
 
     internal ConsoleEnhancedQuality GetEnhancedQuality(Guid vmId)
     {
-        ConsoleEnhancedQuality quality = Enum.IsDefined(EnhancedQuality) ? EnhancedQuality : ConsoleEnhancedQuality.FrameRate;
+        ConsoleEnhancedQuality quality = Enum.IsDefined(EnhancedQuality) ? EnhancedQuality : ConsoleEnhancedQuality.Balanced;
         if (vmId != Guid.Empty && TryGetVmConsolePreference(vmId, out var pref)
             && pref.EnhancedQuality is { } vmQuality && Enum.IsDefined(vmQuality))
         {
@@ -295,7 +295,7 @@ internal sealed partial record AppearanceSettings
 
     internal AppearanceSettings WithVmEnhancedQuality(Guid vmId, ConsoleEnhancedQuality quality)
     {
-        if (!Enum.IsDefined(quality)) quality = ConsoleEnhancedQuality.FrameRate;
+        if (!Enum.IsDefined(quality)) quality = ConsoleEnhancedQuality.Balanced;
         if (vmId == Guid.Empty) return this with { EnhancedQuality = quality };
         string key = FormatVmPreferenceKey(vmId);
         if (TryGetVmConsolePreference(vmId, out var current) && current.EnhancedQuality == quality) return this;

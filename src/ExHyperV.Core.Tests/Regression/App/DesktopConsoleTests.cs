@@ -854,25 +854,31 @@ public sealed class DesktopConsoleTests
     }
 
     [TestMethod]
-    public void EnhancedQualityDefaultsToFrameRateAndRoundTripsPerVm()
+    public void EnhancedQualityDefaultsToBalancedAndRoundTripsPerVm()
     {
         var type = DesktopJson.Default.AppearanceSettings;
         Guid vmA = Guid.Parse("3b92533f-bb6a-42a1-abb2-52ed18fd7974");
         Guid vmB = Guid.Parse("911f5d4d-b477-445b-bf5f-28e17cdecab4");
 
         var initial = new AppearanceSettings();
-        Assert.AreEqual(ConsoleEnhancedQuality.FrameRate, initial.EnhancedQuality);
-        Assert.AreEqual(ConsoleEnhancedQuality.FrameRate, initial.GetEnhancedQuality(vmA));
+        Assert.AreEqual(ConsoleEnhancedQuality.Balanced, initial.EnhancedQuality);
+        Assert.AreEqual(ConsoleEnhancedQuality.Balanced, initial.GetEnhancedQuality(vmA));
+        Assert.AreEqual(ConsoleEnhancedQuality.Balanced, new ConsoleConnectionOptions { VmId = vmA }.EnhancedQuality);
 
         var updated = initial
             .WithVmEnhancedQuality(vmA, ConsoleEnhancedQuality.Quality)
-            .WithVmEnhancedQuality(vmB, ConsoleEnhancedQuality.Balanced);
+            .WithVmEnhancedQuality(vmB, ConsoleEnhancedQuality.FrameRate);
         Assert.AreSame(updated, updated.WithVmEnhancedQuality(vmA, ConsoleEnhancedQuality.Quality));
 
         var roundTrip = JsonSerializer.Deserialize(JsonSerializer.Serialize(updated, type), type)!;
         Assert.AreEqual(ConsoleEnhancedQuality.Quality, roundTrip.GetEnhancedQuality(vmA));
-        Assert.AreEqual(ConsoleEnhancedQuality.Balanced, roundTrip.GetEnhancedQuality(vmB));
-        Assert.AreEqual(ConsoleEnhancedQuality.FrameRate, roundTrip.GetEnhancedQuality(Guid.NewGuid()));
+        Assert.AreEqual(ConsoleEnhancedQuality.FrameRate, roundTrip.GetEnhancedQuality(vmB));
+        Assert.AreEqual(ConsoleEnhancedQuality.Balanced, roundTrip.GetEnhancedQuality(Guid.NewGuid()));
+
+        // A saved global choice is kept as it is (no migration to the new default).
+        var savedFrameRate = JsonSerializer.Deserialize(
+            JsonSerializer.Serialize(initial with { EnhancedQuality = ConsoleEnhancedQuality.FrameRate }, type), type)!;
+        Assert.AreEqual(ConsoleEnhancedQuality.FrameRate, savedFrameRate.GetEnhancedQuality(Guid.NewGuid()));
 
         var validOptions = new ConsoleConnectionOptions { VmId = vmA, EnhancedQuality = ConsoleEnhancedQuality.Quality };
         validOptions.Validate();
