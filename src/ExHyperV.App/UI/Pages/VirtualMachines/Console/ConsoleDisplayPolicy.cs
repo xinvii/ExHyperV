@@ -140,6 +140,29 @@ internal static class ConsoleDisplayPolicy
         return (Math.Max(640, w), Math.Max(480, h));
     }
 
+    // Physical pixels the viewport may exceed the guest picture by and still show it 1:1 (centred, no resampling).
+    internal const int PixelMatchTolerance = 8;
+
+    // The guest picture already follows the viewport: never larger (it would be scaled down) and at most
+    // `tolerance` pixels smaller on either side.
+    internal static bool GuestFrameFits(int frameW, int frameH, int targetW, int targetH, int tolerance = 4) =>
+        frameW <= targetW && frameH <= targetH && targetW - frameW <= tolerance && targetH - frameH <= tolerance;
+
+    // How far a normal window should shrink (physical px) so the viewport matches the guest picture exactly.
+    internal static bool TryComputePixelFitShrink(int viewportW, int viewportH, int frameW, int frameH, out int shrinkW, out int shrinkH)
+    {
+        shrinkW = viewportW - frameW;
+        shrinkH = viewportH - frameH;
+        if (frameW <= 0 || frameH <= 0 ||
+            shrinkW is < 0 or > PixelMatchTolerance || shrinkH is < 0 or > PixelMatchTolerance ||
+            (shrinkW == 0 && shrinkH == 0))
+        {
+            shrinkW = shrinkH = 0;
+            return false;
+        }
+        return true;
+    }
+
     internal static (int Width, int Height) SnapDynamicDisplaySize(int width, int height,
         IReadOnlyList<(int Width, int Height)> presets, int tolerance = 4, int maxWidth = 8192, int maxHeight = 8192)
     {
@@ -147,6 +170,8 @@ internal static class ConsoleDisplayPolicy
         (long Squared, long Manhattan, long NegativeArea) bestRank = (long.MaxValue, long.MaxValue, 0);
         foreach (var mode in presets)
         {
+            // Only snap down: a guest desktop larger than the viewport would be scaled down on screen.
+            if (mode.Width > width || mode.Height > height) continue;
             long dx = Math.Abs((long)mode.Width - width), dy = Math.Abs((long)mode.Height - height);
             if (dx > tolerance || dy > tolerance ||
                 ComputeDynamicDisplaySize(mode.Width, mode.Height, maxWidth, maxHeight) != mode) continue;
@@ -203,7 +228,7 @@ internal static class ConsoleDisplayPolicy
             double exactDipH = frameH / safeScale;
             double diffPxW = (viewportDipW - exactDipW) * safeScale;
             double diffPxH = (viewportDipH - exactDipH) * safeScale;
-            if (diffPxW is >= -0.05 and <= 4.5 && diffPxH is >= -0.05 and <= 4.5)
+            if (diffPxW >= -0.05 && diffPxW <= PixelMatchTolerance + 0.5 && diffPxH >= -0.05 && diffPxH <= PixelMatchTolerance + 0.5)
                 return (exactDipW, exactDipH);
         }
 

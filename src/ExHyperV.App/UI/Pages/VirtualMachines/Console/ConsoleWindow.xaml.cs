@@ -663,6 +663,64 @@ public sealed partial class ConsoleWindow : Window
         }
     }
 
+    // After the user's own edge drag, once the guest has taken its new resolution, a normal window gives up
+    // the last few pixels it has over the guest picture so the picture shows 1:1 with no strip around it.
+    // Only within a few seconds of the drag; maximised, snapped and fullscreen windows keep their size.
+    private long pixelFitUntil;
+
+    private void ArmPixelFit()
+    {
+        pixelFitUntil = System.Diagnostics.Stopwatch.GetTimestamp() + 5 * System.Diagnostics.Stopwatch.Frequency;
+        // The guest may already fit (a drag under the resize threshold): fit once the drag has settled.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, TryFitWindowToGuestPixels);
+    }
+
+    private bool IsWindowExpandedOrArranged() =>
+        windowed.State != OverlappedPresenterState.Restored || ConsoleUserResizeWatch.IsArranged(windowHwnd);
+
+    private void TryFitWindowToGuestPixels()
+    {
+        if (pixelFitUntil == 0) return;
+        if (System.Diagnostics.Stopwatch.GetTimestamp() > pixelFitUntil || closing || fullscreen || updatingFullscreen ||
+            IsWindowExpandedOrArranged() || view != View.Connected)
+        {
+            pixelFitUntil = 0;
+            return;
+        }
+        // Only a guest that follows the window, at its own pixels (a local desktop scale stretches on purpose).
+        if (fixedSize != null || UsesLocalDesktopScale || !ShouldAutoResizeGuest() || liveSize is not { } live ||
+            Root.XamlRoot == null || !viewportReady)
+            return;
+        // Still waiting for the guest to take the resolution for this window size.
+        if (ViewportNeedsGuestResize(live.Width, live.Height) || resizeTargetSize != null) return;
+
+        double scale = HostScaleFactor();
+        int viewW = (int)Math.Round(Viewport.ActualWidth * scale);
+        int viewH = (int)Math.Round(Viewport.ActualHeight * scale);
+        pixelFitUntil = 0;
+        if (!ConsoleDisplayPolicy.TryComputePixelFitShrink(viewW, viewH, live.Width, live.Height, out int shrinkW, out int shrinkH))
+            return;
+
+        var outer = AppWindow.Size;
+        var requested = new SizeInt32(outer.Width - shrinkW, outer.Height - shrinkH);
+        if (requested.Width <= 0 || requested.Height <= 0) return;
+        Diagnostics.AppDiagnostics.Write("Resize", "PixelFit", $"frame={live.Width}x{live.Height} viewport={viewW}x{viewH} shrink={shrinkW}x{shrinkH}");
+        TrackAutoResize(outer, requested);
+        updatingWindowSize = true;
+        try
+        {
+            AppWindow.Resize(requested);
+            var updated = AppWindow.Size;
+            lastWindowSize = updated;
+            if (updated.Width != requested.Width || updated.Height != requested.Height)
+                TrackAutoResize(outer, updated);
+        }
+        finally
+        {
+            updatingWindowSize = false;
+        }
+    }
+
     private void SetPreferredMinimumSize(int? minWidth, int? minHeight = null)
     {
         bool widthChanged = minWidth.HasValue && windowed.PreferredMinimumWidth != minWidth.Value;
@@ -818,6 +876,7 @@ public sealed partial class ConsoleWindow : Window
                 // Dragging a maximised window off its place ends the maximised spell as well.
                 expanded = false;
                 expandedPreset = null;
+                ArmPixelFit();
                 if (fullscreen || fixedSize == null) return;
                 fixedSize = null;
                 manualWindowSize = true;

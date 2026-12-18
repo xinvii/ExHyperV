@@ -39,6 +39,29 @@ internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
             subclassed = SetWindowSubclass(hwnd, &SubclassProc, SubclassId, unchecked((nuint)GCHandle.ToIntPtr(selfHandle)));
     }
 
+    // True while the window is snapped (arranged) by the shell. IsWindowArranged is missing on older
+    // Windows 10 builds, where this always reports false.
+    private static readonly delegate* unmanaged[Stdcall]<nint, int> isWindowArranged = LoadIsWindowArranged();
+
+    private static delegate* unmanaged[Stdcall]<nint, int> LoadIsWindowArranged()
+    {
+        try
+        {
+            if (NativeLibrary.TryLoad("user32.dll", typeof(ConsoleUserResizeWatch).Assembly, DllImportSearchPath.System32, out nint user32) &&
+                NativeLibrary.TryGetExport(user32, "IsWindowArranged", out nint export))
+                return (delegate* unmanaged[Stdcall]<nint, int>)export;
+        }
+        catch { }
+        return null;
+    }
+
+    internal static bool IsArranged(nint hwnd)
+    {
+        if (hwnd == 0 || isWindowArranged == null) return false;
+        try { return isWindowArranged(hwnd) != 0; }
+        catch { return false; }
+    }
+
     private (int Width, int Height) WindowSize() =>
         GetWindowRect(hwnd, out var r) ? (r.Right - r.Left, r.Bottom - r.Top) : default;
 

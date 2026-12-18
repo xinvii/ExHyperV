@@ -313,6 +313,7 @@ public sealed partial class ConsoleWindow
             ScheduleAutoGuestResize(resetAttempts: guestLoggedIn);
         SizeSurface();
         Render();
+        TryFitWindowToGuestPixels();
     }
 
     private (double DipWidth, double DipHeight) PrepareRenderTarget(int frameWidth, int frameHeight, out bool notifySize)
@@ -717,7 +718,9 @@ public sealed partial class ConsoleWindow
                     (width, height) = (bounds.Width, bounds.Height);
             }
             (width, height) = ConsoleDisplayPolicy.ComputeDynamicDisplaySize(width, height, maxW, maxH);
-            (width, height) = ConsoleDisplayPolicy.SnapDynamicDisplaySize(width, height, presets, maxWidth: maxW, maxHeight: maxH);
+            // A maximised or snapped window cannot shrink onto a preset: follow the viewport as it is.
+            if (fullscreen || !IsWindowExpandedOrArranged())
+                (width, height) = ConsoleDisplayPolicy.SnapDynamicDisplaySize(width, height, presets, maxWidth: maxW, maxHeight: maxH);
         }
         return true;
     }
@@ -738,7 +741,7 @@ public sealed partial class ConsoleWindow
     {
         if (!TryGetTargetGuestPixelSize(out int width, out int height)) return false;
         var target = GuestTarget(width, height);
-        return Math.Abs(frameW - target.Width) > 4 || Math.Abs(frameH - target.Height) > 4 ||
+        return !ConsoleDisplayPolicy.GuestFrameFits(frameW, frameH, target.Width, target.Height) ||
             appliedGuestScale != target.Scale;
     }
 
@@ -777,7 +780,7 @@ public sealed partial class ConsoleWindow
         }
         if (!ShouldAutoResizeGuest() || !TryGetViewportPixelSize(out int viewportW, out int viewportH)) return;
         var (targetW, targetH, targetScale) = GuestTarget(viewportW, viewportH);
-        if (liveSize is { } live && Math.Abs(live.Width - targetW) <= 4 && Math.Abs(live.Height - targetH) <= 4 &&
+        if (liveSize is { } live && ConsoleDisplayPolicy.GuestFrameFits(live.Width, live.Height, targetW, targetH) &&
             appliedGuestScale == targetScale)
             return;
         userResizePending = false;
@@ -795,7 +798,7 @@ public sealed partial class ConsoleWindow
                 return;
             }
             (targetW, targetH, targetScale) = GuestTarget(latestW, latestH);
-            if (liveSize is { } curLive && Math.Abs(curLive.Width - targetW) <= 4 && Math.Abs(curLive.Height - targetH) <= 4 &&
+            if (liveSize is { } curLive && ConsoleDisplayPolicy.GuestFrameFits(curLive.Width, curLive.Height, targetW, targetH) &&
                 appliedGuestScale == targetScale)
             {
                 ClearResizeFreeze();
@@ -1136,7 +1139,7 @@ public sealed partial class ConsoleWindow
     }
 
     private bool LiveSizeMatches(int width, int height) => liveSize is { } live &&
-        Math.Abs(live.Width - width) <= 4 && Math.Abs(live.Height - height) <= 4;
+        ConsoleDisplayPolicy.GuestFrameFits(live.Width, live.Height, width, height);
 
     private long externalResizeGeneration;
     private bool externalResizeInFlight;

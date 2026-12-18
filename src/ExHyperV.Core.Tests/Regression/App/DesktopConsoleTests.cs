@@ -624,10 +624,14 @@ public sealed class DesktopConsoleTests
     }
 
     [TestMethod]
-    [DataRow(2560, 1598, 2560, 1600)]
-    [DataRow(1920, 1078, 1920, 1080)]
-    [DataRow(2048, 1150, 2048, 1152)]
+    [DataRow(2562, 1602, 2560, 1600)]
+    [DataRow(1924, 1084, 1920, 1080)]
+    [DataRow(2050, 1152, 2048, 1152)]
     [DataRow(1880, 1410, 1880, 1410)]
+    // Never up: a preset larger than the viewport would be scaled down on screen.
+    [DataRow(2560, 1598, 2560, 1598)]
+    [DataRow(1920, 1078, 1920, 1078)]
+    [DataRow(2046, 1152, 2046, 1152)]
     public void DynamicDisplaySnapsNearbyPresets(int width, int height, int expectedWidth, int expectedHeight)
     {
         Assert.AreEqual((expectedWidth, expectedHeight), ConsoleDisplayPolicy.SnapDynamicDisplaySize(
@@ -637,14 +641,54 @@ public sealed class DesktopConsoleTests
     [TestMethod]
     public void DynamicDisplayRanksPresetsAndRespectsLimits()
     {
-        Assert.AreEqual((1002, 1000), ConsoleDisplayPolicy.SnapDynamicDisplaySize(1000, 1000,
-            [(1002, 1002), (998, 1000), (1002, 1000)]));
-        Assert.AreEqual((1010, 1000), ConsoleDisplayPolicy.SnapDynamicDisplaySize(1000, 1000,
-            [(1006, 1008), (1010, 1000)], tolerance: 10));
+        Assert.AreEqual((1000, 998), ConsoleDisplayPolicy.SnapDynamicDisplaySize(1000, 1000,
+            [(1002, 1000), (998, 998), (996, 1000), (1000, 998)]));
+        Assert.AreEqual((990, 1000), ConsoleDisplayPolicy.SnapDynamicDisplaySize(1000, 1000,
+            [(994, 992), (990, 1000), (1010, 1000)], tolerance: 10));
+        Assert.AreEqual((1000, 1000), ConsoleDisplayPolicy.SnapDynamicDisplaySize(1000, 1000,
+            [(1002, 1002), (1004, 1000)]));
         Assert.AreEqual((2560, 1598), ConsoleDisplayPolicy.SnapDynamicDisplaySize(2560, 1598,
             [(2560, 1599), (2560, 1600)], maxHeight: 1599));
         Assert.AreEqual((640, 480), ConsoleDisplayPolicy.SnapDynamicDisplaySize(639, 479, [(638, 478)]));
         Assert.AreEqual((4094, 4094), ConsoleDisplayPolicy.SnapDynamicDisplaySize(4096, 4096, [(4096, 4096)]));
+    }
+
+    [TestMethod]
+    public void GuestFrameFitsOnlyWhenNotLargerThanTheViewport()
+    {
+        Assert.IsTrue(ConsoleDisplayPolicy.GuestFrameFits(1920, 1080, 1920, 1080));
+        Assert.IsTrue(ConsoleDisplayPolicy.GuestFrameFits(1916, 1076, 1920, 1080));
+        Assert.IsFalse(ConsoleDisplayPolicy.GuestFrameFits(1922, 1080, 1920, 1080));
+        Assert.IsFalse(ConsoleDisplayPolicy.GuestFrameFits(1920, 1081, 1920, 1080));
+        Assert.IsFalse(ConsoleDisplayPolicy.GuestFrameFits(1914, 1080, 1920, 1080));
+    }
+
+    [TestMethod]
+    [DataRow(1921, 1081, 1920, 1080, true, 1, 1)]
+    [DataRow(1928, 1080, 1920, 1080, true, 8, 0)]
+    [DataRow(1920, 1080, 1920, 1080, false, 0, 0)]
+    [DataRow(1929, 1080, 1920, 1080, false, 0, 0)]
+    [DataRow(1919, 1084, 1920, 1080, false, 0, 0)]
+    public void PixelFitShrinksTheWindowOntoTheGuestPicture(int viewW, int viewH, int frameW, int frameH, bool fit, int shrinkW, int shrinkH)
+    {
+        Assert.AreEqual(fit, ConsoleDisplayPolicy.TryComputePixelFitShrink(viewW, viewH, frameW, frameH, out int w, out int h));
+        Assert.AreEqual((shrinkW, shrinkH), (w, h));
+        // After the fit the viewport asks the guest for the size it already has: no new resize request.
+        if (fit) Assert.IsTrue(ConsoleDisplayPolicy.GuestFrameFits(frameW, frameH, viewW - w, viewH - h));
+    }
+
+    [TestMethod]
+    public void SurfaceShowsTheGuestOneToOneWithinEightPixels()
+    {
+        // 1.5x host scale: a 1912 x 1072 guest in a 1920 x 1080 px viewport stays 1:1 (centred).
+        var (w, h) = ConsoleDisplayPolicy.ComputeSurfaceDipSize(1912, 1072, 1280, 720, 1.5, 0, true, true);
+        Assert.AreEqual(1912 / 1.5, w, 1e-6);
+        Assert.AreEqual(1072 / 1.5, h, 1e-6);
+        // Further than 8 px, or larger than the viewport: scaled to fit as before.
+        (w, h) = ConsoleDisplayPolicy.ComputeSurfaceDipSize(1910, 1072, 1280, 720, 1.5, 0, true, true);
+        Assert.AreEqual(1280, w, 1.5);
+        (w, h) = ConsoleDisplayPolicy.ComputeSurfaceDipSize(1922, 1082, 1280, 720, 1.5, 0, true, true);
+        Assert.IsTrue(w <= 1280 && h <= 720);
     }
 
     private static readonly ConsoleFrameRegion A = new(0, 0, 1, 1), B = new(3, 1, 1, 1);
