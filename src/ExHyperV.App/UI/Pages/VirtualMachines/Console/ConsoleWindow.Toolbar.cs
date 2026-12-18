@@ -1583,7 +1583,11 @@ public sealed partial class ConsoleWindow
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch
             };
-            Tip(select, target.Name);
+            // Accessible name always; the name tooltip only while the name is cut short by the column.
+            AutomationProperties.SetName(select, target.Name);
+            void SyncNameTip() => ToolTipService.SetToolTip(select, name.IsTextTrimmed ? target.Name : null);
+            name.IsTextTrimmedChanged += (_, _) => SyncNameTip();
+            SyncNameTip();
             UseToolHover(select, theme);
             select.Click += (_, _) => { flyout.Hide(); RequestSwitch(target); };
             if (!open)
