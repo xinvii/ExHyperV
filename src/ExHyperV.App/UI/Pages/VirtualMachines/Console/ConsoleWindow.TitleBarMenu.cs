@@ -1,5 +1,7 @@
 using ExHyperV.App.Localization;
 using ExHyperV.App.UI.Shared.Appearance;
+using ExHyperV.Models;
+using ExHyperV.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -180,7 +182,8 @@ public sealed partial class ConsoleWindow
         var order = capsule ? CapsuleOrder() : TitleOrder();
         List<ConsoleTitleBarItems> rowsItems = capsule ? [ConsoleTitleBarItems.VmName, .. order] : [.. order];
         double labelColumn = rowsItems.Select(item => TextWidth(L10n.Get(Spec(item).LabelKey), MenuFontSize))
-            .Append(TextWidth(L10n.Get("Console_Personalize"), MenuFontSize)).Max();
+            .Append(TextWidth(L10n.Get("Console_Personalize"), MenuFontSize))
+            .Append(TextWidth(L10n.Get("Advanced_EnhancedQuality"), MenuFontSize)).Max();
         const double CaretColumn = 12, ToolSize = 24;
 
         Button Small(UIElement content)
@@ -271,7 +274,9 @@ public sealed partial class ConsoleWindow
             return button;
         }
 
-        // 位置调节: rows in `draggable` (consecutive in the panel) follow the pointer; the others make room.
+        Button? sessionRow = null, qualityRow = null;
+
+        // 位置调节: rows in `draggable` follow the pointer; the others make room.
         var draggable = new List<Button>();
         var dragItems = new List<ConsoleTitleBarItems>();
         Button? dragging = null;
@@ -316,10 +321,12 @@ public sealed partial class ConsoleWindow
             Canvas.SetZIndex(row, 0);
             foreach (var other in draggable) ((TranslateTransform)other.RenderTransform).Y = 0;
             if (!dragMoved || dragTo == dragFrom) return;
-            int first = panel.Children.IndexOf(draggable[0]);
-            panel.Children.Move((uint)(first + dragFrom), (uint)(first + dragTo));
+            // The 画质偏好 row (collapsed while arranging) sits among the item rows: move by panel index,
+            // then put it back under 会话模式.
+            panel.Children.Move((uint)panel.Children.IndexOf(row), (uint)panel.Children.IndexOf(draggable[dragTo]));
             draggable.RemoveAt(dragFrom);
             draggable.Insert(dragTo, row);
+            PlaceQualityRow();
             var item = dragItems[dragFrom];
             dragItems.RemoveAt(dragFrom);
             dragItems.Insert(dragTo, item);
@@ -387,6 +394,33 @@ public sealed partial class ConsoleWindow
             SyncCheck();
             syncs.Add(SyncCheck);
             panel.Children.Add(row);
+            if (item == ConsoleTitleBarItems.SessionMode) sessionRow = row;
+        }
+
+        // 画质偏好: a submenu right under 会话模式 (not a bar item, so no check and not dragged). Same per-VM
+        // value as VM settings > Advanced; a new choice reconnects an enhanced session. Greyed out unless the
+        // session is (or will open as) enhanced; hidden while 位置调节 is on.
+        var quality = Row(L10n.Get("Advanced_EnhancedQuality"), true, null, new Grid { Width = ToolSize, Height = ToolSize }).Row;
+        quality.Tag = SubmenuTag;
+        quality.Click += (_, _) => OnSubmenuRow(quality, () => ShowCompactFlyout(quality, EnhancedQualityOptions()));
+        qualityRow = quality;
+        void SyncQuality()
+        {
+            quality.IsEnabled = CanChooseEnhancedQuality;
+            quality.Visibility = ShowWhen(!arrangeItems);
+        }
+        void PlaceQualityRow()
+        {
+            if (sessionRow == null || qualityRow == null) return;
+            int at = panel.Children.IndexOf(qualityRow);
+            if (at >= 0) panel.Children.RemoveAt(at);
+            panel.Children.Insert(panel.Children.IndexOf(sessionRow) + 1, qualityRow);
+        }
+        if (sessionRow != null)
+        {
+            PlaceQualityRow();
+            SyncQuality();
+            syncs.Add(SyncQuality);
         }
 
         // 个性化: a submenu (opacities, reveal delay, 控件位置调节, more settings). It also opens while 控件位置调节
@@ -434,6 +468,31 @@ public sealed partial class ConsoleWindow
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
             ShowMode = FlyoutShowMode.Standard
         });
+    }
+
+    private bool CanChooseEnhancedQuality => !closing && (IsEnhanced || IsAppSession || TargetEnhanced);
+
+    private List<CompactMenuOption> EnhancedQualityOptions()
+    {
+        var current = Appearance.Settings.GetEnhancedQuality(vm.Id);
+        CompactMenuOption Option(ConsoleEnhancedQuality quality, string key) =>
+            new(L10n.Get(key), current == quality, CanChooseEnhancedQuality, () => ChooseEnhancedQuality(quality));
+        return
+        [
+            Option(ConsoleEnhancedQuality.FrameRate, "Advanced_EnhancedQualityFps"),
+            Option(ConsoleEnhancedQuality.Balanced, "Advanced_EnhancedQualityBalanced"),
+            Option(ConsoleEnhancedQuality.Quality, "Advanced_EnhancedQualitySharp")
+        ];
+    }
+
+    // Saved for this VM (the same value as VM settings > Advanced), then an enhanced session reconnects
+    // the way a session-mode switch does, so the choice takes effect at once.
+    private void ChooseEnhancedQuality(ConsoleEnhancedQuality quality)
+    {
+        if (closing || vm.Id == Guid.Empty || Appearance.Settings.GetEnhancedQuality(vm.Id) == quality) return;
+        PersistSetting(Appearance.Settings.WithVmEnhancedQuality(vm.Id, quality));
+        if (powerState == VmState.Running && IsEnhanced && view is View.Connected or View.WaitingForFrame or View.Connecting)
+            SwitchSessionMode(ConsoleSessionMode.RdpEnhanced, forceReconnect: true);
     }
 
     // 个性化 submenu, to the right of its row: 文字图标透明度 and 背景透明度 (percent), 全屏顶栏展现延迟 (seconds),
