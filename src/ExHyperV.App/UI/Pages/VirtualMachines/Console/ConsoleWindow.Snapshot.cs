@@ -547,6 +547,13 @@ public sealed partial class ConsoleWindow
                     ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(b)
                         .GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
                 List<Button> Inner(Button row) => Descendants(row).OfType<Button>().ToList();
+                // Rows by label (rows can be inserted, e.g. 画质偏好 under 会话模式).
+                Button RowNamed(string label) => rowsList.First(r => Descendants(r).OfType<TextBlock>().FirstOrDefault()?.Text == label);
+                var micRow = RowNamed(L10n.Get("Console_FsItem_Mic"));
+                var aspectRow = RowNamed(L10n.Get("Console_TitleItem_AspectLock"));
+                var personalRow = RowNamed(L10n.Get("Console_Personalize"));
+                var sessionRow = RowNamed(L10n.Get("Console_FsItem_SessionMode"));
+                var powerRow = RowNamed(L10n.Get("Console_FsItem_Power"));
                 void Dump()
                 {
                     for (int i = 0; i < rowsList.Count; i++)
@@ -563,24 +570,24 @@ public sealed partial class ConsoleWindow
                         string trailing = grip?.Visibility == Visibility.Visible ? "grip"
                             : check != null ? "check " + (check.Visibility == Visibility.Visible ? (check.Opacity < 1 ? "38%" : "on") : "off")
                             : icons.Any(ic => ic.Kind == ConsoleIconKind.More) ? "more"
-                            : Descendants(r).OfType<Microsoft.UI.Xaml.Shapes.Ellipse>().FirstOrDefault() is { } knob ? $"switch {(knob.Margin.Left > 0 ? "on" : "off")}" : "?";
+                            : SwitchState(r) is { } sw ? $"switch {sw}" : "?";
                         sb.AppendLine($"  y {y:0.#} h {r.ActualHeight}: {(caret ? "> " : "  ")}\"{t?.Text}\" {t?.FontSize} opacity {t?.Opacity}{tool} {trailing}{(r.IsEnabled ? "" : " (row disabled)")}{(r.Tag is SubmenuTag ? " submenu" : "")}");
                     }
                 }
                 Dump();
                 // Rows without a submenu: a click on the row shows / hides the item (and flips switches).
-                Invoke(rowsList[6]);
+                Invoke(micRow);
                 await Task.Delay(300);
                 sb.AppendLine($"row click on 麦克风: Mic {Mic.Visibility}");
-                Invoke(rowsList[6]);
+                Invoke(micRow);
                 await Task.Delay(300);
                 sb.AppendLine($"row click on 麦克风 again: Mic {Mic.Visibility}");
-                Invoke(rowsList[8]);
+                Invoke(aspectRow);
                 await Task.Delay(300);
                 sb.AppendLine($"row click on 保持窗口比例: lock button {AspectLockButton.Visibility}");
-                Invoke(rowsList[8]);
+                Invoke(aspectRow);
                 // 个性化 submenu.
-                Invoke(rowsList[12]);
+                Invoke(personalRow);
                 await Task.Delay(700);
                 var personal = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).FirstOrDefault(x => x != popup);
                 var personalRows = personal == null ? [] : Descendants(personal.Child).OfType<StackPanel>().First().Children.OfType<Button>().ToList();
@@ -590,8 +597,7 @@ public sealed partial class ConsoleWindow
                     foreach (var r in personalRows)
                     {
                         var tb = Descendants(r).OfType<TextBlock>().Select(t => t.Text).ToList();
-                        var knob = Descendants(r).OfType<Microsoft.UI.Xaml.Shapes.Ellipse>().FirstOrDefault();
-                        string trail = knob != null ? $"switch {(knob.Margin.Left > 0 ? "on" : "off")}" : Descendants(r).OfType<ConsoleStrokeIcon>().Any(ic => ic.Kind == ConsoleIconKind.More) ? "more" : "?";
+                        string trail = SwitchState(r) is { } sw ? $"switch {sw}" : Descendants(r).OfType<ConsoleStrokeIcon>().Any(ic => ic.Kind == ConsoleIconKind.More) ? "more" : "?";
                         sb.AppendLine($"    \"{string.Join("\" \"", tb)}\" {trail}{(r.IsEnabled ? "" : " (row disabled)")}");
                     }
                 }
@@ -600,6 +606,8 @@ public sealed partial class ConsoleWindow
                 DumpPersonal();
                 string Effects() => $"strip content {TitleStrip.Children.OfType<UIElement>().First().Opacity:0.##} strip fill {(TitleStrip.Background as SolidColorBrush)?.Opacity:0.##}, capsule content {Capsule.Child.Opacity:0.##} fill {(Capsule.Background as SolidColorBrush)?.Opacity:0.##}, menu content {personalCard?.Child.Opacity:0.##} menu fill {((VisualTreeHelper.GetParent(personalCard) as Panel)?.Children.OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().FirstOrDefault()?.Fill as SolidColorBrush)?.Opacity:0.##}, caption fg {AppWindow.TitleBar.ButtonForegroundColor}";
                 sb.AppendLine($"  defaults: {Effects()}");
+                foreach (var r in personalRows.Take(4))
+                    sb.AppendLine($"  switch {SwitchState(r)} ({Root.ActualTheme}): {SwitchDetails(r, Root, Root.XamlRoot.RasterizationScale)}");
                 Invoke(personalRows[0]);
                 Invoke(personalRows[1]);
                 await Task.Delay(400);
@@ -618,17 +626,38 @@ public sealed partial class ConsoleWindow
                 await Task.Delay(400);
                 sb.AppendLine("控件位置调节 on:");
                 Dump();
-                Invoke(rowsList[6]);
+                Invoke(micRow);
                 await Task.Delay(300);
                 sb.AppendLine($"arrange: row click on 麦克风: Mic {Mic.Visibility}");
                 Invoke(personalRows[3]);
                 await Task.Delay(300);
                 foreach (var sub in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) if (sub != popup) sub.IsOpen = false;
                 await Task.Delay(300);
+                {
+                    // The switches in the other window theme.
+                    var before = Root.RequestedTheme;
+                    Root.RequestedTheme = Root.ActualTheme == ElementTheme.Light ? ElementTheme.Dark : ElementTheme.Light;
+                    await Task.Delay(300);
+                    ShowTitleBarMenu(hit);
+                    await Task.Delay(700);
+                    var main2 = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).FirstOrDefault(x => Descendants(x.Child).OfType<StackPanel>().Any(sp => sp.Children.Count > 10));
+                    if (main2 != null)
+                    {
+                        Invoke(Descendants(main2.Child).OfType<StackPanel>().First(sp => sp.Children.Count > 10).Children.OfType<Button>().Last());
+                        await Task.Delay(700);
+                        var other = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).FirstOrDefault(x => x != main2 && x != popup);
+                        if (other != null)
+                            foreach (var r in Descendants(other.Child).OfType<StackPanel>().First().Children.OfType<Button>().Take(4))
+                                sb.AppendLine($"  switch {SwitchState(r)} ({Root.ActualTheme}): {SwitchDetails(r, Root, Root.XamlRoot.RasterizationScale)}");
+                    }
+                    foreach (var sub in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) if (sub != popup) sub.IsOpen = false;
+                    Root.RequestedTheme = before;
+                    await Task.Delay(300);
+                }
                 // Area 1: the 会话模式 row opens the session menu to its right.
-                Invoke(rowsList[4]);
+                Invoke(sessionRow);
                 await Task.Delay(700);
-                var rowBox = rowsList[4].TransformToVisual(Root).TransformBounds(new Windows.Foundation.Rect(0, 0, rowsList[4].ActualWidth, rowsList[4].ActualHeight));
+                var rowBox = sessionRow.TransformToVisual(Root).TransformBounds(new Windows.Foundation.Rect(0, 0, sessionRow.ActualWidth, sessionRow.ActualHeight));
                 foreach (var sub in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot))
                 {
                     if (sub == popup || sub.Child is not FrameworkElement subChild) continue;
@@ -642,13 +671,13 @@ public sealed partial class ConsoleWindow
                 // One click switches submenus: 电源 while the session submenu is open, then 电源 again closes it.
                 string Open() => string.Join(", ", VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Where(x => x != popup)
                     .Select(x => Descendants(x.Child).OfType<Button>().Select(b => Descendants(b).OfType<TextBlock>().FirstOrDefault()?.Text).FirstOrDefault(t => t != null)));
-                Invoke(rowsList[1]);
+                Invoke(powerRow);
                 await Task.Delay(700);
                 sb.AppendLine($"one click on 电源 while 会话 submenu open: submenus [{Open()}], parent open {popup.IsOpen}");
-                Invoke(rowsList[1]);
+                Invoke(powerRow);
                 await Task.Delay(700);
                 sb.AppendLine($"click 电源 again: submenus [{Open()}], parent open {popup.IsOpen}");
-                Invoke(rowsList[1]);
+                Invoke(powerRow);
                 await Task.Delay(700);
                 sb.AppendLine($"click 电源 a third time: submenus [{Open()}], parent open {popup.IsOpen}");
                 foreach (var sub in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) if (sub != popup) sub.IsOpen = false;
@@ -748,6 +777,27 @@ public sealed partial class ConsoleWindow
 
     [LibraryImport("user32.dll")]
     private static partial nint SendMessageW(nint hWnd, uint msg, nuint wParam, nint lParam);
+
+    private static Border? SwitchKnob(DependencyObject row) =>
+        Descendants(row).OfType<Border>().FirstOrDefault(b => b.Width == 10 && b.Height == 10 && b.CornerRadius.TopLeft == 5);
+
+    private static string? SwitchState(DependencyObject row) =>
+        SwitchKnob(row) is { } knob ? (knob.HorizontalAlignment == HorizontalAlignment.Right ? "on" : "off") : null;
+
+    // Switch geometry in device pixels (relative to its 16 x 16 icon) and colours.
+    private static string SwitchDetails(DependencyObject row, UIElement root, double scale)
+    {
+        if (SwitchKnob(row) is not { } knob || VisualTreeHelper.GetParent(knob) is not Grid box ||
+            VisualTreeHelper.GetParent(box) is not Grid icon) return "no switch";
+        var track = box.Children.OfType<Border>().First(b => b != knob);
+        string Px(FrameworkElement e)
+        {
+            var r = e.TransformToVisual(root).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+            var o = icon.TransformToVisual(root).TransformPoint(default);
+            return $"{(r.X - o.X) * scale:0.##},{(r.Y - o.Y) * scale:0.##} {r.Width * scale:0.##}x{r.Height * scale:0.##} at screen {r.X * scale:0.##},{r.Y * scale:0.##}";
+        }
+        return $"icon {icon.ActualWidth}x{icon.ActualHeight}; track {Px(track)} {(track.Background as SolidColorBrush)?.Color}; knob {Px(knob)} fill {(knob.Background as SolidColorBrush)?.Color} stroke {(knob.BorderBrush as SolidColorBrush)?.Color} {knob.BorderThickness.Left}";
+    }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

@@ -617,30 +617,44 @@ public sealed partial class ConsoleWindow
         ShowAligned(flyout, anchor, null);
     }
 
-    // Figma 2.0 switch glyph in a 16 box: a 12 x 8 pill with an 8 knob; on = accent pill, white knob right.
+    // Figma 2.0 Icon/on, Icon/off (16 x 16): a 16 x 10 track at y 3 and a 10 x 10 knob, both fully round.
+    // On: #2CDE2C track, knob right. Off: the disabled foreground track (#6E6E6E dark, #A6A6A6 light), knob
+    // left. The knob is #F3F3F3 with a 1 px #C5C5C5 inside stroke in both themes; no shadow.
     private sealed class MenuSwitchGlyph
     {
-        private readonly Border pill = new() { Width = 12, Height = 8, CornerRadius = new CornerRadius(4) };
-        private readonly Microsoft.UI.Xaml.Shapes.Ellipse knob = new() { Width = 8, Height = 8, HorizontalAlignment = HorizontalAlignment.Left };
-        private readonly Brush onPill, offPill, onKnob, offKnob;
-        internal Grid Root { get; } = new() { Width = 12, Height = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        private readonly Border track = new() { Width = 16, Height = 10, CornerRadius = new CornerRadius(5) };
+        internal Border Knob { get; } = new()
+        {
+            Width = 10,
+            Height = 10,
+            CornerRadius = new CornerRadius(5),
+            BorderThickness = new Thickness(1),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xF3, 0xF3, 0xF3)),
+            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xC5, 0xC5, 0xC5)),
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        private readonly Brush onTrack, offTrack;
+        internal Grid Root { get; } = new() { Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
 
         internal MenuSwitchGlyph(ElementTheme theme)
         {
-            // Figma: on = #60CDFF track, white knob; off = #6E6E6E track, #C5C5C5 knob (both themes).
-            onPill = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x60, 0xCD, 0xFF));
-            onKnob = new SolidColorBrush(Microsoft.UI.Colors.White);
-            offPill = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x6E, 0x6E, 0x6E));
-            offKnob = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xC5, 0xC5, 0xC5));
-            Root.Children.Add(pill);
-            Root.Children.Add(knob);
+            onTrack = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x2C, 0xDE, 0x2C));
+            offTrack = new SolidColorBrush(theme == ElementTheme.Light
+                ? Windows.UI.Color.FromArgb(0xFF, 0xA6, 0xA6, 0xA6)
+                : Windows.UI.Color.FromArgb(0xFF, 0x6E, 0x6E, 0x6E));
+            var box = new Grid { Width = 16, Height = 10, VerticalAlignment = VerticalAlignment.Center };
+            box.Children.Add(track);
+            box.Children.Add(Knob);
+            Root.Children.Add(box);
         }
+
+        internal bool On { get; private set; }
 
         internal void Set(bool on)
         {
-            pill.Background = on ? onPill : offPill;
-            knob.Fill = on ? onKnob : offKnob;
-            knob.Margin = new Thickness(on ? 4 : 0, 0, 0, 0);
+            On = on;
+            track.Background = on ? onTrack : offTrack;
+            Knob.HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         }
     }
 
