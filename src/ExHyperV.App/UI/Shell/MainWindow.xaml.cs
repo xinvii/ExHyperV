@@ -587,7 +587,7 @@ public sealed partial class MainWindow : Window
 
         var toTray = Choice("Main_ConsolesOpenToTray", ClosePromptChoice.MinimizeToTray);
         toTray.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(0, 24, 0, 0) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(0, 48, 0, 0) };
         buttons.Children.Add(toTray);
         buttons.Children.Add(Choice("Main_ConsolesOpenCloseAll", ClosePromptChoice.CloseAll));
         buttons.Children.Add(Choice("Main_ConsolesOpenCancel", ClosePromptChoice.Cancel));
