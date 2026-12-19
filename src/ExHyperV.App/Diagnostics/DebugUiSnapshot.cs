@@ -136,6 +136,7 @@ internal static partial class DebugUiSnapshot
         "shell-nav-expanded",
         "shell-notice-error",
         "shell-close-failed",
+        "shell-close-prompt",
 
         // 1. Virtual Machines: List & Overview States
         "vm-empty",

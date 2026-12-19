@@ -63,8 +63,8 @@ public sealed partial class SettingsPage : Page
             { LoggingEnabled = logging.IsOn, VerboseDiagnostics = logging.IsOn && appearance.Settings.VerboseDiagnostics });
         verbose.Toggled += (_, _) => Apply(appearance.Settings with { VerboseDiagnostics = logging.IsOn && verbose.IsOn });
 
-        Unloaded += (_, _) => StopExtensions();
-        Loaded += (_, _) => { Refresh(); if (ExtensionsSection.Visibility == Visibility.Visible) StartExtensions(); };
+        Unloaded += (_, _) => { appearance.Changed -= OnAppearanceChanged; StopExtensions(); };
+        Loaded += (_, _) => { appearance.Changed -= OnAppearanceChanged; appearance.Changed += OnAppearanceChanged; Refresh(); if (ExtensionsSection.Visibility == Visibility.Visible) StartExtensions(); };
         ActualThemeChanged += (_, _) => { RefreshPalette(); RefreshAboutTheme(); if (extensionSource != null) RenderExtensions(); };
         Refresh();
     }
@@ -182,6 +182,9 @@ public sealed partial class SettingsPage : Page
         RefreshPalette();
         updating = false;
     }
+
+    // The close prompt changes this setting while the page may be showing; setting SelectedValue does not raise SelectionChanged.
+    private void OnAppearanceChanged(object? sender, EventArgs e) => close.SelectedValue = appearance.Settings.CloseBehavior;
 
     private void Apply(AppearanceSettings next)
     {

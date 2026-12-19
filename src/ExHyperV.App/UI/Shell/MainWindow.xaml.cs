@@ -11,6 +11,7 @@ using ExHyperV.App.UI.Shared.Feedback;
 using Microsoft.UI.Input;
 using Microsoft.UI.System;
 using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -25,6 +26,7 @@ public sealed partial class MainWindow : Window
     private bool closeAfterCleanup;
     private bool cleanupInProgress;
     private bool pendingCloseAfterPrepare;
+    private bool closePromptOpen;
     private WindowTrayIcon? tray;
     private bool closed;
     private bool initialSizeApplied;
@@ -124,8 +126,8 @@ public sealed partial class MainWindow : Window
             if (pendingCloseAfterPrepare && !closed && !closeAfterCleanup)
             {
                 pendingCloseAfterPrepare = false;
-                if (!Root.DispatcherQueue.TryEnqueue(() => _ = UiEvent.RunAsync(CloseAfterCleanupAsync)))
-                    _ = UiEvent.RunAsync(CloseAfterCleanupAsync);
+                if (!Root.DispatcherQueue.TryEnqueue(() => _ = UiEvent.RunAsync(ConfirmCloseAsync)))
+                    _ = UiEvent.RunAsync(ConfirmCloseAsync);
             }
         }
     }
@@ -522,8 +524,101 @@ public sealed partial class MainWindow : Window
             TryHideToTray();
             return;
         }
-        await CloseAfterCleanupAsync();
+        await ConfirmCloseAsync();
     });
+
+    private enum ClosePromptChoice { Cancel, MinimizeToTray, CloseAll }
+
+    /// <summary>Exits directly, or asks first when exiting would also close open console windows or app sessions.</summary>
+    private async Task ConfirmCloseAsync()
+    {
+        if (closePromptOpen) return;
+        var app = (App)Application.Current;
+        if (Root.XamlRoot == null || app.Appearance.Settings.CloseBehavior != WindowCloseBehavior.Exit
+            || (!ConsoleWindow.HasOpenWindows && app.AppSessions.ActiveCount == 0))
+        {
+            await CloseAfterCleanupAsync();
+            return;
+        }
+
+        // WinUI allows one ContentDialog per XamlRoot; an open one has to be answered before closing.
+        if (VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Any(popup => popup.Child is ContentDialog)) return;
+
+        // Closing from the taskbar can happen while minimized, where the prompt would not be visible.
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }) RestoreWindow();
+
+        ClosePromptChoice choice;
+        closePromptOpen = true;
+        try { choice = await ShowClosePromptAsync(); }
+        finally { closePromptOpen = false; }
+        if (closed || closeAfterCleanup || cleanupInProgress) return;
+
+        switch (choice)
+        {
+            case ClosePromptChoice.MinimizeToTray:
+                string? error = app.Appearance.Set(app.Appearance.Settings with { CloseBehavior = WindowCloseBehavior.Tray });
+                TryHideToTray();
+                if (error != null) ShellNotice.Show(error);
+                break;
+            case ClosePromptChoice.CloseAll:
+                await CloseAfterCleanupAsync();
+                break;
+        }
+    }
+
+    private async Task<ClosePromptChoice> ShowClosePromptAsync()
+    {
+        var choice = ClosePromptChoice.Cancel;
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme };
+        // The content brings its own buttons: drop the space and divider reserved for the built-in ones.
+        dialog.Resources["ContentDialogMinHeight"] = 0d;
+        dialog.Resources["ContentDialogSeparatorThickness"] = new Thickness(0);
+
+        Button Choice(string key, ClosePromptChoice value)
+        {
+            var button = new Button { Content = L10n.Get(key), Height = 32 };
+            button.Click += (_, _) =>
+            {
+                choice = value;
+                dialog.Hide();
+            };
+            return button;
+        }
+
+        var toTray = Choice("Main_ConsolesOpenToTray", ClosePromptChoice.MinimizeToTray);
+        toTray.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(0, 24, 0, 0) };
+        buttons.Children.Add(toTray);
+        buttons.Children.Add(Choice("Main_ConsolesOpenCloseAll", ClosePromptChoice.CloseAll));
+        buttons.Children.Add(Choice("Main_ConsolesOpenCancel", ClosePromptChoice.Cancel));
+
+        string title = L10n.Get("Main_ConsolesOpenTitle");
+        var content = new StackPanel();
+        content.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 20,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = L10n.Get("Main_ConsolesOpenMessage"),
+            FontSize = 14,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new(0, 12, 0, 0)
+        });
+        content.Children.Add(buttons);
+        dialog.Content = content;
+        AutomationProperties.SetName(dialog, title);
+        // Enter activates the focused button; Esc closes the dialog without a choice.
+        dialog.Opened += (_, _) => toTray.Focus(FocusState.Programmatic);
+
+        await dialog.ShowAsync();
+        return choice;
+    }
 
     internal Task CloseFromShortcutIdleAsync() =>
         closed || closeAfterCleanup || cleanupInProgress ? Task.CompletedTask : CloseAfterCleanupAsync();
@@ -641,6 +736,8 @@ public sealed partial class MainWindow : Window
                 };
                 _ = dlg.ShowAsync();
             }
+            else if (string.Equals(target, "shell-close-prompt", StringComparison.OrdinalIgnoreCase) && Root.XamlRoot != null)
+                _ = ShowClosePromptAsync();
 
             await Task.Delay(180);
             return "sample";

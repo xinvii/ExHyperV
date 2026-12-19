@@ -93,6 +93,21 @@
   <data name="Main_WindowNotCreated" xml:space="preserve">
     <value>主窗口尚未创建</value>
   </data>
+  <data name="Main_ConsolesOpenTitle" xml:space="preserve">
+    <value>存在未关闭的虚拟机连接窗口</value>
+  </data>
+  <data name="Main_ConsolesOpenMessage" xml:space="preserve">
+    <value>是否最小化到托盘？</value>
+  </data>
+  <data name="Main_ConsolesOpenToTray" xml:space="preserve">
+    <value>最小化到托盘</value>
+  </data>
+  <data name="Main_ConsolesOpenCloseAll" xml:space="preserve">
+    <value>全部关闭并退出</value>
+  </data>
+  <data name="Main_ConsolesOpenCancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
   <data name="Main_CloseFailedTitle" xml:space="preserve">
     <value>尚未安全结束</value>
   </data>

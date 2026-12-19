@@ -93,6 +93,21 @@
   <data name="Main_WindowNotCreated" xml:space="preserve">
     <value>Main window has not been created yet</value>
   </data>
+  <data name="Main_ConsolesOpenTitle" xml:space="preserve">
+    <value>Virtual machine connection windows are still open</value>
+  </data>
+  <data name="Main_ConsolesOpenMessage" xml:space="preserve">
+    <value>Minimize to tray?</value>
+  </data>
+  <data name="Main_ConsolesOpenToTray" xml:space="preserve">
+    <value>Minimize to tray</value>
+  </data>
+  <data name="Main_ConsolesOpenCloseAll" xml:space="preserve">
+    <value>Close all and exit</value>
+  </data>
+  <data name="Main_ConsolesOpenCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
   <data name="Main_CloseFailedTitle" xml:space="preserve">
     <value>Not safely closed</value>
   </data>
