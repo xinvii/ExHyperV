@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using ExHyperV.App.Backend;
+using ExHyperV.App.UI.Shared;
 
 namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 
@@ -252,14 +253,25 @@ internal static unsafe class ConsoleAppShortcutService
         string? iconRootDirectory = null,
         string? assetsRootDirectory = null)
     {
-        string normalized = NormalizeOsIconName(osIconName);
         string baseDir = string.IsNullOrWhiteSpace(assetsRootDirectory) ? AppContext.BaseDirectory : assetsRootDirectory;
-        string osDir = Path.Combine(baseDir, "Assets", "OperatingSystems");
-        string svgPath = Path.Combine(osDir, normalized + ".svg");
-        if (!File.Exists(svgPath))
+        string normalized;
+        string svgPath;
+        // Custom icon ("custom:file"): an imported 256px PNG or an SVG under %LOCALAPPDATA%\ExHyperV\CustomIcons.
+        if (CustomOsIcons.GetPath(osIconName) is { } customPath && File.Exists(customPath))
         {
-            normalized = "Windows";
-            svgPath = Path.Combine(osDir, "Windows.svg");
+            normalized = "Custom_" + Path.GetFileNameWithoutExtension(customPath);
+            svgPath = customPath;
+        }
+        else
+        {
+            normalized = CustomOsIcons.IsToken(osIconName) ? "Windows" : NormalizeOsIconName(osIconName);
+            string osDir = Path.Combine(baseDir, "Assets", "OperatingSystems");
+            svgPath = Path.Combine(osDir, normalized + ".svg");
+            if (!File.Exists(svgPath))
+            {
+                normalized = "Windows";
+                svgPath = Path.Combine(osDir, "Windows.svg");
+            }
         }
         if (!File.Exists(svgPath))
             return ResolveFallbackAppIconFile(baseDir);
@@ -275,8 +287,11 @@ internal static unsafe class ConsoleAppShortcutService
                     return cachePath;
             }
 
-            if (TryRasterizeSvgToPng(svgPath, OsIconRasterSize, out byte[] pngBytes) &&
-                TryBuildIcoFromPng(pngBytes, out byte[] icoBytes))
+            byte[] pngBytes = [];
+            bool rendered = svgPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                ? (pngBytes = File.ReadAllBytes(svgPath)).Length > 0
+                : TryRasterizeSvgToPng(svgPath, OsIconRasterSize, out pngBytes);
+            if (rendered && TryBuildIcoFromPng(pngBytes, out byte[] icoBytes))
             {
                 string? dir = Path.GetDirectoryName(cachePath);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);

@@ -76,6 +76,8 @@ internal sealed record VmConsolePreference
     public int? WindowWidth { get; init; }
     public int? WindowHeight { get; init; }
     public bool? WindowMaximized { get; init; }
+    // Custom OS icon file name under %LOCALAPPDATA%\ExHyperV\CustomIcons (display only, this PC only).
+    public string? CustomOsIcon { get; init; }
 }
 
 internal sealed partial record AppearanceSettings
@@ -231,6 +233,21 @@ internal sealed partial record AppearanceSettings
         return this with { VmConsolePreferences = map };
     }
 
+    // Clears a deleted custom OS icon from every VM that uses it.
+    internal AppearanceSettings WithoutCustomOsIcon(string fileName)
+    {
+        if (VmConsolePreferences == null || !VmConsolePreferences.Values.Any(p =>
+                p != null && string.Equals(p.CustomOsIcon, fileName, StringComparison.OrdinalIgnoreCase)))
+            return this;
+        var map = CloneVmPreferences();
+        foreach (var key in map.Keys.ToList())
+        {
+            if (string.Equals(map[key].CustomOsIcon, fileName, StringComparison.OrdinalIgnoreCase))
+                map[key] = map[key] with { CustomOsIcon = null };
+        }
+        return this with { VmConsolePreferences = NormalizeVmConsolePreferences(map, allowExternal: true) };
+    }
+
     internal AppearanceSettings WithVmConsoleAspectLocked(Guid vmId, bool locked)
     {
         if (vmId == Guid.Empty) return this;
@@ -332,13 +349,14 @@ internal sealed partial record AppearanceSettings
                 ? (!allowExternal && ls == ConsoleSessionMode.External ? ConsoleSessionMode.RdpBasic : ls)
                 : null;
             string? windowTheme = rawValue.WindowTheme is "Light" or "Dark" ? rawValue.WindowTheme : null;
+            string? customOsIcon = ExHyperV.App.UI.Shared.CustomOsIcons.IsStoredFileName(rawValue.CustomOsIcon) ? rawValue.CustomOsIcon : null;
             bool hasBounds = rawValue.WindowX.HasValue && rawValue.WindowY.HasValue &&
                 rawValue.WindowWidth is > 0 && rawValue.WindowHeight is > 0;
             if (!rawValue.AutoOpenConsole.HasValue && !mode.HasValue && !quality.HasValue &&
                 !rawValue.AudioMuted.HasValue && !rawValue.MicrophoneEnabled.HasValue &&
                 !rawValue.AspectLocked.HasValue && !hasLastSize &&
                 !rawValue.DisplayAuto.HasValue && !hasFixedSize && !zoom.HasValue && !lastSession.HasValue &&
-                windowTheme == null && !hasBounds && !rawValue.WindowMaximized.HasValue) continue;
+                windowTheme == null && !hasBounds && !rawValue.WindowMaximized.HasValue && customOsIcon == null) continue;
             result ??= new Dictionary<string, VmConsolePreference>(StringComparer.OrdinalIgnoreCase);
             result[FormatVmPreferenceKey(vmId)] = new VmConsolePreference
             {
@@ -360,7 +378,8 @@ internal sealed partial record AppearanceSettings
                 WindowY = hasBounds ? rawValue.WindowY : null,
                 WindowWidth = hasBounds ? rawValue.WindowWidth : null,
                 WindowHeight = hasBounds ? rawValue.WindowHeight : null,
-                WindowMaximized = rawValue.WindowMaximized
+                WindowMaximized = rawValue.WindowMaximized,
+                CustomOsIcon = customOsIcon
             };
         }
         return result;

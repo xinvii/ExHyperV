@@ -898,6 +898,33 @@
   <data name="Dash_NoMatchingOs" xml:space="preserve">
     <value>未找到匹配的系统</value>
   </data>
+  <data name="Dash_CustomOsIcon" xml:space="preserve">
+    <value>自定义</value>
+  </data>
+  <data name="Dash_CustomOsIconAdd" xml:space="preserve">
+    <value>自定义…</value>
+  </data>
+  <data name="Dash_CustomOsIconAddTooltip" xml:space="preserve">
+    <value>导入本地图片作为此虚拟机的图标（PNG、JPG、BMP、GIF、ICO、SVG）。只在本机生效，不修改系统类型。</value>
+  </data>
+  <data name="Dash_CustomOsIconDelete" xml:space="preserve">
+    <value>从图标库删除</value>
+  </data>
+  <data name="Dash_CustomOsIconDeleteFailed" xml:space="preserve">
+    <value>删除自定义图标失败：{0}</value>
+  </data>
+  <data name="Dash_CustomOsIconUnreadable" xml:space="preserve">
+    <value>无法读取这张图片，请换一个 PNG、JPG、ICO 或 SVG 文件。</value>
+  </data>
+  <data name="Dash_CustomOsIconUnsupported" xml:space="preserve">
+    <value>不支持这种图片格式，请使用 PNG、JPG、BMP、GIF、ICO 或 SVG。</value>
+  </data>
+  <data name="Dash_CustomOsIconTooLarge" xml:space="preserve">
+    <value>图片文件太大，不能超过 {0}。</value>
+  </data>
+  <data name="Dash_CustomOsIconImportFailed" xml:space="preserve">
+    <value>导入自定义图标失败：{0}</value>
+  </data>
   <data name="Dash_AffinityRestoreFailed" xml:space="preserve">
     <value>虚拟机已启动，但保存的 CPU 亲和性未能恢复，请进入核心绑定设置核对。
 {0}</value>

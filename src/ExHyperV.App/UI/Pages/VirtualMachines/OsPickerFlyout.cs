@@ -1,5 +1,6 @@
 using ExHyperV.App.UI.Shared;
 using ExHyperV.App.Localization;
+using ExHyperV.App.UI.Pages.VirtualMachines.Console;
 using ExHyperV.App.UI.Pages.VirtualMachines.Dashboard;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -10,19 +11,28 @@ using Microsoft.UI.Xaml.Media;
 namespace ExHyperV.App.UI.Pages.VirtualMachines;
 
 /// <summary>Shared 4-column OS icon grid picker flyout reused by VM Dashboard and Add VM Wizard.</summary>
+/// <remarks>With allowCustom, imported custom icons ("custom:file") follow the built-in OS types, plus a
+/// trailing "Custom…" tile that imports a local image; right-click a custom tile to delete it.</remarks>
 internal sealed class OsPickerFlyout
 {
     private readonly Func<string, Brush> brush;
     private readonly Func<string?> selectedProvider;
     private readonly Action<string> onPicked;
+    private readonly bool allowCustom;
+    private readonly Action<string>? onError;
+    private readonly Action<string>? onDeleted;
     private readonly TextBox searchBox;
     private readonly Grid itemsGrid;
 
-    public OsPickerFlyout(Func<string, Brush> brush, Func<string?> selectedProvider, Action<string> onPicked)
+    public OsPickerFlyout(Func<string, Brush> brush, Func<string?> selectedProvider, Action<string> onPicked,
+        bool allowCustom = false, Action<string>? onError = null, Action<string>? onDeleted = null)
     {
         this.brush = brush;
         this.selectedProvider = selectedProvider;
         this.onPicked = onPicked;
+        this.allowCustom = allowCustom;
+        this.onError = onError;
+        this.onDeleted = onDeleted;
 
         searchBox = new TextBox
         {
@@ -76,11 +86,14 @@ internal sealed class OsPickerFlyout
         itemsGrid.RowDefinitions.Clear();
 
         string filter = query.Trim();
+        IEnumerable<string> all = allowCustom
+            ? OsImageCatalog.SupportedTypes.Concat(CustomOsIcons.List())
+            : OsImageCatalog.SupportedTypes;
         var items = string.IsNullOrEmpty(filter)
-            ? OsImageCatalog.SupportedTypes
-            : OsImageCatalog.SupportedTypes.Where(name => name.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
+            ? all.ToList()
+            : all.Where(name => OsIconSource.GetDisplayName(name).Contains(filter, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        if (items.Count == 0)
+        if (items.Count == 0 && !allowCustom)
         {
             itemsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var empty = new TextBlock
@@ -97,13 +110,16 @@ internal sealed class OsPickerFlyout
         }
 
         string selected = selectedProvider() ?? "";
-        int rows = (int)Math.Ceiling(items.Count / 4.0);
+        int tileCount = items.Count + (allowCustom ? 1 : 0);
+        int rows = (int)Math.Ceiling(tileCount / 4.0);
         for (int r = 0; r < rows; r++)
             itemsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         for (int i = 0; i < items.Count; i++)
         {
             string osName = items[i];
+            string label = OsIconSource.GetDisplayName(osName);
+            bool isCustom = CustomOsIcons.IsToken(osName);
             bool isSelected = osName.Equals(selected, StringComparison.OrdinalIgnoreCase);
 
             var content = new StackPanel
@@ -121,7 +137,7 @@ internal sealed class OsPickerFlyout
             });
             content.Children.Add(new TextBlock
             {
-                Text = osName,
+                Text = label,
                 FontSize = 11.5,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 HorizontalAlignment = HorizontalAlignment.Center
@@ -138,13 +154,97 @@ internal sealed class OsPickerFlyout
                 BorderBrush = isSelected ? brush("AccentFillColorDefaultBrush") : brush("VmStrokeBrush"),
                 BorderThickness = new Thickness(1)
             };
-            ToolTipService.SetToolTip(button, osName);
-            AutomationProperties.SetName(button, osName);
+            ToolTipService.SetToolTip(button, label);
+            AutomationProperties.SetName(button, label);
             button.Click += OnItemClick;
+            if (isCustom) button.ContextFlyout = BuildCustomMenu(osName);
 
             Grid.SetRow(button, i / 4);
             Grid.SetColumn(button, i % 4);
             itemsGrid.Children.Add(button);
+        }
+
+        if (allowCustom)
+        {
+            var addButton = BuildAddButton();
+            Grid.SetRow(addButton, items.Count / 4);
+            Grid.SetColumn(addButton, items.Count % 4);
+            itemsGrid.Children.Add(addButton);
+        }
+    }
+
+    private Button BuildAddButton()
+    {
+        string label = L10n.Get("Dash_CustomOsIconAdd");
+        var content = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+        content.Children.Add(new FontIcon
+        {
+            Glyph = "\uE710",
+            FontSize = 18,
+            Width = 24,
+            Height = 24,
+            HorizontalAlignment = HorizontalAlignment.Center
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = label,
+            FontSize = 11.5,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            HorizontalAlignment = HorizontalAlignment.Center
+        });
+        var button = new Button
+        {
+            Content = content,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Padding = new Thickness(6, 8, 6, 8),
+            CornerRadius = new CornerRadius(6),
+            Background = brush("CardBackgroundFillColorSecondaryBrush"),
+            BorderBrush = brush("VmStrokeBrush"),
+            BorderThickness = new Thickness(1)
+        };
+        ToolTipService.SetToolTip(button, L10n.Get("Dash_CustomOsIconAddTooltip"));
+        AutomationProperties.SetName(button, label);
+        button.Click += OnAddCustomClick;
+        return button;
+    }
+
+    private MenuFlyout BuildCustomMenu(string token)
+    {
+        var delete = new MenuFlyoutItem
+        {
+            Text = L10n.Get("Dash_CustomOsIconDelete"),
+            Icon = new FontIcon { Glyph = "\uE74D" }
+        };
+        delete.Click += (_, _) =>
+        {
+            if (CustomOsIcons.Delete(token) is { } error)
+            {
+                onError?.Invoke(error);
+                return;
+            }
+            Rebuild(searchBox.Text);
+            onDeleted?.Invoke(token);
+        };
+        var menu = new MenuFlyout();
+        menu.Items.Add(delete);
+        return menu;
+    }
+
+    private async void OnAddCustomClick(object sender, RoutedEventArgs e)
+    {
+        Flyout.Hide();
+        try
+        {
+            if (await StoragePickers.OpenAsync(CustomOsIcons.PickerExtensions) is not { } path) return;
+            var (token, error) = await CustomOsIcons.ImportAsync(path,
+                svg => ConsoleAppShortcutService.TryRasterizeSvgToPng(svg, 32, out _));
+            if (error != null) onError?.Invoke(error);
+            else if (token != null) onPicked(token);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            onError?.Invoke(L10n.Format("Dash_CustomOsIconImportFailed", exception.Message));
         }
     }
 

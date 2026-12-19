@@ -422,6 +422,7 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
         UptimeText.Text = vm.Uptime;
         ToolTipService.SetToolTip(VmName, vm.Id.ToString());
         OsText.Text = VersionText.Text = "";
+        osTypeName = null;
         GuidText.Text = vm.Id.ToString("D").ToUpperInvariant();
         GenerationPanel.Visibility = Visibility.Collapsed;
         VersionPanel.Visibility = Visibility.Collapsed;
@@ -1042,6 +1043,7 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
 
     private void ShowOperatingSystem(VmQueryRow row)
     {
+        if (OsIconSource.ReadOsType(row) is { } osType) osTypeName = osType;
         if (OsIconSource.ReadName(row) is { } name) ApplyOperatingSystem(name);
     }
 
@@ -1049,7 +1051,7 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
     {
         var name = OsIconSource.GetResourceName(osType);
         var image = OsIconSource.Get(name);
-        OsText.Text = name;
+        OsText.Text = OsIconSource.GetDisplayName(name);
         OsImage.Source = image;
         if (current != null)
         {

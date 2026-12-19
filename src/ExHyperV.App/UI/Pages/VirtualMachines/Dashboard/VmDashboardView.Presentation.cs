@@ -2,6 +2,7 @@ using ExHyperV.App.Backend;
 
 using ExHyperV.App.Localization;
 using ExHyperV.App.UI.Pages.VirtualMachines.Console;
+using ExHyperV.App.UI.Shared;
 using ExHyperV.App.UI.Shared.Appearance;
 using ExHyperV.App.UI.Shared.Controls;
 using ExHyperV.App.UI.Shared.Feedback;
@@ -355,6 +356,8 @@ public sealed partial class VmDashboardView
 
     private OsPickerFlyout? osPickerFlyout;
     private int osPickVersion;
+    // OS type saved in the VM configuration; shown again when a custom icon is removed.
+    private string? osTypeName;
 
     private void OnOpenOsPicker(object sender, RoutedEventArgs e) => OpenOsPicker();
 
@@ -363,7 +366,9 @@ public sealed partial class VmDashboardView
     private void OpenOsPicker()
     {
         if (current == null || stopped) return;
-        osPickerFlyout ??= new OsPickerFlyout(Brush, () => OsText.Text, name => _ = TrackDashboardWork(PersistPickedOperatingSystemAsync(name)));
+        osPickerFlyout ??= new OsPickerFlyout(Brush, () => current?.OsIconName ?? OsText.Text,
+            name => _ = TrackDashboardWork(PersistPickedOperatingSystemAsync(name)),
+            allowCustom: true, onError: message => ShowError(message), onDeleted: OnCustomOsIconDeleted);
         osPickerFlyout.ShowAt(OsBadgeButton);
     }
 
@@ -375,10 +380,24 @@ public sealed partial class VmDashboardView
         string previousText = OsText.Text;
         string? previousIconName = targetVm.OsIconName;
         int version = ++osPickVersion;
+        // A custom icon is a display-only override kept on this PC; the VM's OS type stays unchanged.
+        if (CustomOsIcons.IsToken(osName))
+        {
+            if (CustomOsIcons.Assign(vmId, osName) is { } assignError) ShowError(assignError);
+            else ApplyOperatingSystem(osName);
+            return;
+        }
+        // Picking a built-in OS removes the custom icon ("restore default").
+        if (CustomOsIcons.GetAssigned(vmId) != null && CustomOsIcons.Assign(vmId, null) is { } clearError)
+        {
+            ShowError(clearError);
+            return;
+        }
         try
         {
             ApplyOperatingSystem(osName);
             var result = await AppBackend.Current.Lifecycle.SetMetadataAsync(vmId, VmMetadataKeys.OsType, osName);
+            if (result.Success && osPickVersion == version && current?.Id == vmId) osTypeName = osName;
             if (!result.Success)
             {
                 RollbackOperatingSystem(targetVm, previousIconName, previousText, version);
@@ -397,6 +416,7 @@ public sealed partial class VmDashboardView
     private void RollbackOperatingSystem(VmListItem targetVm, string? previousIconName, string previousText, int version)
     {
         if (osPickVersion != version) return;
+        if (CustomOsIcons.IsToken(previousIconName)) CustomOsIcons.Assign(targetVm.Id, previousIconName);
         targetVm.OsIconName = previousIconName;
         if (!stopped && current?.Id == targetVm.Id)
         {
@@ -404,6 +424,12 @@ public sealed partial class VmDashboardView
             ApplyOperatingSystem(fallback);
             targetVm.OsIconName = previousIconName;
         }
+    }
+
+    private void OnCustomOsIconDeleted(string token)
+    {
+        if (current == null || stopped || !string.Equals(current.OsIconName, token, StringComparison.OrdinalIgnoreCase)) return;
+        ApplyOperatingSystem(osTypeName ?? "Windows");
     }
 
     private void OnCopyGuidClick(object sender, RoutedEventArgs e)

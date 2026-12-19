@@ -898,6 +898,33 @@ Reload failed: {1}</value>
   <data name="Dash_NoMatchingOs" xml:space="preserve">
     <value>No matching OS found</value>
   </data>
+  <data name="Dash_CustomOsIcon" xml:space="preserve">
+    <value>Custom</value>
+  </data>
+  <data name="Dash_CustomOsIconAdd" xml:space="preserve">
+    <value>Custom…</value>
+  </data>
+  <data name="Dash_CustomOsIconAddTooltip" xml:space="preserve">
+    <value>Import a local image as this VM's icon (PNG, JPG, BMP, GIF, ICO, SVG). Applies to this PC only and does not change the OS type.</value>
+  </data>
+  <data name="Dash_CustomOsIconDelete" xml:space="preserve">
+    <value>Delete from icon library</value>
+  </data>
+  <data name="Dash_CustomOsIconDeleteFailed" xml:space="preserve">
+    <value>Failed to delete the custom icon: {0}</value>
+  </data>
+  <data name="Dash_CustomOsIconUnreadable" xml:space="preserve">
+    <value>This image can't be read. Try a PNG, JPG, ICO or SVG file.</value>
+  </data>
+  <data name="Dash_CustomOsIconUnsupported" xml:space="preserve">
+    <value>This image format isn't supported. Use PNG, JPG, BMP, GIF, ICO or SVG.</value>
+  </data>
+  <data name="Dash_CustomOsIconTooLarge" xml:space="preserve">
+    <value>The image file is too large (limit {0}).</value>
+  </data>
+  <data name="Dash_CustomOsIconImportFailed" xml:space="preserve">
+    <value>Failed to import the custom icon: {0}</value>
+  </data>
   <data name="Dash_AffinityRestoreFailed" xml:space="preserve">
     <value>VM started, but saved CPU affinity could not be restored. Check Core Binding settings.
 {0}</value>
