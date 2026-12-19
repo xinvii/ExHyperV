@@ -979,6 +979,7 @@ public sealed partial class ConsoleWindow : Window
     private void SyncChromeActivation()
     {
         foreach (var button in toolButtons) ConsoleGlowButton.SetWindowActive(button, active);
+        SyncPlayIconColors();
         SyncCaptionButtons();
     }
 

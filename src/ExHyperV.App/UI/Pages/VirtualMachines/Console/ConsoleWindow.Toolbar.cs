@@ -169,6 +169,7 @@ public sealed partial class ConsoleWindow
             ? !turnOffPending
             : !busyPower && powerState is VmState.PoweredOff or VmState.Saved or VmState.Suspended;
         CapsulePower.IsEnabled = Power.IsEnabled;
+        SyncPlayIconColors();
         string powerTip = L10n.Get(!running ? "Dash_Power_Start" : "Console_FsItem_Power");
         Tip(Power, powerTip);
         Tip(CapsulePower, powerTip);
@@ -315,6 +316,7 @@ public sealed partial class ConsoleWindow
                 ? backend.Settings.GetConsoleSupportModificationCondition(firstGenKnown == true ? 1 : 2, ps, sh)
                 : VmModificationCondition.Denied("");
             StateActionIcon.Kind = ConsoleIconKind.Power;
+            StateActionIcon.Tint = null;
             StateActionText.Text = L10n.Get("Console_Enable");
             StateAction.IsEnabled = !busyEnableConsole && !consoleEnablePending && !busyPower && enableCondition.CanModify;
             string enableTip = enableCondition.CanModify
@@ -331,6 +333,7 @@ public sealed partial class ConsoleWindow
             StateActionIcon.Kind = ConsoleIconKind.Play;
             StateActionText.Text = actionLabel;
             StateAction.IsEnabled = Power.IsEnabled;
+            PaintPlayIcon(StateActionIcon, isResumeState ? ResumeIconColor : StartIconColor, StateAction.IsEnabled);
             Tip(StateActionWrap, actionLabel);
             AutomationProperties.SetName(StateAction, actionLabel);
         }
@@ -339,6 +342,7 @@ public sealed partial class ConsoleWindow
             string reconnectLabel = L10n.Get("Console_Reconnect");
             string disconnectTip = extensionFailureReason ?? (disconnectHint == null ? reconnectLabel : L10n.Get(disconnectHint));
             StateActionIcon.Kind = ConsoleIconKind.Restart;
+            StateActionIcon.Tint = null;
             StateActionText.Text = reconnectLabel;
             StateAction.IsEnabled = true;
             Tip(StateActionWrap, disconnectTip);
@@ -1211,6 +1215,26 @@ public sealed partial class ConsoleWindow
 
     private void RememberSessionChoice(ConsoleSessionMode mode) =>
         PersistSetting(Appearance.Settings.WithVmConsole(vm.Id, p => p with { LastConsoleSession = mode }));
+
+    // Figma State card / Title strip: the play icon is green to start and blue to resume, in both themes.
+    private static readonly Windows.UI.Color StartIconColor = Windows.UI.Color.FromArgb(0xFF, 0x2C, 0xDE, 0x2C);
+    private static readonly Windows.UI.Color ResumeIconColor = Windows.UI.Color.FromArgb(0xFF, 0x40, 0xC4, 0xF6);
+
+    // Dimmed to 38% like the other disabled content.
+    private static void PaintPlayIcon(ConsoleStrokeIcon icon, Windows.UI.Color color, bool enabled)
+    {
+        if (!enabled) color.A = 0x61;
+        icon.Tint = color;
+    }
+
+    // Title strip and capsule: only the play icon has its own colour; the power icon follows the button.
+    // An inactive window dims it with the other tools.
+    private void SyncPlayIconColors()
+    {
+        foreach (var icon in (ConsoleStrokeIcon[])[PowerIcon, CapsulePowerIcon])
+            if (icon.Kind == ConsoleIconKind.Play) PaintPlayIcon(icon, StartIconColor, Power.IsEnabled && active);
+            else icon.Tint = null;
+    }
 
     private bool CanRunPower(VmPowerAction action) =>
         !busyPower || (activePowerAction != VmPowerAction.TurnOff

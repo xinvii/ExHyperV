@@ -618,8 +618,8 @@ public sealed partial class ConsoleWindow
     }
 
     // Figma 2.0 Icon/on, Icon/off (16 x 16): a 16 x 10 track at y 3 and a 10 x 10 knob, both fully round.
-    // On: #2CDE2C track, knob right. Off: the disabled foreground track (#6E6E6E dark, #A6A6A6 light), knob
-    // left. The knob is #F3F3F3 with a 1 px #C5C5C5 inside stroke in both themes; no shadow.
+    // On: #2CDE2C track, knob right. Off: #6E6E6E (dark) or #5E5E5E (light) track, knob left. The knob is
+    // #F3F3F3 with a 1 px inside stroke, #C5C5C5 (dark) or #A6A6A6 (light); no shadow.
     private sealed class MenuSwitchGlyph
     {
         private readonly Border track = new() { Width = 16, Height = 10, CornerRadius = new CornerRadius(5) };
@@ -630,7 +630,6 @@ public sealed partial class ConsoleWindow
             CornerRadius = new CornerRadius(5),
             BorderThickness = new Thickness(1),
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xF3, 0xF3, 0xF3)),
-            BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xC5, 0xC5, 0xC5)),
             HorizontalAlignment = HorizontalAlignment.Left
         };
         private readonly Brush onTrack, offTrack;
@@ -640,8 +639,11 @@ public sealed partial class ConsoleWindow
         {
             onTrack = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x2C, 0xDE, 0x2C));
             offTrack = new SolidColorBrush(theme == ElementTheme.Light
-                ? Windows.UI.Color.FromArgb(0xFF, 0xA6, 0xA6, 0xA6)
+                ? Windows.UI.Color.FromArgb(0xFF, 0x5E, 0x5E, 0x5E)
                 : Windows.UI.Color.FromArgb(0xFF, 0x6E, 0x6E, 0x6E));
+            Knob.BorderBrush = new SolidColorBrush(theme == ElementTheme.Light
+                ? Windows.UI.Color.FromArgb(0xFF, 0xA6, 0xA6, 0xA6)
+                : Windows.UI.Color.FromArgb(0xFF, 0xC5, 0xC5, 0xC5));
             var box = new Grid { Width = 16, Height = 10, VerticalAlignment = VerticalAlignment.Center };
             box.Children.Add(track);
             box.Children.Add(Knob);

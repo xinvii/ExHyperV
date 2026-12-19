@@ -68,6 +68,20 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
         set => SetValue(StrokeWidthProperty, value);
     }
 
+    private Windows.UI.Color? tint;
+
+    // A fixed colour for this icon; null follows the Foreground around it again.
+    internal Windows.UI.Color? Tint
+    {
+        get => tint;
+        set
+        {
+            if (tint == value) return;
+            tint = value;
+            foreach (var (path, filled) in paths) BindBrush(path, filled);
+        }
+    }
+
     private void Rebuild()
     {
         double size = IconSize > 0 ? IconSize : 16;
@@ -145,6 +159,11 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
         var target = filled ? Shape.FillProperty : Shape.StrokeProperty;
         var other = filled ? Shape.StrokeProperty : Shape.FillProperty;
         path.ClearValue(other);
+        if (tint is { } color)
+        {
+            path.SetValue(target, new SolidColorBrush(color));
+            return;
+        }
         path.SetBinding(target, new Binding
         {
             Source = brushSource ?? this,
@@ -156,6 +175,6 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
     private void ApplyThickness()
     {
         foreach (var (path, filled) in paths)
-            path.StrokeThickness = filled ? 0 : StrokeWidth;
+            path.StrokeThickness = filled ? 0 : Kind == ConsoleIconKind.Pause ? StrokeWidth * 1.2 : StrokeWidth; // Figma draws the pause bars at 1.2
     }
 }

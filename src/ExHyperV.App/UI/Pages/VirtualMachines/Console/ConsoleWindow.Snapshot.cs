@@ -290,6 +290,7 @@ public sealed partial class ConsoleWindow
                 powerState = VmState.Running;
                 PowerIcon.Kind = ConsoleIconKind.Power;
                 Power.IsEnabled = true;
+                SyncPlayIconColors();
                 ProbePress(Power);
                 OnPowerMenu(Power, new RoutedEventArgs());
             }
@@ -350,6 +351,7 @@ public sealed partial class ConsoleWindow
         Zoom.IsEnabled = true;
         Power.IsEnabled = true;
         PowerIcon.Kind = ConsoleIconKind.Power;
+        SyncPlayIconColors();
         Power.Click -= OnPrimaryPower;
         Power.Click += (sender, args) => { OnPowerMenu(sender, args); RecordPlaygroundMenu("console-power-menu"); };
         Resolution.Click -= OnResolutionMenu;
@@ -760,6 +762,33 @@ public sealed partial class ConsoleWindow
                 await Task.Delay(200);
                 sb.AppendLine($"notice {t}: \"{ToolNoticeText.Text}\" background {(ToolNotice.Background as SolidColorBrush)?.Color} text {(ToolNoticeText.Foreground as SolidColorBrush)?.Color} size {ToolNoticeText.FontSize} box {ToolNotice.ActualWidth:0.#}x{ToolNotice.ActualHeight:0.#}");
             }
+            // Play icon colours (title strip, capsule, state card) per power state, in both window themes.
+            var (stateBefore, viewBefore) = (powerState, view);
+            string Paint(ConsoleStrokeIcon icon) =>
+                $"{icon.Kind} {string.Join(",", Descendants(icon).OfType<Microsoft.UI.Xaml.Shapes.Path>().Select(x => ((x.Fill ?? x.Stroke) as SolidColorBrush)?.Color.ToString() ?? "none"))}";
+            foreach (var t in new[] { ElementTheme.Dark, ElementTheme.Light })
+            {
+                Root.RequestedTheme = t;
+                foreach (var (state, v) in new (VmState, View)[] { (VmState.PoweredOff, View.Stopped), (VmState.Saved, View.Stopped), (VmState.Suspended, View.Stopped), (VmState.Running, View.Disconnected) })
+                {
+                    powerState = state;
+                    view = v;
+                    Render();
+                    await Task.Delay(200);
+                    sb.AppendLine($"play icon {t} {state}: window active {active} power enabled {Power.IsEnabled} strip {Paint(PowerIcon)}; capsule {Paint(CapsulePowerIcon)}; card enabled {StateAction.IsEnabled} \"{StateActionText.Text}\" {Paint(StateActionIcon)}; tools: power button {(Power.Foreground as SolidColorBrush)?.Color} presenter {(Descendants(Power).OfType<ContentPresenter>().FirstOrDefault()?.Foreground as SolidColorBrush)?.Color}, theme button {(ThemeToggle.Foreground as SolidColorBrush)?.Color} icon {Paint(ThemeToggleIcon)}, actual theme {Power.ActualTheme}");
+                }
+                OnPowerMenu(Power, new RoutedEventArgs());
+                await Task.Delay(500);
+                foreach (var menu in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot))
+                {
+                    foreach (var i in Descendants(menu.Child).OfType<ConsoleStrokeIcon>())
+                        sb.AppendLine($"power menu {t}: {Paint(i)} stroke {Descendants(i).OfType<Microsoft.UI.Xaml.Shapes.Path>().FirstOrDefault()?.StrokeThickness}");
+                    menu.IsOpen = false;
+                }
+                await Task.Delay(200);
+            }
+            (powerState, view) = (stateBefore, viewBefore);
+            Render();
             Root.RequestedTheme = themeOverride ?? Appearance.Settings.Theme;
         }
         finally
