@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 #if DEBUG
 using System.Runtime.InteropServices.WindowsRuntime;
 using ExHyperV.App.Localization;
@@ -872,7 +872,7 @@ public sealed partial class ConsoleWindow
         }
         var before = Appearance.Settings;
         var themeBefore = themeOverride;
-        sb.AppendLine($"window buttons right: inset {CaptionInset.Width.Value:0.#} trailing {At(ThemeToggle)}; {At(Fullscreen)}; hit theme {Hit(Mid(ThemeToggle))} drag {Hit(Mid(DragSpace))}");
+        sb.AppendLine($"window buttons right: inset {CaptionInset.Width.Value:0.#} system height {AppWindow.TitleBar.Height} px, strip {TitleStrip.ActualHeight * scale:0.#} px; trailing {At(ThemeToggle)}; {At(Fullscreen)}; hit theme {Hit(Mid(ThemeToggle))} drag {Hit(Mid(DragSpace))}");
         foreach (var t in new[] { ElementTheme.Dark, ElementTheme.Light })
         {
             themeOverride = t; // a settings change would put the app theme back

@@ -32,7 +32,7 @@ internal sealed class ConsoleGlowButton
     private readonly Func<string, ElementTheme, Brush> brush;
     private readonly Visual visual;
     private float scale = 1f;
-    private bool hovered, pressed, active, windowInactive, readout, windowClose;
+    private bool hovered, pressed, active, windowInactive, readout, windowButton, windowClose;
     // Set when a toggle is switched off under the pointer: the hover look stays off until the pointer
     // leaves and enters again, so the click visibly turns the button off.
     private bool hoverSuppressed;
@@ -63,11 +63,13 @@ internal sealed class ConsoleGlowButton
             if (!Attached.TryGetValue(button, out _)) Attached.Add(button, new ConsoleGlowButton(button, brush));
     }
 
-    // The window's close button: red with a white glyph while hovered or pressed, as the system one.
-    internal static void SetWindowClose(Button button)
+    // The window's own close / maximise / minimise buttons act as the system ones: no press scale, and close
+    // is red with a white glyph while hovered or pressed.
+    internal static void SetWindowButton(Button button, bool close = false)
     {
         if (!Attached.TryGetValue(button, out var glow)) return;
-        glow.windowClose = true;
+        glow.windowButton = true;
+        glow.windowClose = close;
         glow.Update(0);
     }
 
@@ -80,8 +82,8 @@ internal sealed class ConsoleGlowButton
         glow.Update(HoverMs);
     }
 
-    private static readonly SolidColorBrush CloseHover = new(Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
-    private static readonly SolidColorBrush ClosePressed = new(Color.FromArgb(0xE6, 0xC4, 0x2B, 0x1C));
+    private static readonly SolidColorBrush CloseHover = new(Color.FromArgb(255, 0xE8, 0x11, 0x23));
+    private static readonly SolidColorBrush ClosePressed = new(Color.FromArgb(0xE6, 0xE8, 0x11, 0x23));
     private static readonly SolidColorBrush CloseGlyph = new(Color.FromArgb(255, 255, 255, 255));
 
     internal static bool IsAttached(Button button) => Attached.TryGetValue(button, out _);
@@ -145,7 +147,7 @@ internal sealed class ConsoleGlowButton
             button.Foreground = CloseGlyph;
         }
 
-        bool down = enabled && pressed;
+        bool down = enabled && pressed && !windowButton;
         if (button.Content is UIElement content) content.Opacity = down ? PressedContentOpacity : 1;
         double width = button.ActualWidth;
         SetScale(down && width > PressedWidthLoss ? (float)(1 - PressedWidthLoss / width) : 1f, durationMs);

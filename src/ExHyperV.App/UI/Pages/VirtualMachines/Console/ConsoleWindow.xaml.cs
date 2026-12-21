@@ -71,7 +71,9 @@ public sealed partial class ConsoleWindow : Window
             CaptionClose, CaptionMaximize, CaptionMinimize, LeftFullscreen,
             Switcher, Power, Resolution, Zoom, SessionMode, Quality, CapsuleQuality,
             CapsuleSwitcher, CapsulePower, CapsuleResolution, CapsuleZoom, CapsuleMode, CapsuleAspect, CapsuleTheme]);
-        ConsoleGlowButton.SetWindowClose(CaptionClose);
+        ConsoleGlowButton.SetWindowButton(CaptionClose, close: true);
+        ConsoleGlowButton.SetWindowButton(CaptionMaximize);
+        ConsoleGlowButton.SetWindowButton(CaptionMinimize);
         windowHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         userResizeWatch = new ConsoleUserResizeWatch(windowHwnd, OnUserResizedWindow)
         {
@@ -807,7 +809,8 @@ public sealed partial class ConsoleWindow : Window
         double limit = Math.Clamp(Root.ActualWidth - inset - tools - trailing - MinDragDip - 16, 96, 248);
         if (Switcher.MaxWidth != limit) Switcher.MaxWidth = limit;
         var end = Actions.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(Actions.ActualWidth, 0));
-        int topPx = (int)Math.Round(1 * scale);
+        // The own window buttons reach the very top (and corner) of a maximised window, like the system's.
+        int topPx = captionLeft && windowed.State == OverlappedPresenterState.Maximized ? 0 : (int)Math.Round(1 * scale);
         int bottomPx = (int)Math.Ceiling(Math.Max(0, TitleStrip.ActualHeight - 1) * scale);
         var rectList = new List<RectInt32>(3);
         maximizeRect = default;

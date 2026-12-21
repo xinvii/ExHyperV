@@ -88,11 +88,12 @@
             </Grid.ColumnDefinitions>
             <!-- 窗口按钮放左侧 (个性化): stands in for the system caption buttons and the fullscreen button. The maximise
                  button is a non-client region, so Windows shows its snap layouts there. The glyphs sit in a
-                 Grid: the text opacity goes on the glyph, not on the hover fill. -->
-            <StackPanel x:Name="LeftCaption" Orientation="Horizontal" Spacing="1" Margin="0,0,20,0" VerticalAlignment="Center" Visibility="Collapsed">
-                <Button x:Name="CaptionClose" Style="{StaticResource GlowTool}" Width="46" IsTabStop="False" Click="OnCaptionClose"><Grid><local:ConsoleStrokeIcon Kind="WindowClose"/></Grid></Button>
-                <Button x:Name="CaptionMaximize" Style="{StaticResource GlowTool}" Width="46" IsTabStop="False" Click="OnCaptionMaximize"><Grid><local:ConsoleStrokeIcon x:Name="CaptionMaximizeIcon" Kind="WindowMaximize"/></Grid></Button>
-                <Button x:Name="CaptionMinimize" Style="{StaticResource GlowTool}" Width="46" IsTabStop="False" Click="OnCaptionMinimize"><Grid><local:ConsoleStrokeIcon Kind="WindowMinimize"/></Grid></Button>
+                 Grid: the text opacity goes on the glyph, not on the hover fill. The margin takes back the strip's
+                 padding: close sits in the window corner. -->
+            <StackPanel x:Name="LeftCaption" Orientation="Horizontal" Spacing="1" Margin="-6,0,20,0" VerticalAlignment="Center" Visibility="Collapsed">
+                <Button x:Name="CaptionClose" Style="{StaticResource GlowTool}" Width="46" CornerRadius="0" IsTabStop="False" Click="OnCaptionClose"><Grid><local:ConsoleStrokeIcon Kind="WindowClose"/></Grid></Button>
+                <Button x:Name="CaptionMaximize" Style="{StaticResource GlowTool}" Width="46" CornerRadius="0" IsTabStop="False" Click="OnCaptionMaximize"><Grid><local:ConsoleStrokeIcon x:Name="CaptionMaximizeIcon" Kind="WindowMaximize"/></Grid></Button>
+                <Button x:Name="CaptionMinimize" Style="{StaticResource GlowTool}" Width="46" CornerRadius="0" IsTabStop="False" Click="OnCaptionMinimize"><Grid><local:ConsoleStrokeIcon Kind="WindowMinimize"/></Grid></Button>
                 <Button x:Name="LeftFullscreen" Style="{StaticResource GlowTool}" Width="32" Click="OnFullscreen"><Grid><local:ConsoleStrokeIcon Kind="FullScreen"/></Grid></Button>
             </StackPanel>
             <!-- The switcher sits in the same panel as the tools so 位置调节 can move it (ApplyBarOrder). -->
