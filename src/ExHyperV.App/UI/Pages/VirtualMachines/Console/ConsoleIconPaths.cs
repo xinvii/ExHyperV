@@ -5,7 +5,8 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 internal enum ConsoleIconKind
 {
     None, Power, Play, Pause, Restart, Save, Speaker, SpeakerMute, Mic, MicOff, Keyboard, Screenshot,
-    Zoom, Desktop, Caret, CaretRight, Check, LockRatio, LockRatioOn, FullScreen, FullScreenExit, Moon, Sun, Pin, Info, OpenNew, Grip, More
+    Zoom, Desktop, Caret, CaretRight, Check, LockRatio, LockRatioOn, FullScreen, FullScreenExit, Moon, Sun, Pin, Info, OpenNew, Grip, More,
+    WindowClose, WindowMaximize, WindowRestore, WindowMinimize
 }
 
 internal static class ConsoleIconPaths
@@ -21,6 +22,14 @@ internal static class ConsoleIconPaths
             S("M 8.011,1.606 L 8.011,7.606")],
         ConsoleIconKind.Play => [
             F("M 3,3.52 C 3,3.16 3.117,2.84 3.35,2.56 C 3.583,2.28 3.873,2.104 4.22,2.03 C 4.56,1.957 4.89,2.017 5.21,2.21 L 13.46,6.69 C 13.807,6.857 14.037,7.117 14.15,7.47 C 14.27,7.824 14.27,8.177 14.15,8.53 C 14.037,8.884 13.807,9.144 13.46,9.31 L 5.21,13.79 C 4.89,13.984 4.56,14.044 4.22,13.97 C 3.873,13.897 3.583,13.72 3.35,13.44 C 3.117,13.16 3,12.84 3,12.48 L 3,3.52 Z")],
+        // Window buttons at the left of the title bar (窗口按钮放左侧). Figma has no restore icon: drawn to match.
+        ConsoleIconKind.WindowClose => [S("M 3,3 L 13,13"), S("M 13,3 L 3,13")],
+        ConsoleIconKind.WindowMaximize => [
+            S("M 4.429,3 L 11.571,3 A 1.429,1.429 0 0 1 13,4.429 L 13,11.571 A 1.429,1.429 0 0 1 11.571,13 L 4.429,13 A 1.429,1.429 0 0 1 3,11.571 L 3,4.429 A 1.429,1.429 0 0 1 4.429,3 Z")],
+        ConsoleIconKind.WindowRestore => [
+            S("M 4.429,5 L 9.571,5 A 1.429,1.429 0 0 1 11,6.429 L 11,11.571 A 1.429,1.429 0 0 1 9.571,13 L 4.429,13 A 1.429,1.429 0 0 1 3,11.571 L 3,6.429 A 1.429,1.429 0 0 1 4.429,5 Z"),
+            S("M 5.5,3 L 10.571,3 A 2.429,2.429 0 0 1 13,5.429 L 13,10.5")],
+        ConsoleIconKind.WindowMinimize => [S("M 3,8 L 13,8")],
         ConsoleIconKind.Pause => [
             S("M 5,3 L 5,13"), S("M 11,3 L 11,13")],
         ConsoleIconKind.Restart => [

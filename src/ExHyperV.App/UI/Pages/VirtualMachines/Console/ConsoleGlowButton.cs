@@ -32,7 +32,7 @@ internal sealed class ConsoleGlowButton
     private readonly Func<string, ElementTheme, Brush> brush;
     private readonly Visual visual;
     private float scale = 1f;
-    private bool hovered, pressed, active, windowInactive, readout;
+    private bool hovered, pressed, active, windowInactive, readout, windowClose;
     // Set when a toggle is switched off under the pointer: the hover look stays off until the pointer
     // leaves and enters again, so the click visibly turns the button off.
     private bool hoverSuppressed;
@@ -62,6 +62,27 @@ internal sealed class ConsoleGlowButton
         foreach (var button in buttons)
             if (!Attached.TryGetValue(button, out _)) Attached.Add(button, new ConsoleGlowButton(button, brush));
     }
+
+    // The window's close button: red with a white glyph while hovered or pressed, as the system one.
+    internal static void SetWindowClose(Button button)
+    {
+        if (!Attached.TryGetValue(button, out var glow)) return;
+        glow.windowClose = true;
+        glow.Update(0);
+    }
+
+    // Pointer state of a button in a non-client region (the maximise button), which gets no XAML pointer events.
+    internal static void SetPointerState(Button button, bool hover, bool press)
+    {
+        if (!Attached.TryGetValue(button, out var glow) || (glow.hovered == hover && glow.pressed == press)) return;
+        glow.hovered = hover;
+        glow.pressed = press;
+        glow.Update(HoverMs);
+    }
+
+    private static readonly SolidColorBrush CloseHover = new(Color.FromArgb(255, 0xC4, 0x2B, 0x1C));
+    private static readonly SolidColorBrush ClosePressed = new(Color.FromArgb(0xE6, 0xC4, 0x2B, 0x1C));
+    private static readonly SolidColorBrush CloseGlyph = new(Color.FromArgb(255, 255, 255, 255));
 
     internal static bool IsAttached(Button button) => Attached.TryGetValue(button, out _);
 
@@ -118,6 +139,11 @@ internal sealed class ConsoleGlowButton
             : pressed ? brush("ConsoleToolPressed", theme)
             : hover ? brush("ConsoleToolHover", theme)
             : Transparent;
+        if (windowClose && enabled && (pressed || hover))
+        {
+            button.Background = pressed ? ClosePressed : CloseHover;
+            button.Foreground = CloseGlyph;
+        }
 
         bool down = enabled && pressed;
         if (button.Content is UIElement content) content.Opacity = down ? PressedContentOpacity : 1;

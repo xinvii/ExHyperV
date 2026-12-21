@@ -68,10 +68,17 @@ public sealed partial class ConsoleWindow : Window
         ConsoleGlowButton.Attach(ConsoleBrush, toolButtons = [
             AspectLockButton, Audio, Mic, Sas, Fps, Screenshot, ThemeToggle, Fullscreen,
             Pin, CapsuleAudio, CapsuleMic, CapsuleSas, CapsuleFps, CapsuleScreenshot, LeaveFullscreen,
-            Switcher, Power, Resolution, Zoom, SessionMode,
+            CaptionClose, CaptionMaximize, CaptionMinimize, LeftFullscreen,
+            Switcher, Power, Resolution, Zoom, SessionMode, Quality, CapsuleQuality,
             CapsuleSwitcher, CapsulePower, CapsuleResolution, CapsuleZoom, CapsuleMode, CapsuleAspect, CapsuleTheme]);
+        ConsoleGlowButton.SetWindowClose(CaptionClose);
         windowHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        userResizeWatch = new ConsoleUserResizeWatch(windowHwnd, OnUserResizedWindow) { CaptionRightClick = OnCaptionRightClick };
+        userResizeWatch = new ConsoleUserResizeWatch(windowHwnd, OnUserResizedWindow)
+        {
+            CaptionRightClick = OnCaptionRightClick,
+            IsOverMaximizeButton = IsOverCaptionMaximize,
+            MaximizeButtonPointer = OnCaptionMaximizePointer
+        };
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(DragSpace);
         ApplyTaskbarIdentity();
@@ -545,6 +552,7 @@ public sealed partial class ConsoleWindow : Window
         lastPresenterKind = kind;
         lastPresenterState = state;
         SyncCompositorBoost();
+        if (stateChanged && !closing) SyncMaximizeButton();
         if (updatingFullscreen) return;
         if (args.DidSizeChange && !closing && viewportReady)
             StretchSwapChainForClientSize(sender.ClientSize.Width, sender.ClientSize.Height);
@@ -779,13 +787,14 @@ public sealed partial class ConsoleWindow : Window
                 }
             }
         }
-        double inset = Math.Max(0, AppWindow.TitleBar.RightInset / scale);
+        double inset = captionLeft ? 0 : Math.Max(0, AppWindow.TitleBar.RightInset / scale);
         if (CaptionInset.Width.Value != inset) CaptionInset.Width = new GridLength(inset);
         const double MinDragDip = 56;
         double trailing = TrailingActions.ActualWidth;
         // The switcher sits in Actions (so 位置调节 can move it): leave it out of the tools' width, or its
         // own MaxWidth below would depend on itself.
         double tools = Math.Max(0, Actions.ActualWidth - (Switcher.Visibility == Visibility.Visible ? Switcher.ActualWidth + Switcher.Margin.Right + Actions.Spacing : 0));
+        if (captionLeft) tools += LeftCaption.ActualWidth + LeftCaption.Margin.Right + TrailingActions.Margin.Left;
         if (Actions.ActualWidth > 0)
         {
             // The switcher hugs its content; reserve its current width, at most 96 DIP.
@@ -800,9 +809,23 @@ public sealed partial class ConsoleWindow : Window
         var end = Actions.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(Actions.ActualWidth, 0));
         int topPx = (int)Math.Round(1 * scale);
         int bottomPx = (int)Math.Ceiling(Math.Max(0, TitleStrip.ActualHeight - 1) * scale);
-        var rectList = new List<RectInt32>(2);
+        var rectList = new List<RectInt32>(3);
+        maximizeRect = default;
         if (!fullscreen && end.X > 0 && bottomPx > topPx)
-            rectList.Add(new RectInt32(0, topPx, (int)Math.Ceiling(end.X * scale), bottomPx - topPx));
+        {
+            int endPx = (int)Math.Ceiling(end.X * scale);
+            if (captionLeft && CaptionMaximize.ActualWidth > 0)
+            {
+                // The maximise button is left out: it is the system's maximise region (snap layouts).
+                int close = (int)Math.Floor(CaptionClose.TransformToVisual(Root).TransformPoint(default).X * scale);
+                double maxLeft = CaptionMaximize.TransformToVisual(Root).TransformPoint(default).X;
+                int from = (int)Math.Floor(maxLeft * scale), to = (int)Math.Ceiling((maxLeft + CaptionMaximize.ActualWidth) * scale);
+                maximizeRect = new RectInt32(from, topPx, to - from, bottomPx - topPx);
+                rectList.Add(new RectInt32(close, topPx, from - close, bottomPx - topPx));
+                rectList.Add(new RectInt32(to, topPx, endPx - to, bottomPx - topPx));
+            }
+            else rectList.Add(new RectInt32(0, topPx, endPx, bottomPx - topPx));
+        }
         if (!fullscreen && trailing > 0 && bottomPx > topPx)
         {
             // The right-hand button column sits outside the left block, so it needs its own passthrough rect.
@@ -818,6 +841,7 @@ public sealed partial class ConsoleWindow : Window
             var nonClient = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
             nonClient.SetRegionRects(NonClientRegionKind.Passthrough, rects);
         }
+        SyncMaximizeRegion();
         if (fullscreen)
         {
             var nonClient = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
@@ -1032,6 +1056,91 @@ public sealed partial class ConsoleWindow : Window
             (name, detail) => Diagnostics.AppDiagnostics.Write("Console", name, detail));
     }
 
+    // 窗口按钮放左侧: the system caption buttons cannot be moved, so while it is on they are hidden (collapsed
+    // title bar) and the window's own ones show at the left. DragSpace stays the caption, so dragging and
+    // double-click maximise are the system's either way.
+    private bool captionLeft;
+    private RectInt32 maximizeRect, appliedMaximizeRect;
+    private bool nonClientWatched;
+
+    private void ApplyCaptionSide()
+    {
+        bool left = Appearance.Settings.ConsoleCaptionButtonsLeft;
+        if (captionLeft == left) return;
+        captionLeft = left;
+        LeftCaption.Visibility = ShowWhen(left);
+        Fullscreen.Visibility = ShowWhen(!left);
+        // The theme button follows the tools: the drag space and the trailing buttons swap columns.
+        Grid.SetColumn(DragSpace, left ? 3 : 2);
+        Grid.SetColumn(TrailingActions, left ? 2 : 3);
+        DragColumn.Width = left ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+        TrailingColumn.Width = left ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        TrailingActions.Margin = new Thickness(left ? Actions.Spacing : 0, 0, 0, 0);
+        // In fullscreen there is no title bar; SetFullscreen applies this on the way back.
+        if (!fullscreen) AppWindow.TitleBar.PreferredHeightOption = left ? TitleBarHeightOption.Collapsed : TitleBarHeightOption.Standard;
+        SyncMaximizeButton();
+    }
+
+    private void SyncMaximizeButton()
+    {
+        bool maximized = windowed.State == OverlappedPresenterState.Maximized;
+        CaptionMaximizeIcon.Kind = maximized ? ConsoleIconKind.WindowRestore : ConsoleIconKind.WindowMaximize;
+        // Name only, no tooltip: the snap layouts show there.
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CaptionMaximize, L10n.Get(maximized ? "Console_WindowRestore" : "Console_WindowMaximize"));
+        Tip(CaptionClose, L10n.Get("Common_Close"));
+        Tip(CaptionMinimize, L10n.Get("Console_WindowMinimize"));
+    }
+
+    private void SyncMaximizeRegion()
+    {
+        if (maximizeRect == appliedMaximizeRect) return;
+        appliedMaximizeRect = maximizeRect;
+        var nonClient = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+        nonClient.SetRegionRects(NonClientRegionKind.Maximize, maximizeRect.Width > 0 ? [maximizeRect] : []);
+        if (nonClientWatched) return;
+        nonClientWatched = true;
+        // Non-client input: the button gets no XAML pointer events, so its hover look comes from here.
+        void Hover(NonClientPointerEventArgs e, bool over)
+        {
+            if (closing || e.RegionKind != NonClientRegionKind.Maximize) return;
+            if (!over) maximizePressed = false;
+            ConsoleGlowButton.SetPointerState(CaptionMaximize, over, false);
+        }
+        nonClient.PointerEntered += (_, e) => Hover(e, true);
+        nonClient.PointerExited += (_, e) => Hover(e, false);
+    }
+
+    private bool IsOverCaptionMaximize(int screenX, int screenY)
+    {
+        if (!captionLeft || fullscreen || closing || maximizeRect.Width <= 0) return false;
+        var point = new PointStruct { X = screenX, Y = screenY };
+        return ScreenToClient(windowHwnd, ref point) &&
+            point.X >= maximizeRect.X && point.X < maximizeRect.X + maximizeRect.Width &&
+            point.Y >= maximizeRect.Y && point.Y < maximizeRect.Y + maximizeRect.Height;
+    }
+
+    private bool maximizePressed;
+
+    // Left button on the maximise region (from the window subclass): acts on release over the button.
+    private void OnCaptionMaximizePointer(bool down)
+    {
+        bool click = !down && maximizePressed;
+        maximizePressed = down;
+        ConsoleGlowButton.SetPointerState(CaptionMaximize, true, down);
+        if (click) ToggleMaximize();
+    }
+
+    private void OnCaptionClose(object sender, RoutedEventArgs args) => _ = RequestClose();
+    private void OnCaptionMinimize(object sender, RoutedEventArgs args) => windowed.Minimize();
+    private void OnCaptionMaximize(object sender, RoutedEventArgs args) => ToggleMaximize();
+
+    // The system command, as the system button sends it, so a preset resolution is held the same way.
+    private void ToggleMaximize()
+    {
+        ConsoleGlowButton.SetPointerState(CaptionMaximize, false, false);
+        ConsoleUserResizeWatch.SendMaximizeCommand(windowHwnd, windowed.State != OverlappedPresenterState.Maximized);
+    }
+
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
         active = args.WindowActivationState != WindowActivationState.Deactivated;
@@ -1096,6 +1205,7 @@ public sealed partial class ConsoleWindow : Window
             {
                 ExtendsContentIntoTitleBar = true;
                 SetTitleBar(DragSpace);
+                AppWindow.TitleBar.PreferredHeightOption = captionLeft ? TitleBarHeightOption.Collapsed : TitleBarHeightOption.Standard;
                 TitleStrip.Visibility = Visibility.Visible;
                 ResetCapsuleAnimation();
                 Capsule.Visibility = Visibility.Collapsed;
@@ -1140,7 +1250,7 @@ public sealed partial class ConsoleWindow : Window
         string fixedLabel = fixedSize is { } preset ? $"{preset.Width}x{preset.Height}" : "auto";
         Diagnostics.AppDiagnostics.Write("Console", "FullscreenChanged", $"value={value} fixed={fixedLabel} manual={manualWindowSize} client={AppWindow.ClientSize.Width}x{AppWindow.ClientSize.Height} viewport={Math.Round(Viewport.ActualWidth * scale)}x{Math.Round(Viewport.ActualHeight * scale)}");
         if (value) Pin.Focus(FocusState.Programmatic);
-        else Fullscreen.Focus(FocusState.Programmatic);
+        else (captionLeft ? LeftFullscreen : Fullscreen).Focus(FocusState.Programmatic);
         capsuleTimer.Stop();
         capsuleRevealTimer.Stop();
         if (value && !pinned) capsuleTimer.Start();
@@ -1294,13 +1404,9 @@ public sealed partial class ConsoleWindow : Window
         toolNoticeTimer.Start();
     }
 
-    private void PlaceToolNotice()
+    // The visible part of the picture in Root coordinates; the whole viewport while there is none.
+    private Windows.Foundation.Rect ShownPicture()
     {
-        if (Root.ActualWidth <= 0 || Viewport.ActualWidth <= 0) return;
-        // Measured without the previous offset, which would count in its desired size.
-        ToolNotice.Margin = default;
-        ToolNotice.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        double width = ToolNotice.DesiredSize.Width;
         var area = Viewport.TransformToVisual(Root).TransformBounds(new Windows.Foundation.Rect(0, 0, Viewport.ActualWidth, Viewport.ActualHeight));
         FrameworkElement? picture = GpuScreen.Visibility == Visibility.Visible && GpuScreen.ActualWidth > 0 ? GpuScreen
             : Screen.Visibility == Visibility.Visible && Screen.ActualWidth > 0 ? Screen : null;
@@ -1312,6 +1418,17 @@ public sealed partial class ConsoleWindow : Window
             double r = Math.Min(rect.Right, area.Right), b = Math.Min(rect.Bottom, area.Bottom);
             if (r > l && b > t) shown = new Windows.Foundation.Rect(l, t, r - l, b - t);
         }
+        return shown;
+    }
+
+    private void PlaceToolNotice()
+    {
+        if (Root.ActualWidth <= 0 || Viewport.ActualWidth <= 0) return;
+        // Measured without the previous offset, which would count in its desired size.
+        ToolNotice.Margin = default;
+        ToolNotice.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        double width = ToolNotice.DesiredSize.Width;
+        var shown = ShownPicture();
         double top = shown.Top + 3;
         if (Capsule.Visibility == Visibility.Visible && Capsule.ActualHeight > 0)
             top = Math.Max(top, Capsule.TransformToVisual(Root).TransformPoint(default).Y + Capsule.ActualHeight + 3);

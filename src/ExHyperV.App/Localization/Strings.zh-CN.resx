@@ -4066,8 +4066,14 @@
   <data name="Console_TitleItem_Theme" xml:space="preserve"><value>窗口主题</value></data>
   <data name="Console_LowContrastBar" xml:space="preserve"><value>低对比度 UI</value></data>
   <data name="Console_CapsuleRevealDelay" xml:space="preserve"><value>全屏顶栏展现延迟</value></data>
-  <data name="Console_TextOpacity" xml:space="preserve"><value>文字图标透明度</value></data>
-  <data name="Console_BackgroundOpacity" xml:space="preserve"><value>背景透明度</value></data>
+  <data name="Console_TextOpacity" xml:space="preserve"><value>透明文字图标</value></data>
+  <data name="Console_BackgroundOpacity" xml:space="preserve"><value>透明菜单背景</value></data>
+  <data name="Console_TextOpacityVmIcon" xml:space="preserve"><value>应用到虚拟机图标</value></data>
+  <data name="Console_CaptionLeft" xml:space="preserve"><value>窗口按钮放左侧</value></data>
+  <data name="Console_FpsOverlay" xml:space="preserve"><value>FPS 显示在画面右上角</value></data>
+  <data name="Console_WindowMinimize" xml:space="preserve"><value>最小化</value></data>
+  <data name="Console_WindowMaximize" xml:space="preserve"><value>最大化</value></data>
+  <data name="Console_WindowRestore" xml:space="preserve"><value>还原</value></data>
   <data name="Console_MoreSettings" xml:space="preserve"><value>更多设置</value></data>
   <data name="Console_TitleItem_AspectLock" xml:space="preserve"><value>保持窗口比例</value></data>
   <data name="Console_ArrangeItems" xml:space="preserve"><value>控件位置调节</value></data>

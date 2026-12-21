@@ -214,6 +214,11 @@ public sealed partial class ConsoleWindow
         SessionModeLabel.Text = CapsuleModeLabel.Text = modeText;
         Tip(SessionMode, L10n.Get("Console_SessionMode"));
         Tip(CapsuleMode, L10n.Get("Console_SessionMode"));
+        // 画质偏好: this VM's current choice; only an enhanced session has one to change.
+        Quality.IsEnabled = CapsuleQuality.IsEnabled = CanChooseEnhancedQuality;
+        QualityLabel.Text = CapsuleQualityLabel.Text = L10n.Get(EnhancedQualityKey(Appearance.Settings.GetEnhancedQuality(vm.Id)));
+        Tip(Quality, L10n.Get("Advanced_EnhancedQuality"));
+        Tip(CapsuleQuality, L10n.Get("Advanced_EnhancedQuality"));
         bool external = sessionState.ActiveBackend == ConsoleBackendIds.External;
         bool basic = sessionState.ActiveBackend == ConsoleBackendIds.RdpBasic;
         bool appAudioReady = IsAppSession && hostedAppSession is { IsLive: true, HasAudioPlayback: true };
@@ -258,6 +263,9 @@ public sealed partial class ConsoleWindow
         Fullscreen.IsEnabled = fullscreen || (connected && !disabled);
         FullscreenIcon.Kind = fullscreen ? ConsoleIconKind.FullScreenExit : ConsoleIconKind.FullScreen;
         Tip(Fullscreen, L10n.Get(fullscreen ? "Console_ExitFullscreen" : "Console_Fullscreen"));
+        LeftFullscreen.IsEnabled = Fullscreen.IsEnabled;
+        Tip(LeftFullscreen, L10n.Get("Console_Fullscreen"));
+        SyncMaximizeButton();
         SyncFpsTracking();
         UpdateFpsOverlay(connected);
         // Figma capsule: pinned = upright pin; unpinned = the pin turned 90° at the readout 72%.
@@ -356,6 +364,8 @@ public sealed partial class ConsoleWindow
     private double prevFpsDt;
     private long fpsSampleTimestamp;
     private bool fpsVisible;
+    // Counted for the bar's FPS button, the readout over the picture (个性化), or both.
+    private bool WantsFps => fpsVisible || Appearance.Settings.ConsoleFpsOverlay;
     private int? displayedFps;
 
     internal void RecordPresentedFrame()
@@ -374,7 +384,7 @@ public sealed partial class ConsoleWindow
 
     private void SyncFpsTracking()
     {
-        bool shouldTrack = !closing && fpsVisible && view == View.Connected && connection != null;
+        bool shouldTrack = !closing && WantsFps && view == View.Connected && connection != null;
         if (shouldTrack)
         {
             Volatile.Write(ref fpsTracking, 1);
@@ -400,7 +410,7 @@ public sealed partial class ConsoleWindow
 
     private void UpdateFpsReadout()
     {
-        if (closing || !fpsVisible || view != View.Connected || connection == null)
+        if (closing || !WantsFps || view != View.Connected || connection == null)
         {
             SyncFpsTracking();
             UpdateFpsOverlay(false);
@@ -428,6 +438,31 @@ public sealed partial class ConsoleWindow
         FpsButtonLabel.Text = CapsuleFpsLabel.Text = !closing && fpsVisible && connected && displayedFps is { } fps
             ? L10n.Format("Console_FpsButtonReadout", fps)
             : L10n.Get("Console_Fps");
+        bool overlay = !closing && connected && Appearance.Settings.ConsoleFpsOverlay;
+        FpsOverlay.Visibility = ShowWhen(overlay);
+        if (!overlay) return;
+        FpsOverlayText.Text = displayedFps is { } value ? L10n.Format("Console_FpsReadout", value) : L10n.Get("Console_FpsIdle");
+        PlaceFpsOverlay();
+    }
+
+    private bool fpsOverlayTracking;
+
+    // 8 in from the top right corner of the shown picture (not of the bars around it).
+    private void PlaceFpsOverlay()
+    {
+        if (!fpsOverlayTracking)
+        {
+            fpsOverlayTracking = true;
+            void Replace(object sender, SizeChangedEventArgs args) { if (FpsOverlay.Visibility == Visibility.Visible) PlaceFpsOverlay(); }
+            Viewport.SizeChanged += Replace;
+            Screen.SizeChanged += Replace;
+            GpuScreen.SizeChanged += Replace;
+        }
+        if (Root.ActualWidth <= 0 || Viewport.ActualWidth <= 0) return;
+        var shown = ShownPicture();
+        double scale = Root.XamlRoot?.RasterizationScale is > 0 and var s ? s : 1;
+        var margin = new Thickness(0, Math.Round((shown.Top + 8) * scale) / scale, Math.Round((Root.ActualWidth - shown.Right + 8) * scale) / scale, 0);
+        if (FpsOverlay.Margin != margin) FpsOverlay.Margin = margin;
     }
 
     private bool zoomLabelUsesGuestScale;
@@ -1280,6 +1315,7 @@ public sealed partial class ConsoleWindow
         CapsuleResolution.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Resolution));
         CapsuleZoom.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Zoom));
         CapsuleMode.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.SessionMode));
+        CapsuleQuality.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.EnhancedQuality));
         CapsuleAudio.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Audio));
         CapsuleMic.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Mic));
         CapsuleSas.Visibility = ShowWhen(items.HasFlag(ConsoleFullscreenBarItems.Sas));
@@ -1656,9 +1692,6 @@ public sealed partial class ConsoleWindow
         var openMainText = new TextBlock { Text = "ExHyperV", FontSize = MenuFontSize, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(openMainText, 1);
         openMainContent.Children.Add(openMainText);
-        var openMainIcon = new ConsoleStrokeIcon { Kind = ConsoleIconKind.OpenNew, IconSize = 14, Width = 24, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(openMainIcon, 2);
-        openMainContent.Children.Add(openMainIcon);
         var openMain = new Button
         {
             Content = openMainContent,

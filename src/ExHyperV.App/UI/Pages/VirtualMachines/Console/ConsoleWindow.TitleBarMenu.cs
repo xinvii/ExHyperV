@@ -22,37 +22,15 @@ public sealed partial class ConsoleWindow
     // submenus, the tool icons and showing / hiding pause. Off again when the menu closes.
     private bool arrangeItems;
 
-    private static readonly ConsoleTitleBarItems[] DefaultTitleOrder =
-    [
-        ConsoleTitleBarItems.VmName, ConsoleTitleBarItems.Power, ConsoleTitleBarItems.Resolution,
-        ConsoleTitleBarItems.Zoom, ConsoleTitleBarItems.SessionMode, ConsoleTitleBarItems.Audio,
-        ConsoleTitleBarItems.Mic, ConsoleTitleBarItems.Sas, ConsoleTitleBarItems.AspectLock,
-        ConsoleTitleBarItems.Screenshot, ConsoleTitleBarItems.Fps, ConsoleTitleBarItems.Theme
-    ];
-
-    // The capsule's VM name stays centred between the pin and the tools, so only the tools move.
-    private static readonly ConsoleTitleBarItems[] DefaultCapsuleOrder = DefaultTitleOrder[1..];
-
-    // Stored order first (unknown or repeated names dropped), then any item it lacks at its default place.
-    internal static List<ConsoleTitleBarItems> ParseBarOrder(string? stored, ConsoleTitleBarItems[] defaults)
-    {
-        var order = new List<ConsoleTitleBarItems>();
-        foreach (var name in (stored ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-            if (Enum.TryParse<ConsoleTitleBarItems>(name, out var item) && defaults.Contains(item) && !order.Contains(item))
-                order.Add(item);
-        for (int i = 0; i < defaults.Length; i++)
-            if (!order.Contains(defaults[i])) order.Insert(Math.Min(i, order.Count), defaults[i]);
-        return order;
-    }
-
-    private static List<ConsoleTitleBarItems> TitleOrder() => ParseBarOrder(Appearance.Settings.ConsoleTitleBarOrder, DefaultTitleOrder);
-    private static List<ConsoleTitleBarItems> CapsuleOrder() => ParseBarOrder(Appearance.Settings.ConsoleFullscreenBarOrder, DefaultCapsuleOrder);
+    private static List<ConsoleTitleBarItems> TitleOrder() => ConsoleBarOrder.Parse(Appearance.Settings.ConsoleTitleBarOrder, ConsoleBarOrder.Title);
+    private static List<ConsoleTitleBarItems> CapsuleOrder() => ConsoleBarOrder.Parse(Appearance.Settings.ConsoleFullscreenBarOrder, ConsoleBarOrder.Capsule);
 
     private FrameworkElement? TitleElement(ConsoleTitleBarItems item) => item switch
     {
         ConsoleTitleBarItems.VmName => Switcher,
         ConsoleTitleBarItems.Power => Power,
         ConsoleTitleBarItems.SessionMode => SessionMode,
+        ConsoleTitleBarItems.EnhancedQuality => Quality,
         ConsoleTitleBarItems.Resolution => Resolution,
         ConsoleTitleBarItems.Zoom => Zoom,
         ConsoleTitleBarItems.AspectLock => AspectLockButton,
@@ -68,6 +46,7 @@ public sealed partial class ConsoleWindow
     {
         ConsoleTitleBarItems.Power => CapsulePower,
         ConsoleTitleBarItems.SessionMode => CapsuleMode,
+        ConsoleTitleBarItems.EnhancedQuality => CapsuleQuality,
         ConsoleTitleBarItems.Resolution => CapsuleResolution,
         ConsoleTitleBarItems.Zoom => CapsuleZoom,
         ConsoleTitleBarItems.AspectLock => CapsuleAspect,
@@ -97,6 +76,7 @@ public sealed partial class ConsoleWindow
         Switcher.Visibility = ShowWhen(items.HasFlag(ConsoleTitleBarItems.VmName));
         Power.Visibility = ShowWhen(items.HasFlag(ConsoleTitleBarItems.Power));
         SessionMode.Visibility = ShowWhen(items.HasFlag(ConsoleTitleBarItems.SessionMode));
+        Quality.Visibility = ShowWhen(items.HasFlag(ConsoleTitleBarItems.EnhancedQuality));
         Resolution.Visibility = ShowWhen(items.HasFlag(ConsoleTitleBarItems.Resolution));
         Zoom.Visibility = ShowWhen(items.HasFlag(ConsoleTitleBarItems.Zoom));
         AspectLockButton.Visibility = ShowWhen(items.HasFlag(ConsoleTitleBarItems.AspectLock));
@@ -111,7 +91,15 @@ public sealed partial class ConsoleWindow
         // follow in SyncCaptionButtons, open menus through ConsoleMenuSurface.
         ConsoleMenuSurface.Apply(Appearance.Settings.ConsoleTextOpacityFactor, Appearance.Settings.ConsoleBackgroundOpacityFactor);
         double text = Appearance.Settings.ConsoleTextOpacityFactor;
-        foreach (var child in TitleStrip.Children) child.Opacity = text;
+        foreach (var child in TitleStrip.Children) child.Opacity = child == LeftCaption || child == Actions ? 1 : text;
+        // On the tools themselves rather than their panel, so the VM icon can stay at 100 % (应用到虚拟机图标 off).
+        bool iconApart = Appearance.Settings.ConsoleVmIconOpacityFactor != text;
+        foreach (var child in Actions.Children) child.Opacity = child == Switcher && iconApart ? 1 : text;
+        SwitchName.Opacity = iconApart ? text : 1;
+        // The window buttons at the left fade their glyphs only, like the system ones.
+        foreach (var button in LeftCaption.Children.OfType<Button>())
+            if (button.Content is Panel glyph) glyph.Children[0].Opacity = text;
+        ApplyCaptionSide();
         if (captionTextOpacity != text)
         {
             captionTextOpacity = text;
@@ -155,6 +143,7 @@ public sealed partial class ConsoleWindow
             ConsoleTitleBarItems.VmName => ("Console_TitleItem_VmName", OnSwitcher, null, null),
             ConsoleTitleBarItems.Power => ("Console_FsItem_Power", OnPowerMenu, null, null),
             ConsoleTitleBarItems.SessionMode => ("Console_FsItem_SessionMode", OnSessionModeMenu, null, null),
+            ConsoleTitleBarItems.EnhancedQuality => ("Advanced_EnhancedQuality", OnQualityMenu, null, null),
             ConsoleTitleBarItems.Resolution => ("Console_FsItem_Resolution", OnResolutionMenu, null, null),
             ConsoleTitleBarItems.Zoom => ("Console_FsItem_Zoom", OnZoomMenu, null, null),
             ConsoleTitleBarItems.AspectLock => ("Console_TitleItem_AspectLock", null, AspectLockButton, () => AspectLockIcon.Kind),
@@ -182,8 +171,7 @@ public sealed partial class ConsoleWindow
         var order = capsule ? CapsuleOrder() : TitleOrder();
         List<ConsoleTitleBarItems> rowsItems = capsule ? [ConsoleTitleBarItems.VmName, .. order] : [.. order];
         double labelColumn = rowsItems.Select(item => TextWidth(L10n.Get(Spec(item).LabelKey), MenuFontSize))
-            .Append(TextWidth(L10n.Get("Console_Personalize"), MenuFontSize))
-            .Append(TextWidth(L10n.Get("Advanced_EnhancedQuality"), MenuFontSize)).Max();
+            .Append(TextWidth(L10n.Get("Console_Personalize"), MenuFontSize)).Max();
         const double CaretColumn = 12, ToolSize = 24;
 
         Button Small(UIElement content)
@@ -274,8 +262,6 @@ public sealed partial class ConsoleWindow
             return button;
         }
 
-        Button? sessionRow = null, qualityRow = null;
-
         // 位置调节: rows in `draggable` follow the pointer; the others make room.
         var draggable = new List<Button>();
         var dragItems = new List<ConsoleTitleBarItems>();
@@ -321,12 +307,9 @@ public sealed partial class ConsoleWindow
             Canvas.SetZIndex(row, 0);
             foreach (var other in draggable) ((TranslateTransform)other.RenderTransform).Y = 0;
             if (!dragMoved || dragTo == dragFrom) return;
-            // The 画质偏好 row (collapsed while arranging) sits among the item rows: move by panel index,
-            // then put it back under 会话模式.
             panel.Children.Move((uint)panel.Children.IndexOf(row), (uint)panel.Children.IndexOf(draggable[dragTo]));
             draggable.RemoveAt(dragFrom);
             draggable.Insert(dragTo, row);
-            PlaceQualityRow();
             var item = dragItems[dragFrom];
             dragItems.RemoveAt(dragFrom);
             dragItems.Insert(dragTo, item);
@@ -394,33 +377,6 @@ public sealed partial class ConsoleWindow
             SyncCheck();
             syncs.Add(SyncCheck);
             panel.Children.Add(row);
-            if (item == ConsoleTitleBarItems.SessionMode) sessionRow = row;
-        }
-
-        // 画质偏好: a submenu right under 会话模式 (not a bar item, so no check and not dragged). Same per-VM
-        // value as VM settings > Advanced; a new choice reconnects an enhanced session. Greyed out unless the
-        // session is (or will open as) enhanced; hidden while 位置调节 is on.
-        var quality = Row(L10n.Get("Advanced_EnhancedQuality"), true, null, new Grid { Width = ToolSize, Height = ToolSize }).Row;
-        quality.Tag = SubmenuTag;
-        quality.Click += (_, _) => OnSubmenuRow(quality, () => ShowCompactFlyout(quality, EnhancedQualityOptions()));
-        qualityRow = quality;
-        void SyncQuality()
-        {
-            quality.IsEnabled = CanChooseEnhancedQuality;
-            quality.Visibility = ShowWhen(!arrangeItems);
-        }
-        void PlaceQualityRow()
-        {
-            if (sessionRow == null || qualityRow == null) return;
-            int at = panel.Children.IndexOf(qualityRow);
-            if (at >= 0) panel.Children.RemoveAt(at);
-            panel.Children.Insert(panel.Children.IndexOf(sessionRow) + 1, qualityRow);
-        }
-        if (sessionRow != null)
-        {
-            PlaceQualityRow();
-            SyncQuality();
-            syncs.Add(SyncQuality);
         }
 
         // 个性化: a submenu (opacities, reveal delay, 控件位置调节, more settings). It also opens while 控件位置调节
@@ -470,19 +426,25 @@ public sealed partial class ConsoleWindow
         });
     }
 
+    // 画质偏好 (bar button, capsule button, display-menu row): the same per-VM value as VM settings > Advanced;
+    // a new choice reconnects an enhanced session. Greyed out unless the session is (or will open as) enhanced.
+    private void OnQualityMenu(object sender, RoutedEventArgs args) => ShowCompactFlyout((FrameworkElement)sender, EnhancedQualityOptions());
+
+    private static string EnhancedQualityKey(ConsoleEnhancedQuality quality) => quality switch
+    {
+        ConsoleEnhancedQuality.FrameRate => "Advanced_EnhancedQualityFps",
+        ConsoleEnhancedQuality.Quality => "Advanced_EnhancedQualitySharp",
+        _ => "Advanced_EnhancedQualityBalanced"
+    };
+
     private bool CanChooseEnhancedQuality => !closing && (IsEnhanced || IsAppSession || TargetEnhanced);
 
     private List<CompactMenuOption> EnhancedQualityOptions()
     {
         var current = Appearance.Settings.GetEnhancedQuality(vm.Id);
-        CompactMenuOption Option(ConsoleEnhancedQuality quality, string key) =>
-            new(L10n.Get(key), current == quality, CanChooseEnhancedQuality, () => ChooseEnhancedQuality(quality));
-        return
-        [
-            Option(ConsoleEnhancedQuality.FrameRate, "Advanced_EnhancedQualityFps"),
-            Option(ConsoleEnhancedQuality.Balanced, "Advanced_EnhancedQualityBalanced"),
-            Option(ConsoleEnhancedQuality.Quality, "Advanced_EnhancedQualitySharp")
-        ];
+        CompactMenuOption Option(ConsoleEnhancedQuality quality) =>
+            new(L10n.Get(EnhancedQualityKey(quality)), current == quality, CanChooseEnhancedQuality, () => ChooseEnhancedQuality(quality));
+        return [Option(ConsoleEnhancedQuality.FrameRate), Option(ConsoleEnhancedQuality.Balanced), Option(ConsoleEnhancedQuality.Quality)];
     }
 
     // Saved for this VM (the same value as VM settings > Advanced), then an enhanced session reconnects
@@ -495,8 +457,8 @@ public sealed partial class ConsoleWindow
             SwitchSessionMode(ConsoleSessionMode.RdpEnhanced, forceReconnect: true);
     }
 
-    // 个性化 submenu, to the right of its row: 文字图标透明度 and 背景透明度 (percent), 全屏顶栏展现延迟 (seconds),
-    // each with its switch; 控件位置调节; 更多设置 (greyed out, not designed yet). A click on a row flips its
+    // 个性化 submenu, to the right of its row: 透明文字图标 and 透明菜单背景 (percent), 全屏顶栏展现延迟 (seconds),
+    // each with its switch; plain switches; 控件位置调节; 更多设置 (greyed out, not designed yet). A click on a row flips its
     // switch; the mouse wheel over a value row changes the value (1 % or 0.1 s a notch, clamped) and turns
     // its switch on. Every change applies at once: bars, the capsule and the open menus follow.
     private void ShowPersonalizeMenu(Button anchor, ElementTheme theme, Action syncParent)
@@ -507,7 +469,8 @@ public sealed partial class ConsoleWindow
         var syncs = new List<Action>();
         void SyncAll() { foreach (var sync in syncs) sync(); syncParent(); }
         const double ToolSize = 24;
-        string[] labels = ["Console_TextOpacity", "Console_BackgroundOpacity", "Console_CapsuleRevealDelay", "Console_ArrangeItems", "Console_MoreSettings"];
+        string[] labels = ["Console_TextOpacity", "Console_TextOpacityVmIcon", "Console_BackgroundOpacity", "Console_CapsuleRevealDelay",
+            "Console_CaptionLeft", "Console_FpsOverlay", "Console_ArrangeItems", "Console_MoreSettings"];
         double labelColumn = labels.Select(key => TextWidth(L10n.Get(key), MenuFontSize)).Max();
         double valueColumn = new[] { "100%", "2.5s" }.Select(t => TextWidth(t, MenuFontSize)).Max() + 4;
 
@@ -577,12 +540,23 @@ public sealed partial class ConsoleWindow
             syncs.Add(Sync);
         }
 
+        // A row with just a switch, saved for every console window.
+        void SwitchRow(string labelKey, Func<bool> on, Func<AppearanceSettings, bool, AppearanceSettings> change)
+        {
+            var glyph = new MenuSwitchGlyph(theme);
+            var row = Row(labelKey, null, SwitchHolder(glyph));
+            row.Click += (_, _) => { Appearance.Set(change(Appearance.Settings, !on())); SyncAll(); };
+            glyph.Set(on());
+            syncs.Add(() => glyph.Set(on()));
+        }
+
         ValueRow("Console_TextOpacity", () => Appearance.Settings.TextOpacityEnabled, () => Appearance.Settings.TextOpacityPercent,
             v => $"{v}%", 1, (s, on, v) => s with
             {
                 ConsoleTextOpacityOn = on,
                 ConsoleTextOpacity = Math.Clamp(v ?? s.TextOpacityPercent, AppearanceSettings.TextOpacityMin, AppearanceSettings.TextOpacityMax)
             });
+        SwitchRow("Console_TextOpacityVmIcon", () => Appearance.Settings.ConsoleTextOpacityOnVmIcon, (s, on) => s with { ConsoleTextOpacityOnVmIcon = on });
         ValueRow("Console_BackgroundOpacity", () => Appearance.Settings.BackgroundOpacityEnabled, () => Appearance.Settings.BackgroundOpacityPercent,
             v => $"{v}%", 1, (s, on, v) => s with
             {
@@ -595,6 +569,9 @@ public sealed partial class ConsoleWindow
                 ConsoleRevealDelayOn = on,
                 ConsoleRevealDelayTenths = Math.Clamp(v ?? s.RevealDelayTenths, AppearanceSettings.RevealDelayMinTenths, AppearanceSettings.RevealDelayMaxTenths)
             });
+
+        SwitchRow("Console_CaptionLeft", () => Appearance.Settings.ConsoleCaptionButtonsLeft, (s, on) => s with { ConsoleCaptionButtonsLeft = on });
+        SwitchRow("Console_FpsOverlay", () => Appearance.Settings.ConsoleFpsOverlay, (s, on) => s with { ConsoleFpsOverlay = on });
 
         // 控件位置调节 (not saved; off again when the title-bar menu closes).
         var arrangeGlyph = new MenuSwitchGlyph(theme);

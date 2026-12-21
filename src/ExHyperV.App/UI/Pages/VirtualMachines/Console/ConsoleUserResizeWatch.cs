@@ -19,7 +19,8 @@ internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
     private const uint WmSysCommand = 0x0112;
     private const uint WmNcDestroy = 0x0082;
     private const uint WmNcRButtonDown = 0x00A4, WmNcRButtonUp = 0x00A5;
-    private const nuint HtCaption = 2;
+    private const uint WmNcHitTest = 0x0084, WmNcLButtonDown = 0x00A1, WmNcLButtonUp = 0x00A2, WmNcLButtonDblClk = 0x00A3;
+    private const nuint HtCaption = 2, HtMaxButton = 9;
     private const nuint ScMaximize = 0xF030, ScRestore = 0xF120;
 
     private readonly nint hwnd;
@@ -28,7 +29,17 @@ internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
     private bool subclassed, disposed;
     // Screen point (physical px) of a right-click on the caption; returns true when the window showed its menu.
     internal Func<int, int, bool>? CaptionRightClick { get; set; }
+    // 窗口按钮放左侧: whether a screen point is on the window's own maximise button. It answers as the system's
+    // (HTMAXBUTTON), so Windows shows the snap layouts there; its left button down / up go to the window.
+    internal Func<int, int, bool>? IsOverMaximizeButton { get; set; }
+    internal Action<bool>? MaximizeButtonPointer { get; set; }
     private (int Width, int Height) sizeAtEnter;
+
+    internal static void SendMaximizeCommand(nint hwnd, bool maximize) =>
+        SendMessage(hwnd, WmSysCommand, maximize ? ScMaximize : ScRestore, 0);
+
+    private bool OnMaximizeButton(nint lParam) =>
+        IsOverMaximizeButton?.Invoke((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF)) == true;
 
     internal ConsoleUserResizeWatch(nint hwnd, Action<ConsoleUserResize> onUserResize)
     {
@@ -93,6 +104,12 @@ internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
                         else if (command == ScRestore && IsZoomed(hwnd)) host.onUserResize(ConsoleUserResize.RestoreFromMaximized);
                         break;
                     }
+                    case WmNcHitTest when host.OnMaximizeButton(lParam):
+                        return (nint)HtMaxButton;
+                    // Handled here, not by DefWindowProc, which would track (and draw) a classic button.
+                    case WmNcLButtonDown or WmNcLButtonDblClk or WmNcLButtonUp when wParam == HtMaxButton && host.OnMaximizeButton(lParam):
+                        host.MaximizeButtonPointer?.Invoke(msg != WmNcLButtonUp);
+                        return 0;
                     case WmNcRButtonDown when wParam == HtCaption && host.CaptionRightClick != null:
                         return 0;
                     case WmNcRButtonUp when wParam == HtCaption && host.CaptionRightClick is { } onRightClick:
@@ -146,6 +163,10 @@ internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
         nint hWnd,
         delegate* unmanaged[Stdcall]<nint, uint, nuint, nint, nuint, nuint, nint> pfnSubclass,
         nuint uIdSubclass);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static partial nint SendMessage(nint hWnd, uint msg, nuint wParam, nint lParam);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [LibraryImport("comctl32.dll")]

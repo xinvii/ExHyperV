@@ -83,9 +83,18 @@
             </Grid.Resources>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                <ColumnDefinition x:Name="DragColumn" Width="*"/><ColumnDefinition x:Name="TrailingColumn" Width="Auto"/>
                 <ColumnDefinition x:Name="CaptionInset" Width="138"/>
             </Grid.ColumnDefinitions>
+            <!-- 窗口按钮放左侧 (个性化): stands in for the system caption buttons and the fullscreen button. The maximise
+                 button is a non-client region, so Windows shows its snap layouts there. The glyphs sit in a
+                 Grid: the text opacity goes on the glyph, not on the hover fill. -->
+            <StackPanel x:Name="LeftCaption" Orientation="Horizontal" Spacing="1" Margin="0,0,20,0" VerticalAlignment="Center" Visibility="Collapsed">
+                <Button x:Name="CaptionClose" Style="{StaticResource GlowTool}" Width="46" IsTabStop="False" Click="OnCaptionClose"><Grid><local:ConsoleStrokeIcon Kind="WindowClose"/></Grid></Button>
+                <Button x:Name="CaptionMaximize" Style="{StaticResource GlowTool}" Width="46" IsTabStop="False" Click="OnCaptionMaximize"><Grid><local:ConsoleStrokeIcon x:Name="CaptionMaximizeIcon" Kind="WindowMaximize"/></Grid></Button>
+                <Button x:Name="CaptionMinimize" Style="{StaticResource GlowTool}" Width="46" IsTabStop="False" Click="OnCaptionMinimize"><Grid><local:ConsoleStrokeIcon Kind="WindowMinimize"/></Grid></Button>
+                <Button x:Name="LeftFullscreen" Style="{StaticResource GlowTool}" Width="32" Click="OnFullscreen"><Grid><local:ConsoleStrokeIcon Kind="FullScreen"/></Grid></Button>
+            </StackPanel>
             <!-- The switcher sits in the same panel as the tools so 位置调节 can move it (ApplyBarOrder). -->
             <StackPanel x:Name="Actions" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                 <Button x:Name="Switcher" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" MaxWidth="248" Padding="5,0" Margin="0,0,2,0"
@@ -100,6 +109,11 @@
                 <Button x:Name="SessionMode" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Padding="5,0" Click="OnSessionModeMenu">
                     <StackPanel Orientation="Horizontal" Spacing="0">
                         <TextBlock x:Name="SessionModeLabel" FontSize="13" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="Quality" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Padding="5,0" Click="OnQualityMenu">
+                    <StackPanel Orientation="Horizontal" Spacing="0">
+                        <TextBlock x:Name="QualityLabel" FontSize="13" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="Resolution" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Padding="5,0" Click="OnResolutionMenu">
@@ -234,6 +248,11 @@
                                     <TextBlock x:Name="CapsuleModeLabel" FontSize="13" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="CapsuleQuality" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="32" Padding="5,0" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnQualityMenu">
+                                <StackPanel Orientation="Horizontal" Spacing="0">
+                                    <TextBlock x:Name="CapsuleQualityLabel" FontSize="13" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                             <Button x:Name="CapsuleResolution" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" Height="32" Padding="5,0" CornerRadius="6" VerticalAlignment="Center" Visibility="Collapsed" Click="OnResolutionMenu">
                                 <StackPanel Orientation="Horizontal" Spacing="0">
                                     <TextBlock x:Name="CapsuleResolutionLabel" FontSize="13" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
@@ -273,6 +292,11 @@
                 </Grid>
             </Border>
         </Grid>
+        <!-- FPS 显示在画面右上角 (个性化): the Notice card, 8 in from the picture's top right corner (PlaceFpsOverlay). -->
+        <Border x:Name="FpsOverlay" Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed"
+                IsHitTestVisible="False" Background="{ThemeResource ConsoleNoticeBackground}" CornerRadius="5" Padding="8,3">
+            <TextBlock x:Name="FpsOverlayText" FontSize="13" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource ConsoleNoticeText}"/>
+        </Border>
         <!-- Figma 2.0/Notice (dark and light): a short confirmation (13) centred at the top of the picture (ShowToolNotice). -->
         <Border x:Name="ToolNotice" Grid.RowSpan="2" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"
                 IsHitTestVisible="False" Background="{ThemeResource ConsoleNoticeBackground}" CornerRadius="5" Padding="8,3">

@@ -26,7 +26,41 @@ internal enum ConsoleTitleBarItems
     Zoom = 1 << 9,
     Theme = 1 << 10,
     AspectLock = 1 << 11,
-    All = VmName | Power | SessionMode | Audio | Mic | Sas | Fps | Screenshot | Resolution | Zoom | Theme | AspectLock
+    // 画质偏好: hidden until shown from the display menu.
+    EnhancedQuality = 1 << 12,
+    Default = VmName | Power | SessionMode | Audio | Mic | Sas | Fps | Screenshot | Resolution | Zoom | Theme | AspectLock,
+    All = Default | EnhancedQuality
+}
+
+// Order of the title bar's and the fullscreen capsule's items (控件位置调节).
+internal static class ConsoleBarOrder
+{
+    internal static readonly ConsoleTitleBarItems[] Title =
+    [
+        ConsoleTitleBarItems.VmName, ConsoleTitleBarItems.Power, ConsoleTitleBarItems.Resolution,
+        ConsoleTitleBarItems.Zoom, ConsoleTitleBarItems.SessionMode, ConsoleTitleBarItems.EnhancedQuality,
+        ConsoleTitleBarItems.Audio, ConsoleTitleBarItems.Mic, ConsoleTitleBarItems.Sas, ConsoleTitleBarItems.AspectLock,
+        ConsoleTitleBarItems.Screenshot, ConsoleTitleBarItems.Fps, ConsoleTitleBarItems.Theme
+    ];
+
+    // The capsule's VM name stays centred between the pin and the tools, so only the tools move.
+    internal static readonly ConsoleTitleBarItems[] Capsule = Title[1..];
+
+    // Stored order first (unknown or repeated names dropped), then any item it lacks at its default place;
+    // 画质偏好 goes right after 会话模式 wherever that was moved to.
+    internal static List<ConsoleTitleBarItems> Parse(string? stored, ConsoleTitleBarItems[] defaults)
+    {
+        const ConsoleTitleBarItems quality = ConsoleTitleBarItems.EnhancedQuality;
+        var order = new List<ConsoleTitleBarItems>();
+        foreach (var name in (stored ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            if (Enum.TryParse<ConsoleTitleBarItems>(name, out var item) && defaults.Contains(item) && !order.Contains(item))
+                order.Add(item);
+        var others = defaults.Where(item => item != quality).ToList();
+        for (int i = 0; i < others.Count; i++)
+            if (!order.Contains(others[i])) order.Insert(Math.Min(i, order.Count), others[i]);
+        if (!order.Contains(quality)) order.Insert(order.IndexOf(ConsoleTitleBarItems.SessionMode) + 1, quality);
+        return order;
+    }
 }
 
 [Flags]
@@ -45,8 +79,9 @@ internal enum ConsoleFullscreenBarItems
     Zoom = 1 << 9,
     Theme = 1 << 10,
     AspectLock = 1 << 11,
+    EnhancedQuality = 1 << 12,
     Default = VmName | Sas | Screenshot,
-    All = VmName | Power | Resolution | Zoom | SessionMode | Audio | Mic | Sas | Fps | Screenshot | AspectLock | Theme
+    All = VmName | Power | Resolution | Zoom | SessionMode | Audio | Mic | Sas | Fps | Screenshot | AspectLock | Theme | EnhancedQuality
 }
 
 internal sealed record VmConsolePreference
@@ -128,6 +163,12 @@ internal sealed partial record AppearanceSettings
     // tenths) before the capsule shows. On, 1 s by default.
     public bool ConsoleRevealDelayOn { get; init; } = true;
     public int ConsoleRevealDelayTenths { get; init; } = 10;
+    // 应用到虚拟机图标: the title bar's VM icon follows 透明文字图标; off = always 100 %.
+    public bool ConsoleTextOpacityOnVmIcon { get; init; } = true;
+    // 窗口按钮放左侧: own close / maximise / minimise / fullscreen buttons at the left of the title bar.
+    public bool ConsoleCaptionButtonsLeft { get; init; }
+    // FPS 显示在画面右上角 (independent of the bar's FPS button).
+    public bool ConsoleFpsOverlay { get; init; }
 
     internal const int TextOpacityMin = 20, TextOpacityMax = 100, BackgroundOpacityMin = 0, BackgroundOpacityMax = 100,
         RevealDelayMinTenths = 0, RevealDelayMaxTenths = 30;
@@ -143,9 +184,26 @@ internal sealed partial record AppearanceSettings
     [System.Text.Json.Serialization.JsonIgnore]
     public int RevealDelayTenths => Math.Clamp(ConsoleRevealDelayTenths, RevealDelayMinTenths, RevealDelayMaxTenths);
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ConsoleFullscreenBarItems FullscreenBarItems =>
+        ConsoleFullscreenBarMask.HasValue
+            ? (ConsoleFullscreenBarItems)(ConsoleFullscreenBarMask.Value & (int)ConsoleFullscreenBarItems.All)
+            : ConsoleFullscreenBarItems.Default;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ConsoleTitleBarItems TitleBarItems =>
+        ConsoleTitleBarMask is not { } mask ? ConsoleTitleBarItems.Default
+        : (ConsoleTitleBarItems)(mask & (int)ConsoleTitleBarItems.All)
+            | ((mask & TitleBarMaskV2) == 0 ? ConsoleTitleBarItems.AspectLock : ConsoleTitleBarItems.None);
+
+    // Marks a title-bar mask saved once AspectLock could be hidden (older masks show it).
+    internal const int TitleBarMaskV2 = 1 << 30;
+
     // What the console draws with: 1 (and no delay) while a switch is off.
     [System.Text.Json.Serialization.JsonIgnore]
     public double ConsoleTextOpacityFactor => TextOpacityEnabled ? TextOpacityPercent / 100.0 : 1;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double ConsoleVmIconOpacityFactor => ConsoleTextOpacityOnVmIcon ? ConsoleTextOpacityFactor : 1;
     [System.Text.Json.Serialization.JsonIgnore]
     public double ConsoleBackgroundOpacityFactor => BackgroundOpacityEnabled ? BackgroundOpacityPercent / 100.0 : 1;
     [System.Text.Json.Serialization.JsonIgnore]

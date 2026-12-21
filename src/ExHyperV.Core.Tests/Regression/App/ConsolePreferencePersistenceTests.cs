@@ -141,6 +141,67 @@ public sealed class ConsolePreferencePersistenceTests
     }
 
     [TestMethod]
+    public void PersonalizationSwitchesDefaultAndRoundTrip()
+    {
+        var d = new AppearanceSettings();
+        Assert.IsTrue(d.ConsoleTextOpacityOnVmIcon);
+        Assert.IsFalse(d.ConsoleCaptionButtonsLeft);
+        Assert.IsFalse(d.ConsoleFpsOverlay);
+        // A file from before these switches keeps the defaults.
+        var old = JsonSerializer.Deserialize("{\"ConsoleTextOpacityOn\":true}", DesktopJson.Default.AppearanceSettings)!;
+        Assert.IsTrue(old.ConsoleTextOpacityOnVmIcon);
+        Assert.IsFalse(old.ConsoleCaptionButtonsLeft);
+        Assert.IsFalse(old.ConsoleFpsOverlay);
+
+        var saved = RoundTrip(d with { ConsoleTextOpacityOnVmIcon = false, ConsoleCaptionButtonsLeft = true, ConsoleFpsOverlay = true });
+        Assert.IsFalse(saved.ConsoleTextOpacityOnVmIcon);
+        Assert.IsTrue(saved.ConsoleCaptionButtonsLeft);
+        Assert.IsTrue(saved.ConsoleFpsOverlay);
+    }
+
+    [TestMethod]
+    public void VmIconOpacityFollowsTextOnlyWhileApplied()
+    {
+        var on = new AppearanceSettings() with { ConsoleTextOpacityOn = true, ConsoleTextOpacity = 40 };
+        Assert.AreEqual(0.4, on.ConsoleVmIconOpacityFactor, 1e-9);
+        Assert.AreEqual(1.0, (on with { ConsoleTextOpacityOnVmIcon = false }).ConsoleVmIconOpacityFactor);
+        Assert.AreEqual(1.0, (on with { ConsoleTextOpacityOn = false }).ConsoleVmIconOpacityFactor);
+    }
+
+    [TestMethod]
+    public void EnhancedQualityItemIsHiddenUntilChosenAndPersists()
+    {
+        const ConsoleTitleBarItems quality = ConsoleTitleBarItems.EnhancedQuality;
+        var d = new AppearanceSettings();
+        Assert.IsFalse(d.TitleBarItems.HasFlag(quality));
+        Assert.IsFalse(d.FullscreenBarItems.HasFlag(ConsoleFullscreenBarItems.EnhancedQuality));
+        Assert.IsTrue(d.TitleBarItems.HasFlag(ConsoleTitleBarItems.AspectLock));
+        // A mask saved before the item existed leaves it hidden.
+        Assert.IsFalse((d with { ConsoleTitleBarMask = 0xFFF }).TitleBarItems.HasFlag(quality));
+
+        var saved = RoundTrip(d with
+        {
+            ConsoleTitleBarMask = (int)(d.TitleBarItems | quality) | AppearanceSettings.TitleBarMaskV2,
+            ConsoleFullscreenBarMask = (int)(d.FullscreenBarItems | ConsoleFullscreenBarItems.EnhancedQuality)
+        });
+        Assert.IsTrue(saved.TitleBarItems.HasFlag(quality));
+        Assert.IsTrue(saved.FullscreenBarItems.HasFlag(ConsoleFullscreenBarItems.EnhancedQuality));
+    }
+
+    [TestMethod]
+    public void EnhancedQualityItemGoesAfterSessionModeInSavedOrders()
+    {
+        const ConsoleTitleBarItems session = ConsoleTitleBarItems.SessionMode, quality = ConsoleTitleBarItems.EnhancedQuality;
+        CollectionAssert.AreEqual(ConsoleBarOrder.Title, ConsoleBarOrder.Parse(null, ConsoleBarOrder.Title));
+        CollectionAssert.AreEqual(ConsoleBarOrder.Capsule, ConsoleBarOrder.Parse(null, ConsoleBarOrder.Capsule));
+        var old = ConsoleBarOrder.Parse("Fps,SessionMode,Theme,Power,VmName,Resolution,Zoom,Audio,Mic,Sas,AspectLock,Screenshot", ConsoleBarOrder.Title);
+        CollectionAssert.AreEqual(new[] { ConsoleTitleBarItems.Fps, session, quality, ConsoleTitleBarItems.Theme }, old.Take(4).ToArray());
+        Assert.AreEqual(ConsoleBarOrder.Title.Length, old.Distinct().Count());
+        // Once placed by hand it stays there.
+        Assert.AreEqual(quality, ConsoleBarOrder.Parse("EnhancedQuality,VmName,Fps,SessionMode", ConsoleBarOrder.Title)[0]);
+    }
+
+    [TestMethod]
     public void PersonalizationValuesAreClamped()
     {
         var low = new AppearanceSettings() with

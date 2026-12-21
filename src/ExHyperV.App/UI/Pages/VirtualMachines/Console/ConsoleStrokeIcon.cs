@@ -175,6 +175,6 @@ internal sealed partial class ConsoleStrokeIcon : UserControl
     private void ApplyThickness()
     {
         foreach (var (path, filled) in paths)
-            path.StrokeThickness = filled ? 0 : Kind == ConsoleIconKind.Pause ? StrokeWidth * 1.2 : StrokeWidth; // Figma draws the pause bars at 1.2
+            path.StrokeThickness = filled ? 0 : Kind is ConsoleIconKind.Pause or ConsoleIconKind.WindowMinimize ? StrokeWidth * 1.2 : StrokeWidth; // Figma draws these at 1.2
     }
 }

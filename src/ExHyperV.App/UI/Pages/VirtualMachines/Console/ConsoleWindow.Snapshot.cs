@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 #if DEBUG
 using System.Runtime.InteropServices.WindowsRuntime;
 using ExHyperV.App.Localization;
@@ -588,11 +588,29 @@ public sealed partial class ConsoleWindow
                 await Task.Delay(300);
                 sb.AppendLine($"row click on 保持窗口比例: lock button {AspectLockButton.Visibility}");
                 Invoke(aspectRow);
+                // 画质偏好: hidden by default; its check area shows the button, its row opens the three modes.
+                var qualityRow = RowNamed(L10n.Get("Advanced_EnhancedQuality"));
+                sb.AppendLine($"画质偏好 default: title {Quality.Visibility} capsule {CapsuleQuality.Visibility}");
+                Invoke(Inner(qualityRow).Last());
+                await Task.Delay(300);
+                sb.AppendLine($"画质偏好 checked: title {Quality.Visibility} capsule {CapsuleQuality.Visibility} \"{QualityLabel.Text}\" enabled {Quality.IsEnabled} (enhanced {IsEnhanced} target {TargetEnhanced}) order {string.Join(" ", Actions.Children.OfType<FrameworkElement>().Where(e => e.Visibility == Visibility.Visible).Select(e => e.Name))}");
+                Invoke(qualityRow);
+                await Task.Delay(500);
+                foreach (var sub in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Where(x => x != popup))
+                {
+                    sb.AppendLine($"画质偏好 submenu: {string.Join(", ", Descendants(sub.Child).OfType<Button>().Select(b => $"{Descendants(b).OfType<TextBlock>().First().Text} enabled {b.IsEnabled}{(Descendants(b).OfType<ConsoleStrokeIcon>().Any(ic => ic.Kind == ConsoleIconKind.Check) ? " ✓" : "")}"))}");
+                    sub.IsOpen = false;
+                }
+                await Task.Delay(300);
+                Invoke(Inner(qualityRow).Last());
+                await Task.Delay(200);
+                sb.AppendLine($"画质偏好 unchecked: title {Quality.Visibility}");
                 // 个性化 submenu.
                 Invoke(personalRow);
                 await Task.Delay(700);
                 var personal = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).FirstOrDefault(x => x != popup);
                 var personalRows = personal == null ? [] : Descendants(personal.Child).OfType<StackPanel>().First().Children.OfType<Button>().ToList();
+                Button Personal(string key) => personalRows.First(r => Descendants(r).OfType<TextBlock>().First().Text == L10n.Get(key));
                 var personalCard = personal == null ? null : Descendants(personal.Child).OfType<Border>().First(x => x.Name == ConsoleMenuSurface.SurfaceName);
                 void DumpPersonal()
                 {
@@ -608,10 +626,10 @@ public sealed partial class ConsoleWindow
                 DumpPersonal();
                 string Effects() => $"strip content {TitleStrip.Children.OfType<UIElement>().First().Opacity:0.##} strip fill {(TitleStrip.Background as SolidColorBrush)?.Opacity:0.##}, capsule content {Capsule.Child.Opacity:0.##} fill {(Capsule.Background as SolidColorBrush)?.Opacity:0.##}, menu content {personalCard?.Child.Opacity:0.##} menu fill {((VisualTreeHelper.GetParent(personalCard) as Panel)?.Children.OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().FirstOrDefault()?.Fill as SolidColorBrush)?.Opacity:0.##}, caption fg {AppWindow.TitleBar.ButtonForegroundColor}";
                 sb.AppendLine($"  defaults: {Effects()}");
-                foreach (var r in personalRows.Take(4))
+                foreach (var r in personalRows.Take(7))
                     sb.AppendLine($"  switch {SwitchState(r)} ({Root.ActualTheme}): {SwitchDetails(r, Root, Root.XamlRoot.RasterizationScale)}");
-                Invoke(personalRows[0]);
-                Invoke(personalRows[1]);
+                Invoke(Personal("Console_TextOpacity"));
+                Invoke(Personal("Console_BackgroundOpacity"));
                 await Task.Delay(400);
                 sb.AppendLine($"  text + background switched on: {Effects()}");
                 DumpPersonal();
@@ -619,19 +637,45 @@ public sealed partial class ConsoleWindow
                 Appearance.Set(Appearance.Settings with { ConsoleTextOpacity = 5, ConsoleBackgroundOpacity = 0 });
                 await Task.Delay(300);
                 sb.AppendLine($"  text 5 (clamped to {Appearance.Settings.TextOpacityPercent}) background 0: {Effects()}");
-                Invoke(personalRows[0]);
-                Invoke(personalRows[1]);
+                Invoke(Personal("Console_TextOpacity"));
+                Invoke(Personal("Console_BackgroundOpacity"));
                 await Task.Delay(300);
                 sb.AppendLine($"  switched off again: {Effects()}");
+                // 应用到虚拟机图标: the strip at 40 %, with the icon following and at 100 %.
+                double Seen(DependencyObject e)
+                {
+                    double o = 1;
+                    for (DependencyObject? n = e; n is UIElement u && n != Root; n = VisualTreeHelper.GetParent(n)) o *= u.Opacity;
+                    return o;
+                }
+                string Icons() => $"icon {Seen(SwitchIcon):0.##} name {Seen(SwitchName):0.##} power {Seen(PowerIcon):0.##} theme {Seen(ThemeToggleIcon):0.##}";
+                Appearance.Set(Appearance.Settings with { ConsoleTextOpacityOn = true, ConsoleTextOpacity = 40 });
+                await Task.Delay(200);
+                sb.AppendLine($"  text 40 %, applied to VM icon: {Icons()}");
+                Invoke(Personal("Console_TextOpacityVmIcon"));
+                await Task.Delay(200);
+                sb.AppendLine($"  text 40 %, not applied to VM icon: {Icons()} (saved {Appearance.Settings.ConsoleTextOpacityOnVmIcon})");
+                Invoke(Personal("Console_TextOpacityVmIcon"));
+                Appearance.Set(Appearance.Settings with { ConsoleTextOpacityOn = false });
+                await Task.Delay(200);
+                sb.AppendLine($"  text opacity off: {Icons()}");
+                Invoke(Personal("Console_FpsOverlay"));
+                Invoke(Personal("Console_CaptionLeft"));
+                await Task.Delay(300);
+                sb.AppendLine($"  switches: FPS overlay {Appearance.Settings.ConsoleFpsOverlay}, left buttons {Appearance.Settings.ConsoleCaptionButtonsLeft} shown {LeftCaption.Visibility}, menus still open {popup.IsOpen} {personal?.IsOpen}");
+                Invoke(Personal("Console_FpsOverlay"));
+                Invoke(Personal("Console_CaptionLeft"));
+                await Task.Delay(300);
+                sb.AppendLine($"  switched back: FPS overlay {Appearance.Settings.ConsoleFpsOverlay}, left buttons {Appearance.Settings.ConsoleCaptionButtonsLeft} shown {LeftCaption.Visibility}, height option {AppWindow.TitleBar.PreferredHeightOption}, right inset {AppWindow.TitleBar.RightInset}");
                 // 控件位置调节 from the submenu: handles in the main menu, clicks pause; the submenu still opens.
-                Invoke(personalRows[3]);
+                Invoke(Personal("Console_ArrangeItems"));
                 await Task.Delay(400);
                 sb.AppendLine("控件位置调节 on:");
                 Dump();
                 Invoke(micRow);
                 await Task.Delay(300);
                 sb.AppendLine($"arrange: row click on 麦克风: Mic {Mic.Visibility}");
-                Invoke(personalRows[3]);
+                Invoke(Personal("Console_ArrangeItems"));
                 await Task.Delay(300);
                 foreach (var sub in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) if (sub != popup) sub.IsOpen = false;
                 await Task.Delay(300);
@@ -649,7 +693,7 @@ public sealed partial class ConsoleWindow
                         await Task.Delay(700);
                         var other = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).FirstOrDefault(x => x != main2 && x != popup);
                         if (other != null)
-                            foreach (var r in Descendants(other.Child).OfType<StackPanel>().First().Children.OfType<Button>().Take(4))
+                            foreach (var r in Descendants(other.Child).OfType<StackPanel>().First().Children.OfType<Button>().Take(7))
                                 sb.AppendLine($"  switch {SwitchState(r)} ({Root.ActualTheme}): {SwitchDetails(r, Root, Root.XamlRoot.RasterizationScale)}");
                     }
                     foreach (var sub in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) if (sub != popup) sub.IsOpen = false;
@@ -762,6 +806,7 @@ public sealed partial class ConsoleWindow
                 await Task.Delay(200);
                 sb.AppendLine($"notice {t}: \"{ToolNoticeText.Text}\" background {(ToolNotice.Background as SolidColorBrush)?.Color} text {(ToolNoticeText.Foreground as SolidColorBrush)?.Color} size {ToolNoticeText.FontSize} box {ToolNotice.ActualWidth:0.#}x{ToolNotice.ActualHeight:0.#}");
             }
+            await CheckLeftCaptionAsync(sb, reportPath);
             // Play icon colours (title strip, capsule, state card) per power state, in both window themes.
             var (stateBefore, viewBefore) = (powerState, view);
             string Paint(ConsoleStrokeIcon icon) =>
@@ -798,6 +843,87 @@ public sealed partial class ConsoleWindow
             sb.AppendLine($"restored: Mic {Mic.Visibility}, strip opacity {TitleStrip.Opacity}");
         }
         File.WriteAllText(reportPath, sb.ToString());
+    }
+
+    // 窗口按钮放左侧 and FPS 显示在画面右上角: layout, hit testing, maximise and pictures in both window themes.
+    private async Task CheckLeftCaptionAsync(System.Text.StringBuilder sb, string reportPath)
+    {
+        string At(FrameworkElement e) { var o = e.TransformToVisual(Root).TransformPoint(default); return $"{e.Name} {o.X:0.#},{o.Y:0.#} {e.ActualWidth:0.#}x{e.ActualHeight:0.#} r{((e as Control)?.CornerRadius.TopLeft ?? 0)}"; }
+        double scale = Root.XamlRoot.RasterizationScale;
+        nint Hit(double x)
+        {
+            var p = new PointStruct { X = (int)(x * scale), Y = (int)(16 * scale) };
+            ClientToScreen(windowHwnd, ref p);
+            return SendMessageW(windowHwnd, 0x0084, 0, (nint)((p.Y << 16) | (p.X & 0xFFFF)));
+        }
+        double Mid(FrameworkElement e) => e.TransformToVisual(Root).TransformPoint(default).X + e.ActualWidth / 2;
+        async Task Shot(string name)
+        {
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await bitmap.RenderAsync(Root);
+            var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await bitmap.GetPixelsAsync());
+            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+            encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied, (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, 96, 96, pixels);
+            await encoder.FlushAsync();
+            using var file = File.Create(Path.Combine(Path.GetDirectoryName(reportPath)!, name + ".png"));
+            stream.Seek(0);
+            await stream.AsStreamForRead().CopyToAsync(file);
+        }
+        var before = Appearance.Settings;
+        var themeBefore = themeOverride;
+        sb.AppendLine($"window buttons right: inset {CaptionInset.Width.Value:0.#} trailing {At(ThemeToggle)}; {At(Fullscreen)}; hit theme {Hit(Mid(ThemeToggle))} drag {Hit(Mid(DragSpace))}");
+        foreach (var t in new[] { ElementTheme.Dark, ElementTheme.Light })
+        {
+            themeOverride = t; // a settings change would put the app theme back
+            Root.RequestedTheme = t;
+            Appearance.Set(before with { ConsoleCaptionButtonsLeft = true, ConsoleFpsOverlay = true, ConsoleTitleBarMask = null });
+            await Task.Delay(500);
+            displayedFps = 60;
+            UpdateFpsOverlay(true);
+            await Task.Delay(100);
+            sb.AppendLine($"window buttons left ({t}): {string.Join("; ", LeftCaption.Children.OfType<FrameworkElement>().Select(At))}; {At(Switcher)}; {At((FrameworkElement)Actions.Children.Last(c => c.Visibility == Visibility.Visible))}; {At(ThemeToggle)}; drag {At(DragSpace)}; inset {CaptionInset.Width.Value} system inset {AppWindow.TitleBar.RightInset} {AppWindow.TitleBar.PreferredHeightOption}; trailing fullscreen {Fullscreen.Visibility}");
+            sb.AppendLine($"  hit tests (1 client, 2 caption, 9 maximise): close {Hit(Mid(CaptionClose))} max {Hit(Mid(CaptionMaximize))} min {Hit(Mid(CaptionMinimize))} drag {Hit(Mid(DragSpace))} old caption area {Hit(Root.ActualWidth - 60)}; region {maximizeRect.X},{maximizeRect.Y} {maximizeRect.Width}x{maximizeRect.Height}; passthrough {string.Join(" ", interactiveRects.Select(r => $"{r.X}+{r.Width}"))}");
+            sb.AppendLine($"  FPS card: \"{FpsOverlayText.Text}\" {At(FpsOverlay)} right gap {Root.ActualWidth - ShownPicture().Right} background {(FpsOverlay.Background as SolidColorBrush)?.Color} text {(FpsOverlayText.Foreground as SolidColorBrush)?.Color} size {FpsOverlayText.FontSize}, bar button \"{FpsButtonLabel.Text}\"");
+            await Shot($"left-{t}");
+            ConsoleGlowButton.ForceState(CaptionClose, true, false);
+            sb.AppendLine($"  close hover: fill {(CaptionClose.Background as SolidColorBrush)?.Color} glyph {(CaptionClose.Foreground as SolidColorBrush)?.Color}");
+            Appearance.Set(Appearance.Settings with { ConsoleTextOpacityOn = true, ConsoleTextOpacity = 40 });
+            await Task.Delay(200);
+            sb.AppendLine($"  text 40 %: glyph {((Panel)CaptionClose.Content).Children[0].Opacity} button {CaptionClose.Opacity} strip part {LeftCaption.Opacity}");
+            await Shot($"left-{t}-hover-40");
+            ConsoleGlowButton.ForceState(CaptionClose, false, false);
+        }
+        // Maximise button: a click as Windows delivers it on the maximise region, then through its automation click.
+        var mid = new PointStruct { X = (int)(Mid(CaptionMaximize) * scale), Y = (int)(16 * scale) };
+        ClientToScreen(windowHwnd, ref mid);
+        nint where = (nint)((mid.Y << 16) | (mid.X & 0xFFFF));
+        SendMessageW(windowHwnd, 0x00A1, 9, where);
+        SendMessageW(windowHwnd, 0x00A2, 9, where);
+        await Task.Delay(600);
+        sb.AppendLine($"maximise click: {windowed.State} icon {CaptionMaximizeIcon.Kind}; hit max {Hit(Mid(CaptionMaximize))} drag {Hit(Mid(DragSpace))}");
+        await Shot("left-maximized");
+        ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(CaptionMaximize).GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
+        await Task.Delay(600);
+        sb.AppendLine($"restore click: {windowed.State} icon {CaptionMaximizeIcon.Kind}");
+        // Double click on the drag space.
+        var drag = new PointStruct { X = (int)(Mid(DragSpace) * scale), Y = (int)(16 * scale) };
+        ClientToScreen(windowHwnd, ref drag);
+        SendMessageW(windowHwnd, 0x00A3, 2, (nint)((drag.Y << 16) | (drag.X & 0xFFFF)));
+        await Task.Delay(600);
+        sb.AppendLine($"double click on the drag space: {windowed.State}");
+        if (windowed.State == Microsoft.UI.Windowing.OverlappedPresenterState.Maximized) windowed.Restore();
+        await Task.Delay(500);
+        // Through fullscreen and back, then off: the system buttons return.
+        OnFullscreen(LeftFullscreen, new RoutedEventArgs());
+        await Task.Delay(1000);
+        OnFullscreen(LeaveFullscreen, new RoutedEventArgs());
+        await Task.Delay(1000);
+        sb.AppendLine($"after fullscreen: {AppWindow.TitleBar.PreferredHeightOption} system inset {AppWindow.TitleBar.RightInset} hit max {Hit(Mid(CaptionMaximize))} drag {Hit(Mid(DragSpace))}");
+        themeOverride = themeBefore;
+        Appearance.Set(before);
+        await Task.Delay(500);
+        sb.AppendLine($"switched off: {AppWindow.TitleBar.PreferredHeightOption} system inset {AppWindow.TitleBar.RightInset} left {LeftCaption.Visibility}; {At(ThemeToggle)}; {At(Fullscreen)}; region {maximizeRect.Width}; FPS card {FpsOverlay.Visibility}; hit theme {Hit(Mid(ThemeToggle))} drag {Hit(Mid(DragSpace))}");
     }
 
     [LibraryImport("user32.dll")]

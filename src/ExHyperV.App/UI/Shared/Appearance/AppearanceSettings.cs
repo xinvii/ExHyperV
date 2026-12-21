@@ -11,21 +11,6 @@ internal sealed partial record AppearanceSettings
     [System.Text.Json.Serialization.JsonIgnore]
     public ElementTheme Theme { get => (ElementTheme)ThemeValue; init => ThemeValue = (int)value; }
 
-    [System.Text.Json.Serialization.JsonIgnore]
-    public ConsoleFullscreenBarItems FullscreenBarItems =>
-        ConsoleFullscreenBarMask.HasValue
-            ? (ConsoleFullscreenBarItems)(ConsoleFullscreenBarMask.Value & (int)ConsoleFullscreenBarItems.All)
-            : ConsoleFullscreenBarItems.Default;
-
-    [System.Text.Json.Serialization.JsonIgnore]
-    public ConsoleTitleBarItems TitleBarItems =>
-        ConsoleTitleBarMask is not { } mask ? ConsoleTitleBarItems.All
-        : (ConsoleTitleBarItems)(mask & (int)ConsoleTitleBarItems.All)
-            | ((mask & TitleBarMaskV2) == 0 ? ConsoleTitleBarItems.AspectLock : ConsoleTitleBarItems.None);
-
-    // Marks a title-bar mask saved once AspectLock could be hidden (older masks show it).
-    internal const int TitleBarMaskV2 = 1 << 30;
-
     internal static string NormalizePowerAction(string? value)
         => string.Equals(value, "Save", StringComparison.OrdinalIgnoreCase) ? "Save" : "Shutdown";
 
