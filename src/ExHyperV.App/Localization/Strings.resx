@@ -4069,7 +4069,7 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Console_BackgroundOpacity" xml:space="preserve"><value>Transparent menu background</value></data>
   <data name="Console_TextOpacityVmIcon" xml:space="preserve"><value>Apply to VM icon</value></data>
   <data name="Console_CaptionLeft" xml:space="preserve"><value>Window buttons on the left</value></data>
-  <data name="Console_FpsOverlay" xml:space="preserve"><value>Show FPS at the top right of the picture</value></data>
+  <data name="Console_FpsOverlay" xml:space="preserve"><value>Show FPS at the top left of the picture</value></data>
   <data name="Console_WindowMinimize" xml:space="preserve"><value>Minimize</value></data>
   <data name="Console_WindowMaximize" xml:space="preserve"><value>Maximize</value></data>
   <data name="Console_WindowRestore" xml:space="preserve"><value>Restore</value></data>

@@ -845,7 +845,7 @@ public sealed partial class ConsoleWindow
         File.WriteAllText(reportPath, sb.ToString());
     }
 
-    // 窗口按钮放左侧 and FPS 显示在画面右上角: layout, hit testing, maximise and pictures in both window themes.
+    // 窗口按钮放左侧 and FPS 显示在画面左上角: layout, hit testing, maximise and pictures in both window themes.
     private async Task CheckLeftCaptionAsync(System.Text.StringBuilder sb, string reportPath)
     {
         string At(FrameworkElement e) { var o = e.TransformToVisual(Root).TransformPoint(default); return $"{e.Name} {o.X:0.#},{o.Y:0.#} {e.ActualWidth:0.#}x{e.ActualHeight:0.#} r{((e as Control)?.CornerRadius.TopLeft ?? 0)}"; }
@@ -884,7 +884,7 @@ public sealed partial class ConsoleWindow
             await Task.Delay(100);
             sb.AppendLine($"window buttons left ({t}): {string.Join("; ", LeftCaption.Children.OfType<FrameworkElement>().Select(At))}; {At(Switcher)}; {At((FrameworkElement)Actions.Children.Last(c => c.Visibility == Visibility.Visible))}; {At(ThemeToggle)}; drag {At(DragSpace)}; inset {CaptionInset.Width.Value} system inset {AppWindow.TitleBar.RightInset} {AppWindow.TitleBar.PreferredHeightOption}; trailing fullscreen {Fullscreen.Visibility}");
             sb.AppendLine($"  hit tests (1 client, 2 caption, 9 maximise): close {Hit(Mid(CaptionClose))} max {Hit(Mid(CaptionMaximize))} min {Hit(Mid(CaptionMinimize))} drag {Hit(Mid(DragSpace))} old caption area {Hit(Root.ActualWidth - 60)}; region {maximizeRect.X},{maximizeRect.Y} {maximizeRect.Width}x{maximizeRect.Height}; passthrough {string.Join(" ", interactiveRects.Select(r => $"{r.X}+{r.Width}"))}");
-            sb.AppendLine($"  FPS card: \"{FpsOverlayText.Text}\" {At(FpsOverlay)} right gap {Root.ActualWidth - ShownPicture().Right} background {(FpsOverlay.Background as SolidColorBrush)?.Color} text {(FpsOverlayText.Foreground as SolidColorBrush)?.Color} size {FpsOverlayText.FontSize}, bar button \"{FpsButtonLabel.Text}\"");
+            sb.AppendLine($"  FPS card: \"{FpsOverlayText.Text}\" {At(FpsOverlay)} picture at {ShownPicture().Left:0.#},{ShownPicture().Top:0.#} background {(FpsOverlay.Background as SolidColorBrush)?.Color} text {(FpsOverlayText.Foreground as SolidColorBrush)?.Color} size {FpsOverlayText.FontSize}, bar button \"{FpsButtonLabel.Text}\"");
             await Shot($"left-{t}");
             ConsoleGlowButton.ForceState(CaptionClose, true, false);
             sb.AppendLine($"  close hover: fill {(CaptionClose.Background as SolidColorBrush)?.Color} glyph {(CaptionClose.Foreground as SolidColorBrush)?.Color}");

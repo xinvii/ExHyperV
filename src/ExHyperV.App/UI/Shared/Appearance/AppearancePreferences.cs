@@ -167,7 +167,7 @@ internal sealed partial record AppearanceSettings
     public bool ConsoleTextOpacityOnVmIcon { get; init; } = true;
     // 窗口按钮放左侧: own close / maximise / minimise / fullscreen buttons at the left of the title bar.
     public bool ConsoleCaptionButtonsLeft { get; init; }
-    // FPS 显示在画面右上角 (independent of the bar's FPS button).
+    // FPS 显示在画面左上角 (independent of the bar's FPS button).
     public bool ConsoleFpsOverlay { get; init; }
 
     internal const int TextOpacityMin = 20, TextOpacityMax = 100, BackgroundOpacityMin = 0, BackgroundOpacityMax = 100,

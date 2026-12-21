@@ -292,8 +292,8 @@
                 </Grid>
             </Border>
         </Grid>
-        <!-- FPS 显示在画面右上角 (个性化): the Notice card, 8 in from the picture's top right corner (PlaceFpsOverlay). -->
-        <Border x:Name="FpsOverlay" Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed"
+        <!-- FPS 显示在画面左上角 (个性化): the Notice card, 8 in from the picture's top left corner, as upstream's hint (PlaceFpsOverlay). -->
+        <Border x:Name="FpsOverlay" Grid.RowSpan="2" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"
                 IsHitTestVisible="False" Background="{ThemeResource ConsoleNoticeBackground}" CornerRadius="5" Padding="8,3">
             <TextBlock x:Name="FpsOverlayText" FontSize="13" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource ConsoleNoticeText}"/>
         </Border>

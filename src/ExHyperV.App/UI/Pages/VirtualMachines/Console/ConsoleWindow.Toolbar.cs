@@ -447,7 +447,7 @@ public sealed partial class ConsoleWindow
 
     private bool fpsOverlayTracking;
 
-    // 8 in from the top right corner of the shown picture (not of the bars around it).
+    // 8 in from the top left corner of the shown picture (not of the bars around it).
     private void PlaceFpsOverlay()
     {
         if (!fpsOverlayTracking)
@@ -461,7 +461,7 @@ public sealed partial class ConsoleWindow
         if (Root.ActualWidth <= 0 || Viewport.ActualWidth <= 0) return;
         var shown = ShownPicture();
         double scale = Root.XamlRoot?.RasterizationScale is > 0 and var s ? s : 1;
-        var margin = new Thickness(0, Math.Round((shown.Top + 8) * scale) / scale, Math.Round((Root.ActualWidth - shown.Right + 8) * scale) / scale, 0);
+        var margin = new Thickness(Math.Round((shown.Left + 8) * scale) / scale, Math.Round((shown.Top + 8) * scale) / scale, 0, 0);
         if (FpsOverlay.Margin != margin) FpsOverlay.Margin = margin;
     }
 
