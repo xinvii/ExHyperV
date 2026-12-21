@@ -202,6 +202,20 @@ public sealed class ConsolePreferencePersistenceTests
     }
 
     [TestMethod]
+    public void PersonalizeRowGoesLastUntilMovedAndIsNeverABarItem()
+    {
+        const ConsoleTitleBarItems personalize = ConsoleTitleBarItems.Personalize;
+        foreach (var saved in new[] { null, "Fps,Sas", "VmName,Power,Resolution,Zoom,SessionMode,EnhancedQuality,Audio,Mic,Sas,AspectLock,Screenshot,Fps,Theme" })
+        {
+            Assert.AreEqual(personalize, ConsoleBarOrder.Parse(saved, ConsoleBarOrder.Title)[^1]);
+            Assert.AreEqual(personalize, ConsoleBarOrder.Parse(saved, ConsoleBarOrder.Capsule)[^1]);
+        }
+        string moved = string.Join(",", ConsoleBarOrder.Title.Where(i => i != personalize).Prepend(personalize));
+        Assert.AreEqual(moved, string.Join(",", ConsoleBarOrder.Parse(moved, ConsoleBarOrder.Title)));
+        Assert.IsFalse(ConsoleTitleBarItems.All.HasFlag(personalize));
+    }
+
+    [TestMethod]
     public void PersonalizationValuesAreClamped()
     {
         var low = new AppearanceSettings() with

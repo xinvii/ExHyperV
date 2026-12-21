@@ -28,6 +28,8 @@ internal enum ConsoleTitleBarItems
     AspectLock = 1 << 11,
     // 画质偏好: hidden until shown from the display menu.
     EnhancedQuality = 1 << 12,
+    // The menu's 个性化 row: only has a place in the order, never on a bar (so not in the masks below).
+    Personalize = 1 << 13,
     Default = VmName | Power | SessionMode | Audio | Mic | Sas | Fps | Screenshot | Resolution | Zoom | Theme | AspectLock,
     All = Default | EnhancedQuality
 }
@@ -40,25 +42,27 @@ internal static class ConsoleBarOrder
         ConsoleTitleBarItems.VmName, ConsoleTitleBarItems.Power, ConsoleTitleBarItems.Resolution,
         ConsoleTitleBarItems.Zoom, ConsoleTitleBarItems.SessionMode, ConsoleTitleBarItems.EnhancedQuality,
         ConsoleTitleBarItems.Audio, ConsoleTitleBarItems.Mic, ConsoleTitleBarItems.Sas, ConsoleTitleBarItems.AspectLock,
-        ConsoleTitleBarItems.Screenshot, ConsoleTitleBarItems.Fps, ConsoleTitleBarItems.Theme
+        ConsoleTitleBarItems.Screenshot, ConsoleTitleBarItems.Fps, ConsoleTitleBarItems.Theme,
+        ConsoleTitleBarItems.Personalize
     ];
 
     // The capsule's VM name stays centred between the pin and the tools, so only the tools move.
     internal static readonly ConsoleTitleBarItems[] Capsule = Title[1..];
 
     // Stored order first (unknown or repeated names dropped), then any item it lacks at its default place;
-    // 画质偏好 goes right after 会话模式 wherever that was moved to.
+    // 画质偏好 goes right after 会话模式 wherever that was moved to, and 个性化 last.
     internal static List<ConsoleTitleBarItems> Parse(string? stored, ConsoleTitleBarItems[] defaults)
     {
-        const ConsoleTitleBarItems quality = ConsoleTitleBarItems.EnhancedQuality;
+        const ConsoleTitleBarItems quality = ConsoleTitleBarItems.EnhancedQuality, personalize = ConsoleTitleBarItems.Personalize;
         var order = new List<ConsoleTitleBarItems>();
         foreach (var name in (stored ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             if (Enum.TryParse<ConsoleTitleBarItems>(name, out var item) && defaults.Contains(item) && !order.Contains(item))
                 order.Add(item);
-        var others = defaults.Where(item => item != quality).ToList();
+        var others = defaults.Where(item => item is not (quality or personalize)).ToList();
         for (int i = 0; i < others.Count; i++)
             if (!order.Contains(others[i])) order.Insert(Math.Min(i, order.Count), others[i]);
         if (!order.Contains(quality)) order.Insert(order.IndexOf(ConsoleTitleBarItems.SessionMode) + 1, quality);
+        if (!order.Contains(personalize)) order.Add(personalize);
         return order;
     }
 }
@@ -167,7 +171,7 @@ internal sealed partial record AppearanceSettings
     public bool ConsoleTextOpacityOnVmIcon { get; init; } = true;
     // 窗口按钮放左侧: own close / maximise / minimise / fullscreen buttons at the left of the title bar.
     public bool ConsoleCaptionButtonsLeft { get; init; }
-    // FPS 显示在画面左上角 (independent of the bar's FPS button).
+    // FPS 显示在画面左上角: where the number shows, the picture's corner or the FPS button; the button turns it on and off.
     public bool ConsoleFpsOverlay { get; init; }
 
     internal const int TextOpacityMin = 20, TextOpacityMax = 100, BackgroundOpacityMin = 0, BackgroundOpacityMax = 100,

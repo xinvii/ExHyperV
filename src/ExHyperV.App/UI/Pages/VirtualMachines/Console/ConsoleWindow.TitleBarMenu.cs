@@ -121,7 +121,8 @@ public sealed partial class ConsoleWindow
     private Flyout? titleBarMenu;
     private Windows.Foundation.Point titleBarMenuAt;
 
-    // Rows: the bar's items in its order (the capsule's VM name first and fixed), then 个性化 (a submenu). Item rows with a submenu (VM, power, resolution, zoom, session) open that dropdown to the
+    // Rows: the bar's items in its order (the capsule's VM name first and fixed) and 个性化 (a submenu; last until moved).
+    // Item rows with a submenu (VM, power, resolution, zoom, session) open that dropdown to the
     // right and show or hide the item only from the check area; every other row shows or hides it (or
     // flips its switch) with a click anywhere but its tool icon. The tool icon is the bar's tool itself,
     // working and showing state as on the bar. With 位置调节 on, the check area holds a drag handle,
@@ -152,6 +153,7 @@ public sealed partial class ConsoleWindow
             ConsoleTitleBarItems.Sas => ("Console_Sas", null, Sas, () => ConsoleIconKind.Keyboard),
             ConsoleTitleBarItems.Screenshot => ("Console_FsItem_Screenshot", null, Screenshot, () => ConsoleIconKind.Screenshot),
             ConsoleTitleBarItems.Fps => ("Console_Fps", null, null, null),
+            ConsoleTitleBarItems.Personalize => ("Console_Personalize", null, null, null), // its row is built apart
             _ => ("Console_TitleItem_Theme", null, ThemeToggle, () => ThemeToggleIcon.Kind)
         };
         bool Shown(ConsoleTitleBarItems item) => capsule
@@ -170,8 +172,7 @@ public sealed partial class ConsoleWindow
 
         var order = capsule ? CapsuleOrder() : TitleOrder();
         List<ConsoleTitleBarItems> rowsItems = capsule ? [ConsoleTitleBarItems.VmName, .. order] : [.. order];
-        double labelColumn = rowsItems.Select(item => TextWidth(L10n.Get(Spec(item).LabelKey), MenuFontSize))
-            .Append(TextWidth(L10n.Get("Console_Personalize"), MenuFontSize)).Max();
+        double labelColumn = rowsItems.Select(item => TextWidth(L10n.Get(Spec(item).LabelKey), MenuFontSize)).Max();
         const double CaretColumn = 12, ToolSize = 24;
 
         Button Small(UIElement content)
@@ -313,26 +314,77 @@ public sealed partial class ConsoleWindow
             var item = dragItems[dragFrom];
             dragItems.RemoveAt(dragFrom);
             dragItems.Insert(dragTo, item);
+            if (OpenSubmenuAnchor == row) OpenSubmenu?.Hide(); // it would stay at the row's old place
             string saved = string.Join(",", dragItems);
             Appearance.Set(capsule
                 ? Appearance.Settings with { ConsoleFullscreenBarOrder = saved }
                 : Appearance.Settings with { ConsoleTitleBarOrder = saved });
         }
 
+        ConsoleStrokeIcon Grip() => new()
+        {
+            Kind = ConsoleIconKind.Grip,
+            IconSize = MenuIconSize,
+            Visibility = Visibility.Collapsed,
+            Foreground = new SolidColorBrush(theme == ElementTheme.Light
+                ? Windows.UI.Color.FromArgb(0xFF, 0x8A, 0x8A, 0x8A)
+                : Windows.UI.Color.FromArgb(0xFF, 0xC5, 0xC5, 0xC5))
+        };
+
+        void MakeDraggable(Button row, ConsoleTitleBarItems item)
+        {
+            draggable.Add(row);
+            dragItems.Add(item);
+            row.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => DragPressed(row, e)), true);
+            row.AddHandler(UIElement.PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => DragMoved(e)), true);
+            row.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => DragReleased()), true);
+            row.PointerCaptureLost += (_, _) => DragReleased();
+        }
+
+        // 个性化: a submenu (opacities, reveal delay, 控件位置调节, more settings). It also opens while 控件位置调节
+        // is on, so that switch can be turned off again; a drag moves the row and is no click.
+        void AddPersonalize()
+        {
+            var more = new Grid { Width = ToolSize, Height = ToolSize, HorizontalAlignment = HorizontalAlignment.Right };
+            var dots = new ConsoleStrokeIcon { Kind = ConsoleIconKind.More, IconSize = MenuIconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var grip = Grip();
+            grip.HorizontalAlignment = HorizontalAlignment.Center;
+            grip.VerticalAlignment = VerticalAlignment.Center;
+            more.Children.Add(dots);
+            more.Children.Add(grip);
+            var row = Row(L10n.Get("Console_Personalize"), true, null, more).Row;
+            row.Tag = SubmenuTag;
+            row.Click += (_, _) =>
+            {
+                if (dragMoved)
+                {
+                    if (dragging == null) dragMoved = false;
+                    return;
+                }
+                OnSubmenuRow(row, () => ShowPersonalizeMenu(row, theme, SyncAll), duringArrange: true);
+            };
+            MakeDraggable(row, ConsoleTitleBarItems.Personalize);
+            void Sync()
+            {
+                grip.Visibility = ShowWhen(arrangeItems);
+                dots.Visibility = ShowWhen(!arrangeItems);
+            }
+            Sync();
+            syncs.Add(Sync);
+            panel.Children.Add(row);
+        }
+
         foreach (var item in rowsItems)
         {
+            if (item == ConsoleTitleBarItems.Personalize)
+            {
+                AddPersonalize();
+                continue;
+            }
             var spec = Spec(item);
             bool canDrag = order.Contains(item);
             var check = new ConsoleStrokeIcon { Kind = ConsoleIconKind.Check, IconSize = MenuIconSize };
-            var grip = new ConsoleStrokeIcon
-            {
-                Kind = ConsoleIconKind.Grip,
-                IconSize = MenuIconSize,
-                Visibility = Visibility.Collapsed,
-                Foreground = new SolidColorBrush(theme == ElementTheme.Light
-                    ? Windows.UI.Color.FromArgb(0xFF, 0x8A, 0x8A, 0x8A)
-                    : Windows.UI.Color.FromArgb(0xFF, 0xC5, 0xC5, 0xC5))
-            };
+            var grip = Grip();
             var trailingGlyphs = new Grid();
             trailingGlyphs.Children.Add(check);
             trailingGlyphs.Children.Add(grip);
@@ -365,28 +417,11 @@ public sealed partial class ConsoleWindow
                 else { Flip(item); SyncCheck(); }
             };
             if (spec.Submenu != null) row.Tag = SubmenuTag; // ShowAligned places the submenu to the row's right
-            if (canDrag)
-            {
-                draggable.Add(row);
-                dragItems.Add(item);
-                row.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => DragPressed(row, e)), true);
-                row.AddHandler(UIElement.PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => DragMoved(e)), true);
-                row.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => DragReleased()), true);
-                row.PointerCaptureLost += (_, _) => DragReleased();
-            }
+            if (canDrag) MakeDraggable(row, item);
             SyncCheck();
             syncs.Add(SyncCheck);
             panel.Children.Add(row);
         }
-
-        // 个性化: a submenu (opacities, reveal delay, 控件位置调节, more settings). It also opens while 控件位置调节
-        // is on, so that switch can be turned off again.
-        var more = new Grid { Width = ToolSize, Height = ToolSize, HorizontalAlignment = HorizontalAlignment.Right };
-        more.Children.Add(new ConsoleStrokeIcon { Kind = ConsoleIconKind.More, IconSize = MenuIconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
-        var personalize = Row(L10n.Get("Console_Personalize"), true, null, more).Row;
-        personalize.Tag = SubmenuTag;
-        personalize.Click += (_, _) => OnSubmenuRow(personalize, () => ShowPersonalizeMenu(personalize, theme, SyncAll), duringArrange: true);
-        panel.Children.Add(personalize);
 
         var card = ConsoleMenuSurface.Wrap(panel, theme);
         var flyout = new Flyout

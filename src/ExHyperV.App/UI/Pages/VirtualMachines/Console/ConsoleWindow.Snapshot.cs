@@ -879,6 +879,30 @@ public sealed partial class ConsoleWindow
             Root.RequestedTheme = t;
             Appearance.Set(before with { ConsoleCaptionButtonsLeft = true, ConsoleFpsOverlay = true, ConsoleTitleBarMask = null });
             await Task.Delay(500);
+            void FpsState(string label) => sb.AppendLine($"  {label}: button \"{FpsButtonLabel.Text}\" capsule \"{CapsuleFpsLabel.Text}\" card {FpsOverlay.Visibility}");
+            fpsVisible = false;
+            UpdateFpsOverlay(true);
+            FpsState("FPS off, switch on");
+            fpsVisible = true;
+            Appearance.Set(Appearance.Settings with { ConsoleFpsOverlay = false });
+            await Task.Delay(100);
+            displayedFps = 60;
+            UpdateFpsOverlay(true);
+            FpsState("FPS on, switch off");
+            Appearance.Set(Appearance.Settings with { ConsoleFpsOverlay = true });
+            await Task.Delay(100);
+            displayedFps = 60;
+            UpdateFpsOverlay(true);
+            FpsState("FPS on, switch on");
+            var powerBefore = powerState;
+            foreach (var state in new[] { VmState.PoweredOff, VmState.Suspended, VmState.Saved })
+            {
+                powerState = state;
+                Render();
+                sb.AppendLine($"  play icon {state}: title {PowerIcon.Tint} capsule {CapsulePowerIcon.Tint}");
+            }
+            powerState = powerBefore;
+            Render();
             displayedFps = 60;
             UpdateFpsOverlay(true);
             await Task.Delay(100);
@@ -930,6 +954,16 @@ public sealed partial class ConsoleWindow
         await Task.Delay(1000);
         sb.AppendLine($"after fullscreen: {AppWindow.TitleBar.PreferredHeightOption} system inset {AppWindow.TitleBar.RightInset} hit max {Hit(Mid(CaptionMaximize))} drag {Hit(Mid(DragSpace))}");
         themeOverride = themeBefore;
+        fpsVisible = false;
+        // 个性化 in a saved place, with its drag handle.
+        Appearance.Set(before with { ConsoleTitleBarOrder = "Personalize,Fps,VmName" });
+        arrangeItems = true;
+        ShowTitleBarMenu(new Windows.Foundation.Point(300, 40));
+        await Task.Delay(700);
+        var moved = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).SelectMany(p => Descendants(p.Child).OfType<StackPanel>()).First(sp => sp.Children.Count > 10).Children.OfType<Button>().ToList();
+        sb.AppendLine($"menu order Personalize,Fps,VmName: {string.Join(" | ", moved.Select(r => Descendants(r).OfType<TextBlock>().First().Text + (Descendants(r).OfType<ConsoleStrokeIcon>().Any(i => i.Kind == ConsoleIconKind.Grip && i.Visibility == Visibility.Visible) ? " =" : "")))}");
+        titleBarMenu?.Hide();
+        await Task.Delay(300);
         Appearance.Set(before);
         await Task.Delay(500);
         sb.AppendLine($"switched off: {AppWindow.TitleBar.PreferredHeightOption} system inset {AppWindow.TitleBar.RightInset} left {LeftCaption.Visibility}; {At(ThemeToggle)}; {At(Fullscreen)}; region {maximizeRect.Width}; FPS card {FpsOverlay.Visibility}; hit theme {Hit(Mid(ThemeToggle))} drag {Hit(Mid(DragSpace))}");

@@ -364,8 +364,6 @@ public sealed partial class ConsoleWindow
     private double prevFpsDt;
     private long fpsSampleTimestamp;
     private bool fpsVisible;
-    // Counted for the bar's FPS button, the readout over the picture (个性化), or both.
-    private bool WantsFps => fpsVisible || Appearance.Settings.ConsoleFpsOverlay;
     private int? displayedFps;
 
     internal void RecordPresentedFrame()
@@ -384,7 +382,7 @@ public sealed partial class ConsoleWindow
 
     private void SyncFpsTracking()
     {
-        bool shouldTrack = !closing && WantsFps && view == View.Connected && connection != null;
+        bool shouldTrack = !closing && fpsVisible && view == View.Connected && connection != null;
         if (shouldTrack)
         {
             Volatile.Write(ref fpsTracking, 1);
@@ -410,7 +408,7 @@ public sealed partial class ConsoleWindow
 
     private void UpdateFpsReadout()
     {
-        if (closing || !WantsFps || view != View.Connected || connection == null)
+        if (closing || !fpsVisible || view != View.Connected || connection == null)
         {
             SyncFpsTracking();
             UpdateFpsOverlay(false);
@@ -434,11 +432,13 @@ public sealed partial class ConsoleWindow
     private void UpdateFpsOverlay(bool connected)
     {
         ConsoleGlowButton.SetActive(Fps, fpsVisible && connected);
+        bool showing = !closing && fpsVisible && connected;
+        // FPS 显示在画面左上角 (个性化) picks the place: over the picture, the button then staying "FPS".
+        bool overlay = showing && Appearance.Settings.ConsoleFpsOverlay;
         // Figma: the readout lives in the button itself, "FPS" when off and "FPS 60" when on.
-        FpsButtonLabel.Text = CapsuleFpsLabel.Text = !closing && fpsVisible && connected && displayedFps is { } fps
+        FpsButtonLabel.Text = CapsuleFpsLabel.Text = showing && !overlay && displayedFps is { } fps
             ? L10n.Format("Console_FpsButtonReadout", fps)
             : L10n.Get("Console_Fps");
-        bool overlay = !closing && connected && Appearance.Settings.ConsoleFpsOverlay;
         FpsOverlay.Visibility = ShowWhen(overlay);
         if (!overlay) return;
         FpsOverlayText.Text = displayedFps is { } value ? L10n.Format("Console_FpsReadout", value) : L10n.Get("Console_FpsIdle");
@@ -1262,12 +1262,14 @@ public sealed partial class ConsoleWindow
         icon.Tint = color;
     }
 
-    // Title strip and capsule: only the play icon has its own colour; the power icon follows the button.
+    private bool ResumesFromPower => powerState is VmState.Saved or VmState.Suspended;
+
+    // Title strip and capsule: only the play icon has its own colour (as the state card's); the power icon follows the button.
     // An inactive window dims it with the other tools.
     private void SyncPlayIconColors()
     {
         foreach (var icon in (ConsoleStrokeIcon[])[PowerIcon, CapsulePowerIcon])
-            if (icon.Kind == ConsoleIconKind.Play) PaintPlayIcon(icon, StartIconColor, Power.IsEnabled && active);
+            if (icon.Kind == ConsoleIconKind.Play) PaintPlayIcon(icon, ResumesFromPower ? ResumeIconColor : StartIconColor, Power.IsEnabled && active);
             else icon.Tint = null;
     }
 
