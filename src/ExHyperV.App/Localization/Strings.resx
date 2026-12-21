@@ -97,13 +97,13 @@
     <value>Virtual machine connection windows are still open</value>
   </data>
   <data name="Main_ConsolesOpenMessage" xml:space="preserve">
-    <value>Minimize to tray?</value>
+    <value>Minimize to tray, or close all windows and exit?</value>
   </data>
   <data name="Main_ConsolesOpenToTray" xml:space="preserve">
     <value>Minimize to tray</value>
   </data>
   <data name="Main_ConsolesOpenCloseAll" xml:space="preserve">
-    <value>Close all and exit</value>
+    <value>Close all windows and exit</value>
   </data>
   <data name="Main_ConsolesOpenCancel" xml:space="preserve">
     <value>Cancel</value>

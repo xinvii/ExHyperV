@@ -97,13 +97,13 @@
     <value>存在未关闭的虚拟机连接窗口</value>
   </data>
   <data name="Main_ConsolesOpenMessage" xml:space="preserve">
-    <value>是否最小化到托盘？</value>
+    <value>是否最小化到托盘，或关闭所有窗口后退出？</value>
   </data>
   <data name="Main_ConsolesOpenToTray" xml:space="preserve">
     <value>最小化到托盘</value>
   </data>
   <data name="Main_ConsolesOpenCloseAll" xml:space="preserve">
-    <value>全部关闭并退出</value>
+    <value>关闭所有窗口后退出</value>
   </data>
   <data name="Main_ConsolesOpenCancel" xml:space="preserve">
     <value>取消</value>

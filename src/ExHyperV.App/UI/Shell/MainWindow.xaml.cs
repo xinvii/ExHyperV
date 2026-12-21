@@ -519,25 +519,20 @@ public sealed partial class MainWindow : Window
             pendingCloseAfterPrepare = true;
             return;
         }
-        if (((App)Application.Current).Appearance.Settings.CloseBehavior == WindowCloseBehavior.Tray)
-        {
-            TryHideToTray();
-            return;
-        }
         await ConfirmCloseAsync();
     });
 
     private enum ClosePromptChoice { Cancel, MinimizeToTray, CloseAll }
 
-    /// <summary>Exits directly, or asks first when exiting would also close open console windows or app sessions.</summary>
+    /// <summary>Asks on every close while console windows or app sessions are open; otherwise follows the close setting.</summary>
     private async Task ConfirmCloseAsync()
     {
         if (closePromptOpen) return;
         var app = (App)Application.Current;
-        if (Root.XamlRoot == null || app.Appearance.Settings.CloseBehavior != WindowCloseBehavior.Exit
-            || (!ConsoleWindow.HasOpenWindows && app.AppSessions.ActiveCount == 0))
+        if (Root.XamlRoot == null || (!ConsoleWindow.HasOpenWindows && app.AppSessions.ActiveCount == 0))
         {
-            await CloseAfterCleanupAsync();
+            if (app.Appearance.Settings.CloseBehavior == WindowCloseBehavior.Tray) TryHideToTray();
+            else await CloseAfterCleanupAsync();
             return;
         }
 
@@ -556,9 +551,8 @@ public sealed partial class MainWindow : Window
         switch (choice)
         {
             case ClosePromptChoice.MinimizeToTray:
-                string? error = app.Appearance.Set(app.Appearance.Settings with { CloseBehavior = WindowCloseBehavior.Tray });
+                // Applies to this close only; the close setting stays as the user left it.
                 TryHideToTray();
-                if (error != null) ShellNotice.Show(error);
                 break;
             case ClosePromptChoice.CloseAll:
                 await CloseAfterCleanupAsync();
