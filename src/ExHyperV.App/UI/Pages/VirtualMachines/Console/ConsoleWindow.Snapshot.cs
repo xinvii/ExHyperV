@@ -902,7 +902,16 @@ public sealed partial class ConsoleWindow
         SendMessageW(windowHwnd, 0x00A2, 9, where);
         await Task.Delay(600);
         sb.AppendLine($"maximise click: {windowed.State} icon {CaptionMaximizeIcon.Kind}; hit max {Hit(Mid(CaptionMaximize))} drag {Hit(Mid(DragSpace))}");
-        await Shot("left-maximized");
+        Appearance.Set(Appearance.Settings with { ConsoleTextOpacityOn = false });
+        foreach (var t in new[] { ElementTheme.Dark, ElementTheme.Light })
+        {
+            themeOverride = t;
+            Root.RequestedTheme = t;
+            await Task.Delay(300);
+            var line = Descendants(CaptionMaximizeIcon).OfType<Microsoft.UI.Xaml.Shapes.Path>().First();
+            sb.AppendLine($"restore icon {t}: {(line.Stroke as SolidColorBrush)?.Color} {line.StrokeThickness}, close {(CaptionClose.Foreground as SolidColorBrush)?.Color}");
+            await Shot($"left-maximized-{t}");
+        }
         ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(CaptionMaximize).GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
         await Task.Delay(600);
         sb.AppendLine($"restore click: {windowed.State} icon {CaptionMaximizeIcon.Kind}");
