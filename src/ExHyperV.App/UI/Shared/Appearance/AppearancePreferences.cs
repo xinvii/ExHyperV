@@ -169,6 +169,8 @@ internal sealed partial record AppearanceSettings
     public int ConsoleRevealDelayTenths { get; init; } = 10;
     // 应用到虚拟机图标: the title bar's VM icon follows 透明文字图标; off = always 100 %.
     public bool ConsoleTextOpacityOnVmIcon { get; init; } = true;
+    // 显示虚拟机图标: the icon in the title bar's VM button; the menus always show theirs.
+    public bool ConsoleShowVmIcon { get; init; } = true;
     // 窗口按钮放左侧: own close / maximise / minimise / fullscreen buttons at the left of the title bar.
     public bool ConsoleCaptionButtonsLeft { get; init; }
     // FPS 显示在画面左上角: where the number shows, the picture's corner or the FPS button; the button turns it on and off.

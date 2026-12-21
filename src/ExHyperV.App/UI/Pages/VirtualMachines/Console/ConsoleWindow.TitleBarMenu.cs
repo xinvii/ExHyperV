@@ -96,6 +96,13 @@ public sealed partial class ConsoleWindow
         bool iconApart = Appearance.Settings.ConsoleVmIconOpacityFactor != text;
         foreach (var child in Actions.Children) child.Opacity = child == Switcher && iconApart ? 1 : text;
         SwitchName.Opacity = iconApart ? text : 1;
+        bool showIcon = Appearance.Settings.ConsoleShowVmIcon;
+        SwitchIcon.Visibility = ShowWhen(showIcon);
+        if (Switcher.Content is Grid name)
+        {
+            name.ColumnSpacing = showIcon ? 4 : 0;
+            name.ColumnDefinitions[0].Width = new GridLength(showIcon ? 16 : 0);
+        }
         // The window buttons at the left fade their glyphs only, like the system ones.
         foreach (var button in LeftCaption.Children.OfType<Button>())
             if (button.Content is Panel glyph) glyph.Children[0].Opacity = text;
@@ -504,7 +511,7 @@ public sealed partial class ConsoleWindow
         var syncs = new List<Action>();
         void SyncAll() { foreach (var sync in syncs) sync(); syncParent(); }
         const double ToolSize = 24;
-        string[] labels = ["Console_TextOpacity", "Console_TextOpacityVmIcon", "Console_BackgroundOpacity", "Console_CapsuleRevealDelay",
+        string[] labels = ["Console_TextOpacity", "Console_TextOpacityVmIcon", "Console_ShowVmIcon", "Console_BackgroundOpacity", "Console_CapsuleRevealDelay",
             "Console_CaptionLeft", "Console_FpsOverlay", "Console_ArrangeItems", "Console_MoreSettings"];
         double labelColumn = labels.Select(key => TextWidth(L10n.Get(key), MenuFontSize)).Max();
         double valueColumn = new[] { "100%", "2.5s" }.Select(t => TextWidth(t, MenuFontSize)).Max() + 4;
@@ -575,14 +582,20 @@ public sealed partial class ConsoleWindow
             syncs.Add(Sync);
         }
 
-        // A row with just a switch, saved for every console window.
-        void SwitchRow(string labelKey, Func<bool> on, Func<AppearanceSettings, bool, AppearanceSettings> change)
+        // A row with just a switch, saved for every console window; greyed out while `enabled` is false (the
+        // saved choice stays).
+        void SwitchRow(string labelKey, Func<bool> on, Func<AppearanceSettings, bool, AppearanceSettings> change, Func<bool>? enabled = null)
         {
             var glyph = new MenuSwitchGlyph(theme);
             var row = Row(labelKey, null, SwitchHolder(glyph));
             row.Click += (_, _) => { Appearance.Set(change(Appearance.Settings, !on())); SyncAll(); };
-            glyph.Set(on());
-            syncs.Add(() => glyph.Set(on()));
+            void Sync()
+            {
+                glyph.Set(on());
+                row.IsEnabled = enabled?.Invoke() ?? true;
+            }
+            Sync();
+            syncs.Add(Sync);
         }
 
         ValueRow("Console_TextOpacity", () => Appearance.Settings.TextOpacityEnabled, () => Appearance.Settings.TextOpacityPercent,
@@ -591,7 +604,9 @@ public sealed partial class ConsoleWindow
                 ConsoleTextOpacityOn = on,
                 ConsoleTextOpacity = Math.Clamp(v ?? s.TextOpacityPercent, AppearanceSettings.TextOpacityMin, AppearanceSettings.TextOpacityMax)
             });
-        SwitchRow("Console_TextOpacityVmIcon", () => Appearance.Settings.ConsoleTextOpacityOnVmIcon, (s, on) => s with { ConsoleTextOpacityOnVmIcon = on });
+        SwitchRow("Console_TextOpacityVmIcon", () => Appearance.Settings.ConsoleTextOpacityOnVmIcon, (s, on) => s with { ConsoleTextOpacityOnVmIcon = on },
+            () => Appearance.Settings.TextOpacityEnabled);
+        SwitchRow("Console_ShowVmIcon", () => Appearance.Settings.ConsoleShowVmIcon, (s, on) => s with { ConsoleShowVmIcon = on });
         ValueRow("Console_BackgroundOpacity", () => Appearance.Settings.BackgroundOpacityEnabled, () => Appearance.Settings.BackgroundOpacityPercent,
             v => $"{v}%", 1, (s, on, v) => s with
             {

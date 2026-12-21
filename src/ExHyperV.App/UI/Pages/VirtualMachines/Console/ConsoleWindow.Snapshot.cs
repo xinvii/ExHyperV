@@ -626,7 +626,7 @@ public sealed partial class ConsoleWindow
                 DumpPersonal();
                 string Effects() => $"strip content {TitleStrip.Children.OfType<UIElement>().First().Opacity:0.##} strip fill {(TitleStrip.Background as SolidColorBrush)?.Opacity:0.##}, capsule content {Capsule.Child.Opacity:0.##} fill {(Capsule.Background as SolidColorBrush)?.Opacity:0.##}, menu content {personalCard?.Child.Opacity:0.##} menu fill {((VisualTreeHelper.GetParent(personalCard) as Panel)?.Children.OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().FirstOrDefault()?.Fill as SolidColorBrush)?.Opacity:0.##}, caption fg {AppWindow.TitleBar.ButtonForegroundColor}";
                 sb.AppendLine($"  defaults: {Effects()}");
-                foreach (var r in personalRows.Take(7))
+                foreach (var r in personalRows.Take(8))
                     sb.AppendLine($"  switch {SwitchState(r)} ({Root.ActualTheme}): {SwitchDetails(r, Root, Root.XamlRoot.RasterizationScale)}");
                 Invoke(Personal("Console_TextOpacity"));
                 Invoke(Personal("Console_BackgroundOpacity"));
@@ -649,16 +649,32 @@ public sealed partial class ConsoleWindow
                     return o;
                 }
                 string Icons() => $"icon {Seen(SwitchIcon):0.##} name {Seen(SwitchName):0.##} power {Seen(PowerIcon):0.##} theme {Seen(ThemeToggleIcon):0.##}";
-                Appearance.Set(Appearance.Settings with { ConsoleTextOpacityOn = true, ConsoleTextOpacity = 40 });
+                Appearance.Set(Appearance.Settings with { ConsoleTextOpacity = 40 });
+                Invoke(Personal("Console_TextOpacity")); // from its row: 应用到虚拟机图标 is greyed out until then
                 await Task.Delay(200);
                 sb.AppendLine($"  text 40 %, applied to VM icon: {Icons()}");
                 Invoke(Personal("Console_TextOpacityVmIcon"));
                 await Task.Delay(200);
                 sb.AppendLine($"  text 40 %, not applied to VM icon: {Icons()} (saved {Appearance.Settings.ConsoleTextOpacityOnVmIcon})");
                 Invoke(Personal("Console_TextOpacityVmIcon"));
-                Appearance.Set(Appearance.Settings with { ConsoleTextOpacityOn = false });
+                Invoke(Personal("Console_TextOpacity"));
                 await Task.Delay(200);
                 sb.AppendLine($"  text opacity off: {Icons()}");
+                var applyRow = Personal("Console_TextOpacityVmIcon");
+                string Apply() => $"enabled {applyRow.IsEnabled} switch {SwitchState(applyRow)} saved {Appearance.Settings.ConsoleTextOpacityOnVmIcon}, drawn at {string.Join("/", Descendants(applyRow).OfType<UIElement>().Where(e => e.Opacity < 1).Select(e => $"{e.GetType().Name} {e.Opacity:0.##}"))}";
+                sb.AppendLine($"  应用到虚拟机图标 with 透明文字图标 off: {Apply()}");
+                Invoke(Personal("Console_TextOpacity"));
+                await Task.Delay(300);
+                sb.AppendLine($"  应用到虚拟机图标 with 透明文字图标 on: {Apply()}");
+                Invoke(Personal("Console_TextOpacity"));
+                string VmButton() => $"icon {SwitchIcon.Visibility} button x {Switcher.TransformToVisual(Root).TransformPoint(default).X:0.#} w {Switcher.ActualWidth:0.#}, name x {SwitchName.TransformToVisual(Switcher).TransformPoint(default).X:0.#} w {SwitchName.ActualWidth:0.#}, 电源 x {Power.TransformToVisual(Root).TransformPoint(default).X:0.#}";
+                sb.AppendLine($"  显示虚拟机图标 on: {VmButton()}");
+                Invoke(Personal("Console_ShowVmIcon"));
+                await Task.Delay(300);
+                sb.AppendLine($"  显示虚拟机图标 off: {VmButton()}");
+                Invoke(Personal("Console_ShowVmIcon"));
+                await Task.Delay(300);
+                sb.AppendLine($"  显示虚拟机图标 on again: {VmButton()}");
                 Invoke(Personal("Console_FpsOverlay"));
                 Invoke(Personal("Console_CaptionLeft"));
                 await Task.Delay(300);
@@ -693,7 +709,7 @@ public sealed partial class ConsoleWindow
                         await Task.Delay(700);
                         var other = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).FirstOrDefault(x => x != main2 && x != popup);
                         if (other != null)
-                            foreach (var r in Descendants(other.Child).OfType<StackPanel>().First().Children.OfType<Button>().Take(7))
+                            foreach (var r in Descendants(other.Child).OfType<StackPanel>().First().Children.OfType<Button>().Take(8))
                                 sb.AppendLine($"  switch {SwitchState(r)} ({Root.ActualTheme}): {SwitchDetails(r, Root, Root.XamlRoot.RasterizationScale)}");
                     }
                     foreach (var sub in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) if (sub != popup) sub.IsOpen = false;

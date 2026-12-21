@@ -4069,6 +4069,7 @@
   <data name="Console_TextOpacity" xml:space="preserve"><value>透明文字图标</value></data>
   <data name="Console_BackgroundOpacity" xml:space="preserve"><value>透明菜单背景</value></data>
   <data name="Console_TextOpacityVmIcon" xml:space="preserve"><value>应用到虚拟机图标</value></data>
+  <data name="Console_ShowVmIcon" xml:space="preserve"><value>显示虚拟机图标</value></data>
   <data name="Console_CaptionLeft" xml:space="preserve"><value>窗口按钮放左侧</value></data>
   <data name="Console_FpsOverlay" xml:space="preserve"><value>FPS 显示在画面左上角</value></data>
   <data name="Console_WindowMinimize" xml:space="preserve"><value>最小化</value></data>

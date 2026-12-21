@@ -1714,12 +1714,15 @@ public sealed partial class ConsoleWindow
         };
         list.Children.Add(openMain);
         TrackExpanded(anchor, flyout);
-        // Rows: the OS icon sits under the button's OS icon; without one (fullscreen bar) the names line up.
+        // Rows: the OS icon sits under the button's OS icon, or under its name while that icon is hidden
+        // (显示虚拟机图标); on the fullscreen bar the names line up.
         double? menuLeft = null;
         try
         {
             menuLeft = anchor == Switcher
-                ? SwitchIcon.TransformToVisual(anchor).TransformPoint(default).X - (LaidOutContentInset(anchor) + SwitcherRowPadding)
+                ? (SwitchIcon.Visibility == Visibility.Visible
+                    ? SwitchIcon.TransformToVisual(anchor).TransformPoint(default).X
+                    : TextLeft(SwitchName, anchor)) - (LaidOutContentInset(anchor) + SwitcherRowPadding)
                 : FindDescendant<TextBlock>((anchor as ContentControl)?.Content as DependencyObject) is { } nameText
                     ? TextLeft(nameText, anchor) - (LaidOutContentInset(anchor) + SwitcherRowPadding + MenuIconSize + 8)
                     : null;

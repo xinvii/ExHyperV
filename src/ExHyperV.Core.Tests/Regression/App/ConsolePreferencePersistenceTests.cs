@@ -145,16 +145,19 @@ public sealed class ConsolePreferencePersistenceTests
     {
         var d = new AppearanceSettings();
         Assert.IsTrue(d.ConsoleTextOpacityOnVmIcon);
+        Assert.IsTrue(d.ConsoleShowVmIcon);
         Assert.IsFalse(d.ConsoleCaptionButtonsLeft);
         Assert.IsFalse(d.ConsoleFpsOverlay);
         // A file from before these switches keeps the defaults.
         var old = JsonSerializer.Deserialize("{\"ConsoleTextOpacityOn\":true}", DesktopJson.Default.AppearanceSettings)!;
         Assert.IsTrue(old.ConsoleTextOpacityOnVmIcon);
+        Assert.IsTrue(old.ConsoleShowVmIcon);
         Assert.IsFalse(old.ConsoleCaptionButtonsLeft);
         Assert.IsFalse(old.ConsoleFpsOverlay);
 
-        var saved = RoundTrip(d with { ConsoleTextOpacityOnVmIcon = false, ConsoleCaptionButtonsLeft = true, ConsoleFpsOverlay = true });
+        var saved = RoundTrip(d with { ConsoleTextOpacityOnVmIcon = false, ConsoleShowVmIcon = false, ConsoleCaptionButtonsLeft = true, ConsoleFpsOverlay = true });
         Assert.IsFalse(saved.ConsoleTextOpacityOnVmIcon);
+        Assert.IsFalse(saved.ConsoleShowVmIcon);
         Assert.IsTrue(saved.ConsoleCaptionButtonsLeft);
         Assert.IsTrue(saved.ConsoleFpsOverlay);
     }

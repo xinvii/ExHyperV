@@ -101,6 +101,7 @@
                 <Button x:Name="Switcher" Tag="ConsoleDropdown" Style="{StaticResource GlowTool}" MaxWidth="248" Padding="5,0" Margin="0,0,2,0"
                         HorizontalContentAlignment="Stretch" Click="OnSwitcher">
                     <Grid ColumnSpacing="4">
+                        <!-- 显示虚拟机图标 off closes the icon column (ApplyTitleBarItems). -->
                         <Grid.ColumnDefinitions><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Image x:Name="SwitchIcon" Width="16" Height="16"/>
                         <TextBlock Grid.Column="1" x:Name="SwitchName" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis"/>
