@@ -46,6 +46,7 @@
     <Compile Include="../ExHyperV.App/UI/Pages/VirtualMachines/Console/ConsoleWindowPlacement.cs" Link="Scenarios/%(Filename)%(Extension)" />
     <Compile Include="../ExHyperV.App/UI/Pages/VirtualMachines/Console/ConsoleTouchTracker.cs" Link="Scenarios/%(Filename)%(Extension)" />
     <Compile Include="../ExHyperV.App/UI/Pages/VirtualMachines/Console/ConsolePointerMovePacer.cs" Link="Scenarios/%(Filename)%(Extension)" />
+    <Compile Include="../ExHyperV.App/UI/Pages/VirtualMachines/Console/ConsoleRelativeMouseTrigger.cs" Link="Scenarios/%(Filename)%(Extension)" />
     <Compile Include="../ExHyperV.App/UI/Pages/VirtualMachines/Console/ConsoleSessionState.cs" Link="Scenarios/%(Filename)%(Extension)" />
     <Compile Include="../ExHyperV.App/UI/Pages/VirtualMachines/Console/ConsoleAppShortcutService.cs" Link="Scenarios/%(Filename)%(Extension)" />
     <Compile Include="../ExHyperV.App/UI/Pages/VirtualMachines/Console/ConsoleRailWindowPolicy.cs" Link="Scenarios/%(Filename)%(Extension)" />

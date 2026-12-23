@@ -105,6 +105,7 @@ public sealed partial class ConsoleWindow
             (scanCode, extended, down) =>
             {
                 FlushPendingPointerMoves();
+                if (down) relativeTrigger.NoteKeyDown(Environment.TickCount64);
                 if (down) DispatcherQueue.TryEnqueue(ResetSasToggle);
                 return Input?.SendKey(scanCode, extended, down) ?? false;
             },
@@ -213,6 +214,7 @@ public sealed partial class ConsoleWindow
             return;
         }
         FlushPendingPointerMoves(input);
+        if (down) relativeTrigger.NoteKeyDown(Environment.TickCount64);
         bool accepted = isPause ? !down || input.SendPause()
             : input.SendKey(scanCode, extended, down);
         if (!accepted && !down) Input?.ReleaseAllInputs();
@@ -253,8 +255,7 @@ public sealed partial class ConsoleWindow
         if (!pointerOverSurface) return;
         FlushPendingAbsolutePointerMove();
         pointerOverSurface = false;
-        hiddenCursorMouseMoves = 0;
-        lastMouseClickTick = 0;
+        relativeTrigger.Reset();
         if (capturedPointer == null && !relativeMouseActive) UpdateCursor();
     }
 
@@ -264,8 +265,7 @@ public sealed partial class ConsoleWindow
         keyboardHook?.SetEnabled(false);
         ReleaseInput();
         pointerOverSurface = false;
-        hiddenCursorMouseMoves = 0;
-        lastMouseClickTick = 0;
+        relativeTrigger.Reset();
         UpdateCursor();
     }
 
@@ -322,7 +322,7 @@ public sealed partial class ConsoleWindow
         if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse && receivedShape && cursorShape == null &&
             keyboardCaptured && !relativeAutoSuppressed && input.SupportsRelativePointer)
         {
-            if (++hiddenCursorMouseMoves >= 2)
+            if (relativeTrigger.NoteHiddenMove(Environment.TickCount64))
             {
                 SyncAutoRelativeMouse(fromCursorChange: false);
                 if (relativeMouseActive) { e.Handled = true; return; }
@@ -522,7 +522,7 @@ public sealed partial class ConsoleWindow
                 if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse)
                 {
                     relativeAutoSuppressed = false;
-                    lastMouseClickTick = Environment.TickCount64;
+                    relativeTrigger.NoteClick(Environment.TickCount64);
                 }
                 Surface.Focus(FocusState.Programmatic);
                 if (Surface.CapturePointer(e.Pointer)) capturedPointer = e.Pointer.PointerId;
@@ -565,7 +565,7 @@ public sealed partial class ConsoleWindow
             if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse)
             {
                 relativeAutoSuppressed = false;
-                lastMouseClickTick = Environment.TickCount64;
+                relativeTrigger.NoteClick(Environment.TickCount64);
             }
             if (!relativeMouseActive)
             {
@@ -716,7 +716,7 @@ public sealed partial class ConsoleWindow
                 relativeMoveFlushTimer?.Stop();
                 relativePointerPacer.Reset();
                 relativeMouseActive = true;
-                hiddenCursorMouseMoves = 0;
+                relativeTrigger.ResetMoves();
                 Surface.SetBlankCursor(true);
 #if DEBUG
                 AppDiagnostics.Write("RelativeMouse", "Enabled", $"clip=({l},{t},{r},{b})");
@@ -730,7 +730,7 @@ public sealed partial class ConsoleWindow
         relativeMoveFlushTimer?.Stop();
         relativePointerPacer.Reset();
         relativeMouseActive = false;
-        hiddenCursorMouseMoves = 0;
+        relativeTrigger.ResetMoves();
         relativeMouseHost?.SetActive(false);
 #if DEBUG
         if (wasActive) AppDiagnostics.Write("RelativeMouse", "Disabled", $"cursor={(cursorShape != null)} active={active} kbd={keyboardCaptured}");
@@ -742,7 +742,7 @@ public sealed partial class ConsoleWindow
     {
         long until = Environment.TickCount64 + durationMs;
         if (until > suppressAutoRelativeUntilTick) suppressAutoRelativeUntilTick = until;
-        hiddenCursorMouseMoves = 0;
+        relativeTrigger.ResetMoves();
         if (relativeMouseActive) SetRelativeMouseActive(false);
     }
 
@@ -750,7 +750,7 @@ public sealed partial class ConsoleWindow
     {
         if (cursorShape != null)
         {
-            hiddenCursorMouseMoves = 0;
+            relativeTrigger.ResetMoves();
             relativeAutoSuppressed = false;
             if (relativeMouseActive)
             {
@@ -765,17 +765,13 @@ public sealed partial class ConsoleWindow
             (IsEnhanced && !guestLoggedIn) || Environment.TickCount64 < suppressAutoRelativeUntilTick ||
             Input is not { SupportsRelativePointer: true })
         {
-            hiddenCursorMouseMoves = 0;
+            relativeTrigger.ResetMoves();
             if (relativeMouseActive) SetRelativeMouseActive(false);
             return;
         }
 
-        if (!relativeMouseActive)
-        {
-            bool recentClick = fromCursorChange && lastMouseClickTick != 0 && (Environment.TickCount64 - lastMouseClickTick) < 1500;
-            if (recentClick || hiddenCursorMouseMoves >= 2)
-                SetRelativeMouseActive(true);
-        }
+        if (!relativeMouseActive && relativeTrigger.ShouldLock(Environment.TickCount64, fromCursorChange))
+            SetRelativeMouseActive(true);
     }
 
     private void OnRelativeExitTick(object? sender, object e)

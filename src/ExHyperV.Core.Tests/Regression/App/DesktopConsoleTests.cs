@@ -1686,6 +1686,60 @@ public sealed class DesktopConsoleTests
     }
 
     [TestMethod]
+    public void RelativeMouseIgnoresCursorHiddenByTyping()
+    {
+        // Click a text box, type at once: the key explains the hidden cursor.
+        var trigger = new ConsoleRelativeMouseTrigger();
+        trigger.NoteClick(1_000);
+        trigger.NoteKeyDown(1_200);
+        Assert.IsFalse(trigger.ShouldLock(1_210, cursorJustHidden: true));
+
+        // Moving the mouse brings the cursor back within a round trip, long before the hold time.
+        for (long now = 2_000; now <= 2_120; now += 8)
+            Assert.IsFalse(trigger.NoteHiddenMove(now));
+        trigger.ResetMoves();
+        Assert.IsFalse(trigger.ShouldLock(2_125, cursorJustHidden: false));
+
+        // Separate nudges do not add up, however long the cursor stays hidden between them.
+        for (long now = 3_000; now <= 9_000; now += ConsoleRelativeMouseTrigger.MoveGapMs + 1)
+            Assert.IsFalse(trigger.NoteHiddenMove(now));
+    }
+
+    [TestMethod]
+    public void RelativeMouseIgnoresCursorHiddenByIdlePlayer()
+    {
+        var trigger = new ConsoleRelativeMouseTrigger();
+        trigger.NoteClick(1_000);
+        Assert.IsFalse(trigger.ShouldLock(1_000 + ConsoleRelativeMouseTrigger.ClickWindowMs, cursorJustHidden: true));
+        Assert.IsFalse(trigger.NoteHiddenMove(5_000));
+        Assert.IsFalse(trigger.NoteHiddenMove(5_100));
+    }
+
+    [TestMethod]
+    public void RelativeMouseStillLocksForGames()
+    {
+        // Clicking into the game hides the cursor: lock at once, even if keys were used before the click.
+        var trigger = new ConsoleRelativeMouseTrigger();
+        trigger.NoteKeyDown(900);
+        trigger.NoteClick(1_000);
+        Assert.IsTrue(trigger.ShouldLock(1_050, cursorJustHidden: true));
+        Assert.IsFalse(trigger.ShouldLock(1_050, cursorJustHidden: false));
+
+        // Closing a menu by key, then looking around while holding a movement key.
+        trigger.Reset();
+        trigger.NoteKeyDown(5_000);
+        Assert.IsFalse(trigger.ShouldLock(5_010, cursorJustHidden: true));
+        long lockedAt = 0;
+        for (long now = 5_100; now <= 6_000 && lockedAt == 0; now += 10)
+        {
+            trigger.NoteKeyDown(now);
+            if (trigger.NoteHiddenMove(now)) lockedAt = now;
+        }
+        Assert.AreEqual(5_100 + ConsoleRelativeMouseTrigger.HiddenMoveMs, lockedAt);
+        Assert.IsTrue(trigger.ShouldLock(lockedAt, cursorJustHidden: false));
+    }
+
+    [TestMethod]
     public void PointerMovePacerCoalescesHighPollingBurstAndFlushesFinalCoordinate()
     {
         const long ticksPerMs = 1_000;

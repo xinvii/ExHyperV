@@ -1246,7 +1246,7 @@ public sealed partial class ConsoleWindow : Window
         pointerOverSurface = active && IsCursorPhysicallyInsideSurface();
         if (!active)
         {
-            lastMouseClickTick = 0;
+            relativeTrigger.ForgetClick();
             ReleaseInput();
         }
         UpdateCursor();

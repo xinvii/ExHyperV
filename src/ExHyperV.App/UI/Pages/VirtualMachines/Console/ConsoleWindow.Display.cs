@@ -79,8 +79,7 @@ public sealed partial class ConsoleWindow
     private Microsoft.UI.Xaml.Media.Animation.Storyboard? switchOverlayFadeStoryboard;
     private ConsoleRelativeMouseHost? relativeMouseHost;
     private bool relativeMouseActive, relativeAutoSuppressed, guestLoggedIn;
-    private int hiddenCursorMouseMoves;
-    private long lastMouseClickTick;
+    private readonly ConsoleRelativeMouseTrigger relativeTrigger = new();
     private long suppressAutoRelativeUntilTick;
     private bool keyboardCaptured;
     private ConsoleKeyboardHook? keyboardHook;
@@ -161,6 +160,7 @@ public sealed partial class ConsoleWindow
                             if (k.IsPause) liveInput.SendPause();
                             else
                             {
+                                relativeTrigger.NoteKeyDown(Environment.TickCount64);
                                 liveInput.SendKey(k.ScanCode, k.Extended, true);
                                 if (!k.StillDown) liveInput.SendKey(k.ScanCode, k.Extended, false);
                             }
