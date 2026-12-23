@@ -1350,6 +1350,8 @@ public sealed partial class ConsoleWindow
         UpdateCursor();
         if (relativeMouseActive && TryComputeSurfaceCenterClipRect(out int cl, out int ct, out int cr, out int cb))
             relativeMouseHost?.UpdateClipRect(cl, ct, cr, cb);
+        QueuePresetFit();
+        QueuePixelLog();
     }
 
     private ConsoleCursor? cursorShape;

@@ -55,7 +55,7 @@ public sealed partial class ConsoleWindow
             return null;
         double titleDip = TitleStrip.ActualHeight > 0 ? TitleStrip.ActualHeight : TitleBarHeight;
         int chromeW = outer.Width - client.Width;
-        int chromeH = outer.Height - client.Height + (int)Math.Round(titleDip * scale);
+        int chromeH = ConsoleDisplayPolicy.WindowChromeHeight(outer.Height, client.Height, (int)Math.Round(titleDip * scale), ViewportPixelHeight(scale));
         int minW = windowed.PreferredMinimumWidth ?? (int)Math.Ceiling(760 * scale);
         int minH = windowed.PreferredMinimumHeight ?? (int)Math.Ceiling(440 * scale);
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;

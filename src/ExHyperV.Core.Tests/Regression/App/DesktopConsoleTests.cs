@@ -678,6 +678,50 @@ public sealed class DesktopConsoleTests
     }
 
     [TestMethod]
+    // Measured at 150 %: 11 px of borders, 48 px of title strip, and one more row in a normal window only.
+    [DataRow(1500, 1489, 48, 1440, 60)]
+    [DataRow(1528, 1506, 48, 1458, 70)]
+    // No layout yet, or one from another window size: borders and title strip only.
+    [DataRow(1500, 1489, 48, 0, 59)]
+    [DataRow(1500, 1489, 48, 1200, 59)]
+    public void WindowChromeHeightFollowsTheLaidOutViewport(int outer, int client, int title, int viewport, int expected) =>
+        Assert.AreEqual(expected, ConsoleDisplayPolicy.WindowChromeHeight(outer, client, title, viewport));
+
+    [TestMethod]
+    // 4K at 150 %, 2K and 1080p at 100 %, a 1366 x 768 laptop where nothing fits.
+    [DataRow(1234, 3818, 600, 2028, "3200x1800 2880x1620 2560x1440 1920x1080 2560x1600 2560x1080 2880x1920 1920x1440")]
+    [DataRow(822, 2545, 400, 1352, "1920x1080 1600x900 1366x768 1280x720 1920x1200 1920x1280 1600x1200")]
+    [DataRow(822, 1905, 400, 992, "1600x900 1366x768 1280x720 1440x900 1280x960")]
+    [DataRow(822, 1351, 400, 680, "")]
+    public void PresetsAreTheOnesTheDisplayShowsOneToOne(int minW, int maxW, int minH, int maxH, string expected) =>
+        Assert.AreEqual(expected, string.Join(' ', ConsoleDisplayPolicy.PresetSizes(minW, maxW, minH, maxH, null)
+            .Select(size => $"{size.Width}x{size.Height}{(size.Scaled ? "*" : "")}")));
+
+    [TestMethod]
+    [DataRow(1920, 1080, "1920x1080 1600x900 1366x768 1280x720 1920x1200 1920x1280 1600x1200")]
+    [DataRow(3840, 2160, "3840x2160* 1920x1080 1600x900 1366x768 1280x720 1920x1200 1920x1280 1600x1200")]
+    [DataRow(1440, 900, "1920x1080 1600x900 1366x768 1280x720 1920x1200 1440x900 1920x1280 1600x1200")]
+    [DataRow(800, 600, "1920x1080 1600x900 1366x768 1280x720 1920x1200 1920x1280 1600x1200 800x600*")]
+    public void TheChosenPresetStaysListed(int width, int height, string expected) =>
+        Assert.AreEqual(expected, string.Join(' ', ConsoleDisplayPolicy.PresetSizes(822, 2545, 400, 1352, (width, height))
+            .Select(size => $"{size.Width}x{size.Height}{(size.Scaled ? "*" : "")}")));
+
+    [TestMethod]
+    [DataRow(2880, 1619, 2880, 1620, true, 0, 1)]
+    [DataRow(2881, 1622, 2880, 1620, true, -1, -2)]
+    [DataRow(2880, 1620, 2880, 1620, false, 0, 0)]
+    [DataRow(2858, 1608, 2880, 1620, false, 0, 0)]
+    [DataRow(0, 0, 2880, 1620, false, 0, 0)]
+    public void PresetCorrectionOnlyClosesAFewPixels(int viewW, int viewH, int frameW, int frameH, bool corrects, int growW, int growH)
+    {
+        Assert.AreEqual(corrects, ConsoleDisplayPolicy.TryComputePresetCorrection(viewW, viewH, frameW, frameH, out int w, out int h));
+        Assert.AreEqual((growW, growH), (w, h));
+        if (corrects)
+            Assert.AreEqual((frameW / 1.5, frameH / 1.5),
+                ConsoleDisplayPolicy.ComputeSurfaceDipSize(frameW, frameH, (viewW + w) / 1.5, (viewH + h) / 1.5, 1.5, 0, true, true));
+    }
+
+    [TestMethod]
     public void SurfaceShowsTheGuestOneToOneWithinEightPixels()
     {
         // 1.5x host scale: a 1912 x 1072 guest in a 1920 x 1080 px viewport stays 1:1 (centred).

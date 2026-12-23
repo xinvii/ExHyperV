@@ -30,7 +30,8 @@ public sealed partial class ConsoleWindow
             var outer = AppWindow.Size;
             var client = AppWindow.ClientSize;
             int chromeW = Math.Max(0, outer.Width - client.Width);
-            int chromeH = Math.Max(0, outer.Height - client.Height) + (int)Math.Round(TitleBarHeight * HostScaleFactor());
+            double scale = HostScaleFactor();
+            int chromeH = ConsoleDisplayPolicy.WindowChromeHeight(outer.Height, client.Height, (int)Math.Round(TitleBarHeight * scale), ViewportPixelHeight(scale));
             int lockedHeight = ConsoleWindowPlacement.LockedHeight(width, chromeW, chromeH, (double)last.Width / last.Height, int.MaxValue);
             rect = rect with { Bottom = rect.Top + lockedHeight };
         }
@@ -48,6 +49,7 @@ public sealed partial class ConsoleWindow
         lastWindowSize = AppWindow.Size;
         restoredBounds = rect;
         restoredFromSettings = true;
+        windowSized = true;
         if (saved.WindowMaximized == true) windowed.Maximize();
     }
 

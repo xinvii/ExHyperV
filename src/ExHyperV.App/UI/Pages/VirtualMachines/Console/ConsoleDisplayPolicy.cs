@@ -163,6 +163,71 @@ internal static class ConsoleDisplayPolicy
         return true;
     }
 
+    // Window height that is not guest picture: borders, title strip and whatever else the layout really takes.
+    // Windows keeps one more pixel row above the content of a normal window (not of a maximised one), which
+    // the borders and the title strip alone do not show, so the laid-out viewport decides. A layout that has
+    // not caught up with the window yet is further off than that and is ignored.
+    internal static int WindowChromeHeight(int outerH, int clientH, int titlePx, int viewportH)
+    {
+        int expected = Math.Max(0, outerH - clientH) + titlePx;
+        int measured = outerH - viewportH;
+        return viewportH > 0 && Math.Abs(measured - expected) <= LayoutTolerance ? measured : expected;
+    }
+
+    internal const int LayoutTolerance = 3;
+
+    // How far a normal window must grow (or shrink, negative) so the viewport equals a preset's picture.
+    // Only for a few pixels: a larger gap means the preset does not fit the screen or a layout is pending.
+    internal static bool TryComputePresetCorrection(int viewportW, int viewportH, int frameW, int frameH, out int growW, out int growH)
+    {
+        growW = frameW - viewportW;
+        growH = frameH - viewportH;
+        if (viewportW > 0 && viewportH > 0 && frameW > 0 && frameH > 0 && (growW != 0 || growH != 0) &&
+            Math.Abs(growW) <= PixelMatchTolerance && Math.Abs(growH) <= PixelMatchTolerance)
+            return true;
+        growW = growH = 0;
+        return false;
+    }
+
+    // Enhanced-session preset sizes, by aspect ratio and largest first. Which of them a menu offers depends on
+    // the display: PresetSizes.
+    private static readonly (int Most, (int Width, int Height)[] Sizes)[] PresetGroups =
+    [
+        (4, [(3840, 2160), (3200, 1800), (2880, 1620), (2560, 1440), (1920, 1080), (1600, 900), (1366, 768), (1280, 720)]),
+        (1, [(2560, 1600), (1920, 1200), (1440, 900)]),
+        (1, [(2560, 1080)]),
+        (1, [(2880, 1920), (1920, 1280)]),
+        (1, [(1920, 1440), (1600, 1200), (1280, 960)])
+    ];
+
+    // The presets a normal window can show 1:1 with a viewport between the given sizes: the four largest
+    // 16:9 ones and the largest of every other ratio. A chosen size that is not among them stays listed,
+    // marked as scaled when the window cannot take it: first when too large, else with its own ratio.
+    internal static List<(int Width, int Height, bool Scaled)> PresetSizes(
+        int minW, int maxW, int minH, int maxH, (int Width, int Height)? chosen)
+    {
+        bool Fits((int Width, int Height) size) =>
+            size.Width >= minW && size.Width <= maxW && size.Height >= minH && size.Height <= maxH;
+        var sizes = new List<(int Width, int Height, bool Scaled)>();
+        bool missing = chosen != null;
+        foreach (var (most, group) in PresetGroups)
+        {
+            sizes.AddRange(group.Where(Fits).Take(most).Select(size => (size.Width, size.Height, false)));
+            if (missing && chosen is { } own && sizes.Contains((own.Width, own.Height, false))) missing = false;
+            else if (missing && chosen is { } other && group.Contains(other) && Fits(other))
+            {
+                sizes.Add((other.Width, other.Height, false));
+                missing = false;
+            }
+        }
+        if (missing && chosen is { } kept)
+        {
+            bool tooLarge = kept.Width > maxW || kept.Height > maxH;
+            sizes.Insert(tooLarge ? 0 : sizes.Count, (kept.Width, kept.Height, !Fits(kept)));
+        }
+        return sizes;
+    }
+
     internal static (int Width, int Height) SnapDynamicDisplaySize(int width, int height,
         IReadOnlyList<(int Width, int Height)> presets, int tolerance = 4, int maxWidth = 8192, int maxHeight = 8192)
     {

@@ -74,6 +74,8 @@ internal sealed unsafe partial class ConsoleSwapChainRenderer(Func<nint, int> bi
     private long nextLatencyLog;
     private string lastLatencyWait = "None";
     internal bool IsReadStalled => readStalled;
+    // Diagnostics only: read without the render lock, so a value may be one frame old.
+    internal (int Width, int Height, float ScaleX, float ScaleY) OutputGeometry => (outputWidth, outputHeight, lastScaleX, lastScaleY);
     internal bool IsPresentPending => presentPending;
     private bool disposed;
 

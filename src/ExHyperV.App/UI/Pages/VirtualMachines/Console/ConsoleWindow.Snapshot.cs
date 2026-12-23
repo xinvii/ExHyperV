@@ -405,6 +405,8 @@ public sealed partial class ConsoleWindow
         Activate();
         async Task Notice(string label)
         {
+            // Render() hides the picture layer without a real connection, and a hidden layer is not laid out.
+            Scroll.Visibility = Visibility.Visible;
             await Task.Delay(400);
             ShowToolNotice(L10n.Get("Console_Copied"));
             await Task.Delay(300);
@@ -418,6 +420,66 @@ public sealed partial class ConsoleWindow
         }
         string Choice() => fixedSize is { } f ? $"{f.Width}x{f.Height}" : "auto";
         string Saved() => Appearance.Settings.GetVmConsolePreference(vm.Id) is { } pref ? (pref.DisplayAuto == true ? "auto" : $"{pref.DisplayWidth}x{pref.DisplayHeight}") : "none";
+
+        // A preset's picture must equal the viewport to the pixel: when chosen, fitted again (a reconnect) and
+        // in a window reopened a pixel short, which keeps its saved bounds.
+        sessionState.Preference = ConsoleSessionMode.RdpEnhanced;
+        sessionState.Activate(Backend.ConsoleBackendIds.RdpEnhanced, ConsoleCapabilities.None, ConsoleCapabilities.None, new(false, false, 0));
+        foreach (var size in new[] { (Width: 1920, Height: 1080), (Width: 2560, Height: 1440), (Width: 1920, Height: 1440) })
+        {
+            void ReportPreset(string label)
+            {
+                double s = HostScaleFactor(), w = Viewport.ActualWidth * s, h = Viewport.ActualHeight * s;
+                bool exact = Math.Abs(w - size.Width) < 0.01 && Math.Abs(h - size.Height) < 0.01;
+                sb.AppendLine($"preset {size.Width}x{size.Height} {label}: viewport {w:0.##}x{h:0.##} picture {Surface.ActualWidth * s:0.##}x{Surface.ActualHeight * s:0.##} window {AppWindow.Size.Width}x{AppWindow.Size.Height} {(exact ? "EXACT" : "OFF")}");
+            }
+            manualWindowSize = keepRestoredBounds = false;
+            fixedSize = requestedSize = size;
+            liveSize = size;
+            FitWindowToAspect(size.Width, size.Height);
+            SizeSurface();
+            await Task.Delay(700);
+            ReportPreset("chosen");
+            FitWindowToAspect(size.Width, size.Height);
+            SizeSurface();
+            await Task.Delay(700);
+            ReportPreset("reconnected");
+            manualWindowSize = keepRestoredBounds = true;
+            updatingWindowSize = true;
+            AppWindow.Resize(new SizeInt32(AppWindow.Size.Width, AppWindow.Size.Height - 1));
+            updatingWindowSize = false;
+            await Task.Delay(700);
+            ReportPreset("reopened");
+        }
+        // Auto keeps the window as it is: from a preset, and after a reconnect, a maximised spell and fullscreen.
+        string Sizes() => $"window {AppWindow.Size.Width}x{AppWindow.Size.Height} viewport {Viewport.ActualWidth * HostScaleFactor():0.##}x{Viewport.ActualHeight * HostScaleFactor():0.##}";
+        var kept = AppWindow.Size;
+        void ReportAuto(string label) =>
+            sb.AppendLine($"auto {label}: {Sizes()} {(AppWindow.Size == kept ? "KEPT" : $"CHANGED from {kept.Width}x{kept.Height}")}");
+        ChooseAutoResolution();
+        await Task.Delay(500);
+        ReportAuto("chosen from preset 1920x1440");
+        ResetWindowFit();
+        FitWindowToAspect();
+        await Task.Delay(400);
+        ReportAuto("reconnected");
+        windowed.Maximize();
+        await Task.Delay(500);
+        var maximisedLimits = NormalViewportLimits();
+        windowed.Restore();
+        await Task.Delay(500);
+        ReportAuto("maximised and restored");
+        OnFullscreen(Fullscreen, new RoutedEventArgs());
+        await Task.Delay(500);
+        var fullscreenLimits = NormalViewportLimits();
+        OnFullscreen(LeaveFullscreen, new RoutedEventArgs());
+        await Task.Delay(500);
+        ReportAuto("fullscreen and back");
+        sb.AppendLine($"viewport limits: normal {NormalViewportLimits()} maximised {maximisedLimits} fullscreen {fullscreenLimits}");
+        sessionState.Clear();
+        keepRestoredBounds = false;
+        fixedSize = null;
+        liveSize = (1920, 1080);
 
         foreach (var (w, h) in new[] { (1200, 800), (1800, 900), (900, 1000) })
         {
@@ -488,13 +550,18 @@ public sealed partial class ConsoleWindow
                 }
                 popup.IsOpen = false;
             }
-            await Task.Delay(300);
+            await Task.Delay(900);  // a menu button ignores a press right after its menu closed
         }
         fixedSize = null;
         Render();
         await Menu("resolution menu, auto", () => ShowFixedResolutionMenu(Resolution));
         fixedSize = requestedSize = (1920, 1080);
         await Menu("resolution menu, 1920x1080", () => ShowFixedResolutionMenu(Resolution));
+        fixedSize = requestedSize = (3840, 2160);
+        await Menu("resolution menu, 3840x2160 kept", () => ShowFixedResolutionMenu(Resolution));
+        fixedSize = requestedSize = (800, 600);
+        await Menu("resolution menu, 800x600 kept", () => ShowFixedResolutionMenu(Resolution));
+        fixedSize = requestedSize = (1920, 1080);
         await Menu("zoom menu", () => OnZoomMenu(Zoom, new RoutedEventArgs()));
         zoom = 0;
         foreach (var (w, h) in new[] { (1200, 800), (1800, 1000), (2600, 1500) })

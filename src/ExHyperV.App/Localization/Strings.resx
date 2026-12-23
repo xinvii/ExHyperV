@@ -3952,6 +3952,9 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Console_BasicResolution" xml:space="preserve"><value>Current display resolution (resizing is unavailable in basic session)</value></data>
   <data name="Console_Size" xml:space="preserve"><value>{0}×{1}</value></data>
   <data name="Console_SizeChoice" xml:space="preserve"><value>{0} × {1}</value></data>
+  <data name="Console_SizeScaled" xml:space="preserve"><value>Scaled</value></data>
+  <data name="Console_SizeTooLargeTip" xml:space="preserve"><value>This display has no room for this resolution, so the picture is scaled down.</value></data>
+  <data name="Console_SizeTooSmallTip" xml:space="preserve"><value>The window cannot be this small, so the picture is scaled up.</value></data>
   <data name="Console_Zoom" xml:space="preserve"><value>Zoom</value></data>
   <data name="Console_EnhancedScale" xml:space="preserve"><value>Change enhanced session display scale</value></data>
   <data name="Console_Percent" xml:space="preserve"><value>{0}%</value></data>

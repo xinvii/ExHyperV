@@ -19,11 +19,11 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 public sealed partial class ConsoleWindow
 {
     private ContentDialog? confirmation;
-    // Figma enhanced-session resolution menu (9 sizes, in this order).
-    private static readonly (int Width, int Height)[] Resolutions =
-        [(3840, 2160), (2880, 1620), (2560, 1440), (1920, 1080), (2560, 1600), (2560, 1080), (2880, 1920), (1920, 1440), (800, 600)];
     // Figma: aspect column is #6E6E6E in both themes.
     private static readonly SolidColorBrush AspectTextBrush = new(Color.FromArgb(255, 0x6E, 0x6E, 0x6E));
+    // Figma: "已缩放" in that column is meant to be noticed, so it is stronger than a ratio.
+    private static readonly SolidColorBrush NoteTextBrushDark = new(Color.FromArgb(255, 0xA8, 0xA8, 0xA8));
+    private static readonly SolidColorBrush NoteTextBrushLight = new(Color.FromArgb(255, 0x5D, 0x5D, 0x5D));
     private static readonly SolidColorBrush SelectedFill = new(Color.FromArgb(38, 150, 150, 150));
     private static readonly SolidColorBrush DangerRedBrush = new(Color.FromArgb(255, 232, 17, 35));
     private static readonly SolidColorBrush VideoBackdrop = new(Color.FromArgb(255, 13, 13, 13));
@@ -491,7 +491,8 @@ public sealed partial class ConsoleWindow
         bool IsDanger = false,
         ConsoleIconKind Icon = ConsoleIconKind.None,
         string? Trailing = null,
-        Func<string?>? Value = null);
+        Func<string?>? Value = null,
+        bool TrailingIsNote = false);
 
     // Figma: the selected Auto item shows what Auto came to ("自动  2880 × 1620", "自动  150%"),
     // 8 after the label in the text colour; it spans the label and aspect columns.
@@ -682,7 +683,9 @@ public sealed partial class ConsoleWindow
                     {
                         Text = trailingTextValue,
                         FontSize = MenuSecondaryFontSize,
-                        Foreground = option.Value != null ? textBrush : AspectTextBrush,
+                        Foreground = option.Value != null ? textBrush
+                            : !option.TrailingIsNote ? AspectTextBrush
+                            : theme == ElementTheme.Light ? NoteTextBrushLight : NoteTextBrushDark,
                         Margin = new Thickness(16, 0, 0, 0),
                         VerticalAlignment = VerticalAlignment.Center
                     };
@@ -1019,38 +1022,51 @@ public sealed partial class ConsoleWindow
         ShowFixedResolutionMenu(sender as FrameworkElement ?? Resolution);
     }
 
-    // Enhanced session: the guest exposes no mode list, so the menu offers the fixed size list.
+    // Auto takes over the window as it is; the guest is asked for a new resolution only when its picture
+    // does not already fit (a preset shown 1:1 stays untouched).
+    private void ChooseAutoResolution()
+    {
+        ForgetExpandedPreset();
+        fixedSize = null;
+        ResetWindowFit();
+        var target = ResolvePreferredEnhancedSize();
+        requestedSize = target;
+        RememberDisplay();
+        var (guestW, guestH, scale) = GuestTarget(target.Width, target.Height);
+        bool fits = liveSize is { } live && appliedGuestScale == scale &&
+            ConsoleDisplayPolicy.GuestFrameFits(live.Width, live.Height, guestW, guestH);
+        if (!fits)
+        {
+            if (connection?.Video?.Resize(guestW, guestH, scale) == true)
+                appliedGuestScale = scale;
+            else
+                ScheduleAutoGuestResize();
+        }
+        SizeSurface();
+        Render();
+        FocusGuestSurface();
+    }
+
+    // Enhanced session: the guest exposes no mode list, so the menu offers the presets this display can
+    // show 1:1, worked out anew every time it opens (Figma "分辨率菜单（按显示器生成预设）").
     private void ShowFixedResolutionMenu(FrameworkElement anchor)
     {
         var source = connection;
-        var menuOptions = new List<CompactMenuOption>(Resolutions.Length + 1)
+        var limits = NormalViewportLimits();
+        var presets = ConsoleDisplayPolicy.PresetSizes(limits.MinW, limits.MaxW, limits.MinH, limits.MaxH, fixedSize);
+        var menuOptions = new List<CompactMenuOption>(presets.Count + 1)
         {
             WithAutoValue(new(L10n.Get("Common_Auto"), fixedSize == null, true, () =>
             {
                 if (!CanChangeDisplay || source != connection) return;
-                ForgetExpandedPreset();
-                fixedSize = null;
-                requestedSize = (1280, 720);
-                ResetWindowFit();
-                if (!fullscreen && windowed.State == Microsoft.UI.Windowing.OverlappedPresenterState.Restored)
-                    FitWindowToAspect();
-                var target = ResolvePreferredEnhancedSize();
-                requestedSize = target;
-                RememberDisplay();
-                userResizePending = false;
-                var (guestW, guestH, scale) = GuestTarget(target.Width, target.Height);
-                if (connection?.Video?.Resize(guestW, guestH, scale) == true)
-                    appliedGuestScale = scale;
-                else
-                    ScheduleAutoGuestResize();
-                Render();
-                FocusGuestSurface();
-            }, SeparatorAfter: true), AutoResolutionValue)
+                ChooseAutoResolution();
+            }, SeparatorAfter: presets.Count > 0), AutoResolutionValue)
         };
-        foreach (var size in Resolutions)
+        foreach (var (width, height, scaled) in presets)
         {
-            var chosen = size;
-            menuOptions.Add(new(
+            var chosen = (Width: width, Height: height);
+            bool tooLarge = width > limits.MaxW || height > limits.MaxH;
+            var option = new CompactMenuOption(
                 L10n.Format("Console_SizeChoice", chosen.Width, chosen.Height),
                 fixedSize == chosen,
                 true,
@@ -1069,11 +1085,16 @@ public sealed partial class ConsoleWindow
                     RememberDisplay();
                     Render();
                     FocusGuestSurface();
-                }));
+                });
+            menuOptions.Add(scaled
+                ? option with
+                {
+                    Trailing = L10n.Get("Console_SizeScaled"),
+                    TrailingIsNote = true,
+                    Tooltip = L10n.Get(tooLarge ? "Console_SizeTooLargeTip" : "Console_SizeTooSmallTip")
+                }
+                : WithAspect(option, width, height));
         }
-        // Enhanced session (no guest mode list): same Figma layout as the other resolution menus.
-        for (int i = 0; i < Resolutions.Length; i++)
-            menuOptions[i + 1] = WithAspect(menuOptions[i + 1], Resolutions[i].Width, Resolutions[i].Height);
         ShowCompactFlyout(anchor, menuOptions);
     }
 

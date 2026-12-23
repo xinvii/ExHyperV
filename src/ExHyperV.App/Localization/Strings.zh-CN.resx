@@ -3953,6 +3953,9 @@
   <data name="Console_BasicResolution" xml:space="preserve"><value>当前画面分辨率（基本会话不支持调整分辨率）</value></data>
   <data name="Console_Size" xml:space="preserve"><value>{0}×{1}</value></data>
   <data name="Console_SizeChoice" xml:space="preserve"><value>{0} × {1}</value></data>
+  <data name="Console_SizeScaled" xml:space="preserve"><value>已缩放</value></data>
+  <data name="Console_SizeTooLargeTip" xml:space="preserve"><value>当前显示器放不下此分辨率，画面会缩小显示。</value></data>
+  <data name="Console_SizeTooSmallTip" xml:space="preserve"><value>窗口不能缩到这么小，画面会放大显示。</value></data>
   <data name="Console_Zoom" xml:space="preserve"><value>画面缩放</value></data>
   <data name="Console_EnhancedScale" xml:space="preserve"><value>调整增强会话桌面缩放</value></data>
   <data name="Console_Percent" xml:space="preserve"><value>{0}%</value></data>

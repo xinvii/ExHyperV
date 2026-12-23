@@ -621,6 +621,11 @@ public sealed partial class ConsoleWindow : Window
         double scale = HostScaleFactor();
         double titleDip = TitleStrip.ActualHeight > 0 ? TitleStrip.ActualHeight : TitleBarHeight;
 
+        // Auto: the guest follows the window, so a window that already has a size keeps it. Only a new one
+        // without saved bounds takes the default size.
+        if (enhancedDynamic && windowSized) return;
+        windowSized = true;
+
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         var outer = AppWindow.Size;
         var client = AppWindow.ClientSize;
@@ -631,17 +636,13 @@ public sealed partial class ConsoleWindow : Window
                 : (int)Math.Round(16 * scale);
         int titlePx = (int)Math.Round(titleDip * scale);
         int frameAndTitleH = outer.Height > 0 && client.Height > 0 && outer.Height >= client.Height
-            ? (outer.Height - client.Height) + titlePx
+            ? ConsoleDisplayPolicy.WindowChromeHeight(outer.Height, client.Height, titlePx, ViewportPixelHeight(scale))
             : Viewport.ActualHeight > 0 && outer.Height > 0
                 ? Math.Max(0, outer.Height - (int)Math.Round(Viewport.ActualHeight * scale))
                 : (int)Math.Round((titleDip + 8) * scale);
+        normalChrome = (frameW, frameAndTitleH, scale);
 
-        int minOuterW = windowed.PreferredMinimumWidth ?? (int)Math.Ceiling(760 * scale);
-        int minOuterH = windowed.PreferredMinimumHeight ?? (int)Math.Ceiling(440 * scale);
-        int minViewW = Math.Max(320, minOuterW - frameW);
-        int maxViewW = Math.Max(minViewW, work.Width - frameW);
-        int minViewH = Math.Max(200, minOuterH - frameAndTitleH);
-        int maxViewH = Math.Max(minViewH, work.Height - frameAndTitleH);
+        var (minViewW, maxViewW, minViewH, maxViewH) = ViewportLimits(work, frameW, frameAndTitleH, scale);
 
         bool matchFramePixels = ((TargetEnhanced && DisplayModes == null) || SupportsDynamicExternalDisplay) && fixedSize != null;
         (int viewW, int viewH) = ConsoleDisplayPolicy.ComputeRestoredViewportSize(
@@ -666,6 +667,100 @@ public sealed partial class ConsoleWindow : Window
             int nextX = Math.Clamp(pos.X, work.X, Math.Max(work.X, work.X + work.Width - updated.Width));
             int nextY = Math.Clamp(pos.Y, work.Y, Math.Max(work.Y, work.Y + work.Height - updated.Height));
             if (nextX != pos.X || nextY != pos.Y) AppWindow.Move(new PointInt32(nextX, nextY));
+        }
+        finally
+        {
+            updatingWindowSize = false;
+        }
+    }
+
+    // The window has been given a size (saved bounds or a first fit).
+    private bool windowSized;
+    // What a normal window needs around the guest picture, in pixels at that scale.
+    private (int Width, int Height, double Scale)? normalChrome;
+
+    private (int MinW, int MaxW, int MinH, int MaxH) ViewportLimits(RectInt32 work, int chromeW, int chromeH, double scale)
+    {
+        int minOuterW = windowed.PreferredMinimumWidth ?? (int)Math.Ceiling(760 * scale);
+        int minOuterH = windowed.PreferredMinimumHeight ?? (int)Math.Ceiling(440 * scale);
+        int minW = Math.Max(320, minOuterW - chromeW), minH = Math.Max(200, minOuterH - chromeH);
+        return (minW, Math.Max(minW, work.Width - chromeW), minH, Math.Max(minH, work.Height - chromeH));
+    }
+
+    // The viewport sizes a normal window can have on the display it is on now. A maximised or fullscreen
+    // window has other borders, so it goes by those of its normal size.
+    private (int MinW, int MaxW, int MinH, int MaxH) NormalViewportLimits()
+    {
+        double scale = HostScaleFactor();
+        var outer = AppWindow.Size;
+        var client = AppWindow.ClientSize;
+        if (!fullscreen && windowed.State == OverlappedPresenterState.Restored && outer.Width >= client.Width && client.Width > 0)
+        {
+            double titleDip = TitleStrip.ActualHeight > 0 ? TitleStrip.ActualHeight : TitleBarHeight;
+            normalChrome = (outer.Width - client.Width, ConsoleDisplayPolicy.WindowChromeHeight(
+                outer.Height, client.Height, (int)Math.Round(titleDip * scale), ViewportPixelHeight(scale)), scale);
+        }
+        var chrome = normalChrome is { } known && known.Scale == scale
+            ? (known.Width, known.Height)
+            : (Width: (int)Math.Ceiling(15 * scale), Height: (int)Math.Ceiling((TitleBarHeight + 8) * scale) + 1);
+        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        return ViewportLimits(work, chrome.Width, chrome.Height, scale);
+    }
+
+    private int ViewportPixelHeight(double scale) => (int)Math.Round(Viewport.ActualHeight * scale);
+
+    // A preset resolution keeps its picture 1:1: once the layout has settled, a normal window whose viewport is
+    // a few pixels off the picture (also one reopened at its saved size) takes exactly those pixels.
+    private bool presetFitQueued;
+    private SizeInt32 presetFitResult;
+
+    private void QueuePresetFit()
+    {
+        if (presetFitQueued || closing || fixedSize == null) return;
+        presetFitQueued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            presetFitQueued = false;
+            FitWindowToPresetPixels();
+        });
+    }
+
+    private void FitWindowToPresetPixels()
+    {
+        if (closing || fullscreen || updatingFullscreen || updatingWindowSize || !viewportReady || Root.XamlRoot == null ||
+            fixedSize == null || liveSize is not { } live || !UsesGuestDesktopScale || UsesLocalDesktopScale ||
+            IsWindowExpandedOrArranged() || aspectLock?.IsAdjustingResize == true)
+            return;
+
+        double scale = HostScaleFactor();
+        var outer = AppWindow.Size;
+        var client = AppWindow.ClientSize;
+        int viewW = (int)Math.Round(Viewport.ActualWidth * scale), viewH = ViewportPixelHeight(scale);
+        double titleDip = TitleStrip.ActualHeight > 0 ? TitleStrip.ActualHeight : TitleBarHeight;
+        // The layout still belongs to an earlier window size: its next size change asks again.
+        if (Math.Abs(client.Width - viewW) > ConsoleDisplayPolicy.LayoutTolerance ||
+            Math.Abs(client.Height - (int)Math.Round(titleDip * scale) - viewH) > ConsoleDisplayPolicy.LayoutTolerance)
+            return;
+        if (!ConsoleDisplayPolicy.TryComputePresetCorrection(viewW, viewH, live.Width, live.Height, out int growW, out int growH))
+        {
+            presetFitResult = default;
+            return;
+        }
+        // Already corrected to this size and still off: leave it, never resize back and forth.
+        if (outer == presetFitResult) return;
+        var requested = new SizeInt32(outer.Width + growW, outer.Height + growH);
+        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        if (requested.Width > work.Width || requested.Height > work.Height) return;
+
+        Diagnostics.AppDiagnostics.Write("Resize", "PresetFit", $"frame={live.Width}x{live.Height} viewport={viewW}x{viewH} grow={growW}x{growH}");
+        TrackAutoResize(outer, requested);
+        updatingWindowSize = true;
+        try
+        {
+            AppWindow.Resize(requested);
+            var updated = AppWindow.Size;
+            lastWindowSize = presetFitResult = updated;
+            if (updated.Width != requested.Width || updated.Height != requested.Height)
+                TrackAutoResize(outer, updated);
         }
         finally
         {
