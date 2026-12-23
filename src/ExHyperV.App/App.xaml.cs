@@ -157,20 +157,21 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     internal void ShowMainWindow() => window?.RestoreFromActivation();
 
-    private void OnShortcutHostIdleCheck()
+    /// <summary>Exits once the last console closes, for a shortcut-only host or a main window waiting to exit.</summary>
+    internal void OnShortcutHostIdleCheck()
     {
-        if (!launchedSilentlyForShortcut || mainWindowEverShown || Volatile.Read(ref shutdownRequested) != 0)
-            return;
         var currentWindow = window;
-        if (currentWindow == null) return;
+        if (currentWindow == null || Volatile.Read(ref shutdownRequested) != 0) return;
+        if (!currentWindow.ExitAfterConsoles && (!launchedSilentlyForShortcut || mainWindowEverShown)) return;
         currentWindow.DispatcherQueue.TryEnqueue(() =>
         {
-            if (mainWindowEverShown || Volatile.Read(ref shutdownRequested) != 0) return;
+            bool waitingToExit = currentWindow.ExitAfterConsoles;
+            if ((mainWindowEverShown && !waitingToExit) || Volatile.Read(ref shutdownRequested) != 0) return;
             if (ConsoleWindow.HasOpenWindows || Volatile.Read(ref inFlightConsoleShortcutCount) > 0)
                 return;
-            if (shortcutTrayAvailable && Appearance.Settings.CloseBehavior == WindowCloseBehavior.Tray)
+            if (!waitingToExit && shortcutTrayAvailable && Appearance.Settings.CloseBehavior == WindowCloseBehavior.Tray)
                 return;
-            AppDiagnostics.Write("Lifecycle", "ShortcutHostIdleExit", $"tray={shortcutTrayAvailable}");
+            AppDiagnostics.Write("Lifecycle", "ShortcutHostIdleExit", $"tray={shortcutTrayAvailable} waitingToExit={waitingToExit}");
             _ = UiEvent.RunAsync(currentWindow.CloseFromShortcutIdleAsync);
         });
     }

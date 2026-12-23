@@ -5,7 +5,7 @@ namespace ExHyperV.App;
 
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata,
     Converters = [typeof(JsonStringEnumConverter<StartupMode>), typeof(JsonStringEnumConverter<WindowCloseBehavior>),
-        typeof(ConsoleSessionModeConverter)])]
+        typeof(JsonStringEnumConverter<OpenConsolesCloseAction>), typeof(ConsoleSessionModeConverter)])]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 [JsonSerializable(typeof(VmConsolePreference))]
 [JsonSerializable(typeof(Dictionary<string, VmConsolePreference>))]

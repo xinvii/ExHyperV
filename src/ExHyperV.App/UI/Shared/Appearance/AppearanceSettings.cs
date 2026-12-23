@@ -36,6 +36,7 @@ internal sealed partial record AppearanceSettings
                 Language = L10n.NormalizePreference(value.Language),
                 AutoStart = Enum.IsDefined(value.AutoStart) ? value.AutoStart : StartupMode.Off,
                 CloseBehavior = Enum.IsDefined(value.CloseBehavior) ? value.CloseBehavior : WindowCloseBehavior.Exit,
+                OpenConsolesAction = Enum.IsDefined(value.OpenConsolesAction) ? value.OpenConsolesAction : OpenConsolesCloseAction.Tray,
                 DefaultConsoleSession = defaultSession,
                 EnhancedQuality = Enum.IsDefined(value.EnhancedQuality) ? value.EnhancedQuality : ExHyperV.Services.ConsoleEnhancedQuality.Balanced,
                 VerboseDiagnostics = value.LoggingEnabled && value.VerboseDiagnostics,

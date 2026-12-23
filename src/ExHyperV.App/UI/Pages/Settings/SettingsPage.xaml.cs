@@ -21,6 +21,8 @@ public sealed partial class SettingsPage : Page
     private readonly ToggleSwitch accent = Switch();
     private readonly SettingsSegmentedPill logging = new() { MinWidth = 264 };
     private readonly SettingsSegmentedPill startup = new() { MinWidth = 264 }, close = new() { MinWidth = 220 };
+    private readonly ToggleSwitch askWhenConsolesOpen = Switch();
+    private readonly SettingsSegmentedPill openConsolesAction = new() { MinWidth = 264 };
     private readonly List<(string Hex, Button Button, FontIcon Check)> colors = [];
     private readonly List<StackPanel> sections = [];
     private bool updating = true;
@@ -55,6 +57,10 @@ public sealed partial class SettingsPage : Page
         close.SetOptions((SettingOption[])[Option(WindowCloseBehavior.Exit, "Settings_Exit"), Option(WindowCloseBehavior.Tray, "Settings_ToTray")]);
         SystemSection.Children.Add(Card("Settings_AutoStart", "Settings_AutoStartHelp", startup));
         SystemSection.Children.Add(Card("Settings_OnClose", "Settings_OnCloseHelp", close));
+        openConsolesAction.SetOptions((SettingOption[])[Option(OpenConsolesCloseAction.Exit, "Main_ConsolesOpenExit"),
+            Option(OpenConsolesCloseAction.ExitAfterConsoles, "Main_ConsolesOpenExitAfter"), Option(OpenConsolesCloseAction.Tray, "Main_ConsolesOpenToTray")]);
+        SystemSection.Children.Add(Card("Settings_AskConsolesOpen", "Settings_AskConsolesOpenHelp", askWhenConsolesOpen));
+        SystemSection.Children.Add(Card("Settings_ConsolesOpenAction", "Settings_ConsolesOpenActionHelp", openConsolesAction));
         logging.SetOptions((SettingOption[])[Option(LoggingMode.Off, "Common_Off"), Option(LoggingMode.Basic, "Settings_LogBasic"),
             Option(LoggingMode.Detailed, "Settings_LogDetailed")]);
         LogsSection.Children.Add(Card("Settings_EnableLogging", "Settings_LoggingHelp", logging));
@@ -82,6 +88,8 @@ public sealed partial class SettingsPage : Page
             Refresh();
         };
         close.SelectionChanged += value => Apply(appearance.Settings with { CloseBehavior = (WindowCloseBehavior)value! });
+        askWhenConsolesOpen.Toggled += (_, _) => Apply(appearance.Settings with { AskWhenConsolesOpen = askWhenConsolesOpen.IsOn });
+        openConsolesAction.SelectionChanged += value => Apply(appearance.Settings with { OpenConsolesAction = (OpenConsolesCloseAction)value! });
         logging.SelectionChanged += value => Apply(appearance.Settings with
         {
             LoggingEnabled = value is not LoggingMode.Off,
@@ -213,6 +221,9 @@ public sealed partial class SettingsPage : Page
         Refresh();
     }
 
+    /// <summary>Shows settings changed outside this page, such as by the close prompt.</summary>
+    internal void RefreshFromSettings() => Refresh();
+
     private void Refresh()
     {
         updating = true;
@@ -222,6 +233,9 @@ public sealed partial class SettingsPage : Page
         accent.IsOn = prefs.AccentEnabled;
         startup.SelectedValue = startupUnavailable ? StartupMode.Off : prefs.AutoStart;
         close.SelectedValue = prefs.CloseBehavior;
+        askWhenConsolesOpen.IsOn = prefs.AskWhenConsolesOpen;
+        openConsolesAction.SelectedValue = prefs.OpenConsolesAction;
+        openConsolesAction.SetControlEnabled(!prefs.AskWhenConsolesOpen);
         logging.SelectedValue = !prefs.LoggingEnabled ? LoggingMode.Off
             : prefs.VerboseDiagnostics ? LoggingMode.Detailed : LoggingMode.Basic;
         AutoUpdate.IsOn = prefs.AutoCheckUpdate;

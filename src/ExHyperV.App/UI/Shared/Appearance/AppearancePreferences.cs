@@ -6,6 +6,8 @@ namespace ExHyperV.App.UI.Shared.Appearance;
 
 internal enum StartupMode { Off, Normal, Silent }
 internal enum WindowCloseBehavior { Exit, Tray }
+// What closing the main window does while console windows are open.
+internal enum OpenConsolesCloseAction { Exit, ExitAfterConsoles, Tray }
 internal enum ConsoleSessionMode { RdpBasic, RdpEnhanced, External }
 
 // Console title-bar items the user can hide (right-click on the title bar). Fullscreen and the caption
@@ -132,6 +134,9 @@ internal sealed partial record AppearanceSettings
     public StartupMode AutoStart { get; init; }
     public string? RegisteredStartupPath { get; init; }
     public WindowCloseBehavior CloseBehavior { get; init; }
+    // Closing the main window while console windows are open: ask each time, or run the remembered action.
+    public bool AskWhenConsolesOpen { get; init; } = true;
+    public OpenConsolesCloseAction OpenConsolesAction { get; init; } = OpenConsolesCloseAction.Tray;
     public ConsoleSessionMode DefaultConsoleSession { get; init; }
     public ConsoleEnhancedQuality EnhancedQuality { get; init; } = ConsoleEnhancedQuality.Balanced;
     public Dictionary<string, bool>? ExtensionEntries { get; init; }

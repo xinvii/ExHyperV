@@ -96,14 +96,20 @@
   <data name="Main_ConsolesOpenTitle" xml:space="preserve">
     <value>Virtual machine connection windows are still open</value>
   </data>
-  <data name="Main_ConsolesOpenMessage" xml:space="preserve">
-    <value>Minimize to tray, or close all windows and exit?</value>
-  </data>
   <data name="Main_ConsolesOpenToTray" xml:space="preserve">
     <value>Minimize to tray</value>
   </data>
-  <data name="Main_ConsolesOpenCloseAll" xml:space="preserve">
-    <value>Close all windows and exit</value>
+  <data name="Main_ConsolesOpenExit" xml:space="preserve">
+    <value>Close and exit</value>
+  </data>
+  <data name="Main_ConsolesOpenExitAfter" xml:space="preserve">
+    <value>Exit after windows close</value>
+  </data>
+  <data name="Main_ConsolesOpenAskAgain" xml:space="preserve">
+    <value>Keep asking?</value>
+  </data>
+  <data name="Main_ConsolesOpenRemember" xml:space="preserve">
+    <value>Don't ask again, use this choice from now on</value>
   </data>
   <data name="Main_ConsolesOpenCancel" xml:space="preserve">
     <value>Cancel</value>
@@ -3954,6 +3960,10 @@ Check whether the operation finished and verify the current state of the disks a
   <data name="Settings_OnCloseHelp" xml:space="preserve"><value>Exit the app or keep it running in the notification area when you close the window</value></data>
   <data name="Settings_Exit" xml:space="preserve"><value>Exit app</value></data>
   <data name="Settings_ToTray" xml:space="preserve"><value>Minimize to tray</value></data>
+  <data name="Settings_AskConsolesOpen" xml:space="preserve"><value>Ask when connection windows are open</value></data>
+  <data name="Settings_AskConsolesOpenHelp" xml:space="preserve"><value>Ask what to do each time you close the main window while virtual machine connection windows are open</value></data>
+  <data name="Settings_ConsolesOpenAction" xml:space="preserve"><value>When not asking</value></data>
+  <data name="Settings_ConsolesOpenActionHelp" xml:space="preserve"><value>What closing the main window does while connection windows are open and asking is turned off</value></data>
   <data name="Settings_ShowWindow" xml:space="preserve"><value>Show main window</value></data>
   <data name="Settings_TrayUnavailable" xml:space="preserve"><value>Windows could not add the notification icon. The main window is open.</value></data>
   <data name="Settings_StartupReadFailed" xml:space="preserve"><value>Could not read the Windows startup entry. Showing the saved preference.</value></data>

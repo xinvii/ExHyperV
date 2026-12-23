@@ -96,14 +96,20 @@
   <data name="Main_ConsolesOpenTitle" xml:space="preserve">
     <value>存在未关闭的虚拟机连接窗口</value>
   </data>
-  <data name="Main_ConsolesOpenMessage" xml:space="preserve">
-    <value>是否最小化到托盘，或关闭所有窗口后退出？</value>
-  </data>
   <data name="Main_ConsolesOpenToTray" xml:space="preserve">
     <value>最小化到托盘</value>
   </data>
-  <data name="Main_ConsolesOpenCloseAll" xml:space="preserve">
-    <value>关闭所有窗口后退出</value>
+  <data name="Main_ConsolesOpenExit" xml:space="preserve">
+    <value>关闭并退出</value>
+  </data>
+  <data name="Main_ConsolesOpenExitAfter" xml:space="preserve">
+    <value>待窗口关闭后退出</value>
+  </data>
+  <data name="Main_ConsolesOpenAskAgain" xml:space="preserve">
+    <value>是否继续提示？</value>
+  </data>
+  <data name="Main_ConsolesOpenRemember" xml:space="preserve">
+    <value>不再提示，之后按当前的选择执行</value>
   </data>
   <data name="Main_ConsolesOpenCancel" xml:space="preserve">
     <value>取消</value>
@@ -3955,6 +3961,10 @@
   <data name="Settings_OnCloseHelp" xml:space="preserve"><value>选择关闭主窗口后直接退出应用，或最小化到系统托盘继续运行</value></data>
   <data name="Settings_Exit" xml:space="preserve"><value>退出应用</value></data>
   <data name="Settings_ToTray" xml:space="preserve"><value>最小化到托盘</value></data>
+  <data name="Settings_AskConsolesOpen" xml:space="preserve"><value>存在连接窗口时提示</value></data>
+  <data name="Settings_AskConsolesOpenHelp" xml:space="preserve"><value>关闭主窗口时，如果还有虚拟机连接窗口开着，每次都询问如何处理</value></data>
+  <data name="Settings_ConsolesOpenAction" xml:space="preserve"><value>不提示时的操作</value></data>
+  <data name="Settings_ConsolesOpenActionHelp" xml:space="preserve"><value>关闭提示后，存在连接窗口时关闭主窗口所执行的操作</value></data>
   <data name="Settings_ShowWindow" xml:space="preserve"><value>显示主窗口</value></data>
   <data name="Settings_TrayUnavailable" xml:space="preserve"><value>无法显示托盘图标，主窗口将保持打开</value></data>
   <data name="Settings_StartupReadFailed" xml:space="preserve"><value>无法读取 Windows 启动项，当前显示已保存的设置。</value></data>

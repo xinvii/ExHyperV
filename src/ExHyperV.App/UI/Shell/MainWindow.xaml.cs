@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
     private bool cleanupInProgress;
     private bool pendingCloseAfterPrepare;
     private bool closePromptOpen;
+    private bool restoreAfterCleanup;
     private WindowTrayIcon? tray;
     private string? pendingStartupUpdate;
     private bool closed;
@@ -419,6 +420,8 @@ public sealed partial class MainWindow : Window
 
     internal void RestoreFromActivation()
     {
+        // Asked for while its pages are still stopping: shown again as soon as they have.
+        if (cleanupInProgress && ExitAfterConsoles) restoreAfterCleanup = true;
         if (closed || closeAfterCleanup || cleanupInProgress) return;
         Diagnostics.AppDiagnostics.Write("Lifecycle", "PrimaryInstanceActivated", $"fromTray={tray != null} visible={AppWindow.IsVisible}");
         RestoreWindow();
@@ -435,6 +438,8 @@ public sealed partial class MainWindow : Window
     {
         ((App)Application.Current).MarkMainWindowShown();
         PerfCounterWarmup.Start();
+        ExitAfterConsoles = false;
+        if (PageContent.Content == null && Navigation.SelectedItem is NavigationViewItem { Tag: string route }) ShowPage(route);
         tray?.Dispose();
         tray = null;
         AppWindow.Show();
@@ -535,17 +540,20 @@ public sealed partial class MainWindow : Window
         await ConfirmCloseAsync();
     });
 
-    private enum ClosePromptChoice { Cancel, MinimizeToTray, CloseAll }
-
-    /// <summary>Asks on every close while console windows are open; otherwise follows the close setting.</summary>
+    /// <summary>While console windows are open, asks or runs the remembered action; otherwise follows the close setting.</summary>
     private async Task ConfirmCloseAsync()
     {
         if (closePromptOpen) return;
-        var app = (App)Application.Current;
+        var appearance = ((App)Application.Current).Appearance;
         if (Root.XamlRoot == null || !ConsoleWindow.HasOpenWindows)
         {
-            if (app.Appearance.Settings.CloseBehavior == WindowCloseBehavior.Tray) TryHideToTray();
+            if (appearance.Settings.CloseBehavior == WindowCloseBehavior.Tray) TryHideToTray();
             else await CloseAfterCleanupAsync();
+            return;
+        }
+        if (!appearance.Settings.AskWhenConsolesOpen)
+        {
+            await RunCloseActionAsync(appearance.Settings.OpenConsolesAction);
             return;
         }
 
@@ -555,76 +563,201 @@ public sealed partial class MainWindow : Window
         // Closing from the taskbar can happen while minimized, where the prompt would not be visible.
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }) RestoreWindow();
 
-        ClosePromptChoice choice;
+        OpenConsolesCloseAction? choice;
+        bool remember;
         closePromptOpen = true;
-        try { choice = await ShowClosePromptAsync(); }
+        try { (choice, remember) = await ShowClosePromptAsync(); }
         finally { closePromptOpen = false; }
-        if (closed || closeAfterCleanup || cleanupInProgress) return;
+        if (choice is not { } action || closed || closeAfterCleanup || cleanupInProgress) return;
 
-        switch (choice)
+        if (remember)
         {
-            case ClosePromptChoice.MinimizeToTray:
+            if (appearance.Set(appearance.Settings with { AskWhenConsolesOpen = false, OpenConsolesAction = action }) is { } error)
+                ShellNotice.Show(error);
+            foreach (var page in pages.Values.OfType<SettingsPage>()) page.RefreshFromSettings();
+        }
+        await RunCloseActionAsync(action);
+    }
+
+    private Task RunCloseActionAsync(OpenConsolesCloseAction action)
+    {
+        switch (action)
+        {
+            case OpenConsolesCloseAction.Exit:
+                return CloseAfterCleanupAsync();
+            case OpenConsolesCloseAction.ExitAfterConsoles:
+                return HideUntilConsolesCloseAsync();
+            default:
                 // Applies to this close only; the close setting stays as the user left it.
                 TryHideToTray();
-                break;
-            case ClosePromptChoice.CloseAll:
-                await CloseAfterCleanupAsync();
-                break;
+                return Task.CompletedTask;
         }
     }
 
-    private async Task<ClosePromptChoice> ShowClosePromptAsync()
+    /// <summary>Returns the chosen action (null = cancelled) and whether to use it from now on without asking.</summary>
+    private async Task<(OpenConsolesCloseAction? Action, bool Remember)> ShowClosePromptAsync(bool rememberChecked = false)
     {
-        var choice = ClosePromptChoice.Cancel;
+        OpenConsolesCloseAction? choice = null;
         var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme };
         // The content brings its own buttons: drop the space and divider reserved for the built-in ones.
         dialog.Resources["ContentDialogMinHeight"] = 0d;
+        dialog.Resources["ContentDialogMaxWidth"] = 640d;
         dialog.Resources["ContentDialogSeparatorThickness"] = new Thickness(0);
 
-        Button Choice(string key, ClosePromptChoice value)
+        void Choose(OpenConsolesCloseAction? value)
+        {
+            choice = value;
+            dialog.Hide();
+        }
+
+        Button Choice(string key, OpenConsolesCloseAction value)
         {
             var button = new Button { Content = L10n.Get(key), Height = 32 };
-            button.Click += (_, _) =>
-            {
-                choice = value;
-                dialog.Hide();
-            };
+            button.Click += (_, _) => Choose(value);
             return button;
         }
 
-        var toTray = Choice("Main_ConsolesOpenToTray", ClosePromptChoice.MinimizeToTray);
-        toTray.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Margin = new(0, 48, 0, 0) };
-        buttons.Children.Add(toTray);
-        buttons.Children.Add(Choice("Main_ConsolesOpenCloseAll", ClosePromptChoice.CloseAll));
-        buttons.Children.Add(Choice("Main_ConsolesOpenCancel", ClosePromptChoice.Cancel));
-
         string title = L10n.Get("Main_ConsolesOpenTitle");
-        var content = new StackPanel();
-        content.Children.Add(new TextBlock
+        var header = new Grid { ColumnSpacing = 12 };
+        header.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        header.Children.Add(new TextBlock
         {
             Text = title,
             FontSize = 20,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap
-        });
-        content.Children.Add(new TextBlock
-        {
-            Text = L10n.Get("Main_ConsolesOpenMessage"),
-            FontSize = 14,
-            TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
-            Margin = new(0, 12, 0, 0)
+            VerticalAlignment = VerticalAlignment.Center
         });
+        var cancel = new Button
+        {
+            Content = new FontIcon { Glyph = "\uE711", FontFamily = new FontFamily("Segoe Fluent Icons"), FontSize = 12 },
+            Width = 32,
+            Height = 32,
+            Padding = new(0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new(0),
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        cancel.Click += (_, _) => Choose(null);
+        AutomationProperties.SetName(cancel, L10n.Get("Main_ConsolesOpenCancel"));
+        Grid.SetColumn(cancel, 1);
+        header.Children.Add(cancel);
+
+        var toTray = Choice("Main_ConsolesOpenToTray", OpenConsolesCloseAction.Tray);
+        toTray.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(0, 20, 0, 0) };
+        buttons.Children.Add(Choice("Main_ConsolesOpenExit", OpenConsolesCloseAction.Exit));
+        buttons.Children.Add(Choice("Main_ConsolesOpenExitAfter", OpenConsolesCloseAction.ExitAfterConsoles));
+        buttons.Children.Add(toTray);
+
+        string rememberText = L10n.Get("Main_ConsolesOpenRemember");
+        var remember = new CheckBox
+        {
+            // Right-to-left puts the box after its text; the text itself keeps its direction.
+            FlowDirection = FlowDirection.RightToLeft,
+            Content = new TextBlock { Text = rememberText, FontSize = 12, FlowDirection = FlowDirection.LeftToRight },
+            IsChecked = rememberChecked,
+            MinWidth = 0,
+            Padding = new(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
+        AutomationProperties.SetName(remember, rememberText);
+        // Checked shows a plain success-coloured tick instead of a filled box.
+        var tick = ThemeHelper.ThemeBrush(Root, "SystemFillColorSuccessBrush");
+        foreach (string state in new[] { "", "PointerOver", "Pressed" })
+        {
+            remember.Resources["CheckBoxCheckBackgroundFillChecked" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            remember.Resources["CheckBoxCheckBackgroundStrokeChecked" + state] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            remember.Resources["CheckBoxCheckGlyphForegroundChecked" + state] = tick;
+        }
+        var askRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new(0, 8, 0, 0) };
+        askRow.Children.Add(new TextBlock { Text = L10n.Get("Main_ConsolesOpenAskAgain"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        askRow.Children.Add(remember);
+
+        var content = new StackPanel();
+        content.Children.Add(header);
         content.Children.Add(buttons);
+        content.Children.Add(askRow);
+        // A focused button handles Enter itself; anywhere else Enter means the default button.
+        content.KeyDown += (_, args) =>
+        {
+            if (args.Handled || args.Key != Windows.System.VirtualKey.Enter) return;
+            args.Handled = true;
+            Choose(OpenConsolesCloseAction.Tray);
+        };
         dialog.Content = content;
         AutomationProperties.SetName(dialog, title);
-        // Enter activates the focused button; Esc closes the dialog without a choice.
+        // Esc closes the dialog without a choice.
         dialog.Opened += (_, _) => toTray.Focus(FocusState.Programmatic);
 
         await dialog.ShowAsync();
-        return choice;
+        return (choice, remember.IsChecked == true);
+    }
+
+    /// <summary>The main window is hidden and the app exits when the last console window closes.</summary>
+    internal bool ExitAfterConsoles { get; private set; }
+
+    /// <summary>Hides the main window without a tray icon and stops its pages; the consoles keep running.</summary>
+    private async Task HideUntilConsolesCloseAsync()
+    {
+        if (cleanupInProgress) return;
+        cleanupInProgress = true;
+        restoreAfterCleanup = false;
+        ExitAfterConsoles = true;
+        Root.IsHitTestVisible = false;
+        Exception? failure = null;
+        try
+        {
+            foreach (var page in pages.Values.OfType<VirtualMachinesPage>().ToArray())
+                await page.PrepareCloseAsync();
+            foreach (var host in pages.Values.OfType<HostPage>().ToArray())
+                await host.PrepareCloseAsync(Root.XamlRoot);
+            AppWindow.Hide();
+            // Stopped pages cannot be reused; showing the window again creates new ones.
+            foreach (var (route, page) in pages.ToArray())
+            {
+                if (page is VirtualMachinesPage vm)
+                {
+                    await vm.StopAsync();
+                    vm.ImmersiveRequested -= SetImmersiveMode;
+                }
+                else if (page is HostPage host)
+                {
+                    await host.StopAsync();
+                    host.ImmersiveRequested -= SetImmersiveMode;
+                }
+                else continue;
+                pages.Remove(route);
+                if (ReferenceEquals(PageContent.Content, page)) PageContent.Content = null;
+            }
+        }
+        catch (Exception error) { failure = error; }
+        finally
+        {
+            Root.IsHitTestVisible = true;
+            cleanupInProgress = false;
+            pendingCloseAfterPrepare = false;
+        }
+
+        if (failure == null && !restoreAfterCleanup)
+        {
+            Diagnostics.AppDiagnostics.Write("Lifecycle", "WaitingForConsolesToExit");
+            // The last console may have closed while the pages were stopping.
+            ((App)Application.Current).OnShortcutHostIdleCheck();
+            return;
+        }
+        ExitAfterConsoles = false;
+        if (!AppWindow.IsVisible) ShowMainWindowCore();
+        ShowPendingStartupUpdate();
+        if (failure is not null and not OperationCanceledException) await ShowCloseFailedAsync(failure);
+    }
+
+    private async Task ShowCloseFailedAsync(Exception exception)
+    {
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = L10n.Get("Main_CloseFailedTitle"), Content = CoreMessageResolver.ResolveException(exception), CloseButtonText = L10n.Get("Main_CloseFailedButton") };
+        await dialog.ShowAsync();
     }
 
     internal Task CloseFromShortcutIdleAsync() =>
@@ -675,8 +808,7 @@ public sealed partial class MainWindow : Window
             cleanupInProgress = false;
             if (!AppWindow.IsVisible) ShowMainWindowCore();
             ShowPendingStartupUpdate();
-            var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = L10n.Get("Main_CloseFailedTitle"), Content = CoreMessageResolver.ResolveException(exception), CloseButtonText = L10n.Get("Main_CloseFailedButton") };
-            await dialog.ShowAsync();
+            await ShowCloseFailedAsync(exception);
         }
     }
 
@@ -749,6 +881,8 @@ public sealed partial class MainWindow : Window
             }
             else if (string.Equals(target, "shell-close-prompt", StringComparison.OrdinalIgnoreCase) && Root.XamlRoot != null)
                 _ = ShowClosePromptAsync();
+            else if (string.Equals(target, "shell-close-prompt-remember", StringComparison.OrdinalIgnoreCase) && Root.XamlRoot != null)
+                _ = ShowClosePromptAsync(rememberChecked: true);
 
             await Task.Delay(180);
             return "sample";
