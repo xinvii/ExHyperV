@@ -74,6 +74,7 @@ public sealed partial class ConsoleWindow : Window
         ConsoleGlowButton.SetWindowButton(CaptionClose, close: true);
         ConsoleGlowButton.SetWindowButton(CaptionMaximize);
         ConsoleGlowButton.SetWindowButton(CaptionMinimize);
+        ExHyperV.App.UI.Shared.Feedback.WindowNoticePresenter.Install(this, Root);
         windowHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         userResizeWatch = new ConsoleUserResizeWatch(windowHwnd, OnUserResizedWindow)
         {
@@ -132,7 +133,6 @@ public sealed partial class ConsoleWindow : Window
         relativeExitTimer.Tick += OnRelativeExitTick;
         manualHandshake.Tick += ManualHandshakeExpired;
         firstFrameTimer.Tick += FirstFrameExpired;
-        InitializeLauncher();
         Localize();
         Render();
     }
@@ -289,10 +289,6 @@ public sealed partial class ConsoleWindow : Window
         if (WindowsByVm.ContainsKey(target.Id)) { Open(target); return; }
         long requestedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         ++powerGeneration;
-        ++appSessionGeneration;
-        appAccount = null;
-        appHasSavedCredentials = false;
-        appSignInRejected = false;
         busyPower = false;
         busyEnableConsole = false;
         consoleEnablePending = false;
@@ -300,8 +296,6 @@ public sealed partial class ConsoleWindow : Window
         confirmation?.Hide();
         Switcher.IsEnabled = false;
         SetView(View.Connecting);
-        DetachAppSessionKeepRunning();
-        await UiEvent.WaitBoundedAsync(appListWork, UiEvent.ShutdownDrainTimeout, "Console.AppList");
         await StopMonitoringAsync();
         if (closing || exiting) return;
         await externalMuteSave;
@@ -339,37 +333,6 @@ public sealed partial class ConsoleWindow : Window
         return Task.WhenAll(WindowsByVm.Values.Distinct().ToArray().Select(w => w.RequestClose()));
     }
 
-    internal static Task PrepareForExternalAppLaunchAsync(Guid vmId, Microsoft.UI.Dispatching.DispatcherQueue dispatcher)
-    {
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!dispatcher.TryEnqueue(async () =>
-        {
-            try
-            {
-                if (WindowsByVm.TryGetValue(vmId, out var win) && !win.closing && !win.IsAppSession)
-                {
-                    ++win.switchVersion;
-                    win.opening?.Cancel();
-                    win.manualHandshake.Stop();
-                    win.reconnect = false;
-                    win.retryPending = false;
-                    win.fastModeSwitch = false;
-                    await win.DropConnectionAsync();
-                    if (!win.closing && win.vm.Id == vmId && !win.IsAppSession)
-                        win.SetView(View.Disconnected);
-                }
-            }
-            finally
-            {
-                tcs.TrySetResult();
-            }
-        }))
-        {
-            tcs.TrySetResult();
-        }
-        return tcs.Task;
-    }
-
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         args.Cancel = true;
@@ -387,8 +350,6 @@ public sealed partial class ConsoleWindow : Window
         Volatile.Write(ref fpsTracking, 0);
         fpsTimer.Stop();
         ++powerGeneration;
-        ++appSessionGeneration;
-        appAccount = null;
         busyPower = false;
         busyEnableConsole = false;
         consoleEnablePending = false;
@@ -399,9 +360,6 @@ public sealed partial class ConsoleWindow : Window
         AppWindow.Hide();
         pollLifetime?.Cancel();
         await UiEvent.WaitBoundedAsync(switchWork, UiEvent.ShutdownDrainTimeout, "Console.Switch");
-        if (exiting) await StopAppSessionWatchAsync();
-        else DetachAppSessionKeepRunning();
-        await UiEvent.WaitBoundedAsync(appListWork, UiEvent.ShutdownDrainTimeout, "Console.AppList");
         await StopMonitoringAsync();
         await UiEvent.WaitBoundedAsync(externalMuteSave, UiEvent.ShutdownDrainTimeout, "Console.MuteSave");
         AppWindow.Closing -= OnClosing;
@@ -857,8 +815,6 @@ public sealed partial class ConsoleWindow : Window
             layoutScale = scale;
             SetPreferredMinimumSize((int)Math.Ceiling(760 * scale), (int)Math.Ceiling(440 * scale));
             SizeSurface();
-            hasNativeShape = false;
-            UpdateCursorShape();
             if (view == View.Connected && SupportsDynamicExternalDisplay && CanChangeDisplay &&
                 ConsoleBackend.GetDesktopControls(connection) is { HasControl: true } controls)
             {
@@ -876,13 +832,15 @@ public sealed partial class ConsoleWindow : Window
                 {
                     uint nextScale = EffectiveDesktopScale(preset.Width);
                     if (nextScale != appliedGuestScale && connection.Video.Resize(preset.Width, preset.Height, nextScale))
-                        appliedGuestScale = nextScale;
+                        ApplyGuestScale(nextScale);
                 }
                 else
                 {
                     ScheduleAutoGuestResize();
                 }
             }
+            hasNativeShape = false;
+            UpdateCursorShape();
         }
         double inset = captionLeft ? 0 : Math.Max(0, AppWindow.TitleBar.RightInset / scale);
         if (CaptionInset.Width.Value != inset) CaptionInset.Width = new GridLength(inset);
@@ -1059,7 +1017,7 @@ public sealed partial class ConsoleWindow : Window
         fixedSize = requestedSize = size;
         var (guestW, guestH, scale) = GuestTarget(size.Width, size.Height);
         userResizePending = true;
-        if (connection?.Video?.Resize(guestW, guestH, scale) == true) appliedGuestScale = scale;
+        if (connection?.Video?.Resize(guestW, guestH, scale) == true) ApplyGuestScale(scale);
         FitWindowToAspect(size.Width, size.Height);
         RememberDisplay();
         Render();
@@ -1311,7 +1269,7 @@ public sealed partial class ConsoleWindow : Window
                     AppWindow.SetPresenter(windowed);
                 interactiveRects = [];
                 UpdateLayoutMetrics();
-                // However fullscreen ends (button, Esc, app session), a preset held as Auto comes back.
+                // However fullscreen ends (button, Esc), a preset held as Auto comes back.
                 DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, LeaveExpanded);
             }
         }

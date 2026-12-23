@@ -42,7 +42,7 @@ internal sealed partial class HostEnvironmentView : UserControl
 
     public HostEnvironmentView()
     {
-        scroll.AttachScrollbarClearance(stack, bottomSpacing: 0);
+        stack.Margin = new Thickness(0, 0, 16, 0);
         AutomationProperties.SetAutomationId(groupsPanel, "HostEnvGroupsPanel");
 
         busyRing.HorizontalAlignment = HorizontalAlignment.Right;
@@ -69,7 +69,7 @@ internal sealed partial class HostEnvironmentView : UserControl
             pendingToggle == PendingToggleKind.Disable &&
             diag?.Hypervisor is { State: HyperVCheckState.NotReady, DiagnosticKind: HyperVDiagnosticKind.NotRunning })
             pendingToggle = PendingToggleKind.None;
-        if (diag?.Hypervisor.State == HyperVCheckState.Passed)
+        if (diag?.Hypervisor.State == HyperVCheckState.Passed && diag.Vmms.DiagnosticKind != HyperVDiagnosticKind.NotFound)
             unsupportedReason = null;
 
         if (previous != null && prevPending == pendingToggle && !EnvironmentSnapshotChanged(previous, inventory))
@@ -82,10 +82,10 @@ internal sealed partial class HostEnvironmentView : UserControl
         => a.CpuVirtOk != b.CpuVirtOk ||
            a.GpuPvSupported != b.GpuPvSupported ||
            a.IommuOk != b.IommuOk ||
-           a.IsServerSystem != b.IsServerSystem ||
+           a.IovState != b.IovState || a.IovRestartPending != b.IovRestartPending ||
            a.Arch != b.Arch ||
            !string.Equals(a.OsCaption, b.OsCaption, StringComparison.Ordinal) ||
-           !Equals(a.PendingProductSwitch, b.PendingProductSwitch) ||
+           a.IovReadError != b.IovReadError ||
            !Equals(a.Diagnostics, b.Diagnostics);
 
     private void RenderInventory(HostInventorySnapshot inventory)
@@ -106,13 +106,21 @@ internal sealed partial class HostEnvironmentView : UserControl
         string iommuLabel = inventory.Arch == Architecture.Arm64
             ? L10n.Get("Host_Env_SmmuStatus")
             : L10n.Get("Host_Env_IommuStatus");
-        string serverInfo = inventory.PendingProductSwitch is { IsConfirmed: true } pending
-            ? L10n.Format("Host_Env_ServerInfo_Pending", pending.TargetType)
-            : L10n.Get(inventory.IsServerSystem ? "Host_Env_ServerInfo_Ready" : "Host_Env_ServerInfo_Workstation");
+        var (iovStatus, iovInfo) = inventory.IovState switch
+        {
+            HostIovState.NativeServer => (RowState.Ok, L10n.Get("Host_Iov_Server")),
+            HostIovState.EnabledViaRegistry or HostIovState.EnabledViaBcd when inventory.IovRestartPending
+                => (RowState.Warning, L10n.Get("Host_Iov_Pending")),
+            HostIovState.EnabledViaRegistry => (RowState.Ok, L10n.Get("Host_Iov_Registry")),
+            HostIovState.EnabledViaBcd => (RowState.Ok, L10n.Get("Host_Iov_Bcd")),
+            HostIovState.Disabled => (RowState.Fail, L10n.Get("Host_Iov_Disabled")),
+            HostIovState.Unsupported => (RowState.Fail, L10n.Get("Host_Iov_Unavailable")),
+            _ => (RowState.Unknown, inventory.IovReadError ?? L10n.Get("Host_Iov_ReadFailed"))
+        };
         AddGroup(L10n.Get("Host_Env_Group_Pcie"),
             BuildStatusRow("HostEnvRowIommu", inventory.IommuOk ? RowState.Ok : RowState.Fail, iommuLabel,
                 L10n.Get(inventory.IommuOk ? "Host_Env_IommuInfo_Ready" : "Host_Env_IommuInfo_Unavailable")),
-            BuildStatusRow("HostEnvRowServerOs", inventory.IsServerSystem ? RowState.Ok : RowState.Fail, L10n.Get("Host_Env_ServerOs"), serverInfo));
+            BuildStatusRow("HostEnvRowIov", iovStatus, L10n.Get("Host_Iov_Label"), iovInfo));
     }
 
     private HyperVRow ResolveHyperVRow(HyperVEnvironmentStatus? diag)
@@ -125,10 +133,13 @@ internal sealed partial class HostEnvironmentView : UserControl
             return new(RowState.Unknown, L10n.Get("Host_Env_HvInfo_Unknown"));
         if (diag.IsReady)
             return new(RowState.Ok, L10n.Get("Host_Env_HvInfo_Ready"), HyperVActionKind.Disable);
+        if (BackendFailure.IsUnsupported(diag.FirstIssue))
+            return new(RowState.Fail, SanitizeDiagnosticText(diag.FirstIssue!.Message));
+        if (!string.IsNullOrWhiteSpace(unsupportedReason) &&
+            (diag.Hypervisor.State == HyperVCheckState.NotReady || diag.Vmms.DiagnosticKind == HyperVDiagnosticKind.NotFound))
+            return new(RowState.Fail, unsupportedReason);
         if (diag.Hypervisor.State == HyperVCheckState.NotReady)
-            return !string.IsNullOrWhiteSpace(unsupportedReason)
-                ? new(RowState.Fail, unsupportedReason)
-                : new(RowState.Fail, L10n.Get("Host_Env_HvInfo_Inactive"), HyperVActionKind.Enable);
+            return new(RowState.Fail, L10n.Get("Host_Env_HvInfo_Inactive"), HyperVActionKind.Enable);
         if (diag.Hypervisor.State != HyperVCheckState.Passed)
             return new(RowState.Unknown, SanitizeDiagnosticText(diag.Hypervisor.Message));
 
@@ -268,6 +279,26 @@ internal sealed partial class HostEnvironmentView : UserControl
     private async Task RunHyperVActionAsync(HyperVActionKind action)
     {
         if (busy || action == HyperVActionKind.None) return;
+        if (action == HyperVActionKind.Disable)
+        {
+            if (XamlRoot == null) return;
+            var confirm = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                RequestedTheme = ActualTheme,
+                Title = L10n.Get("Host_Env_DisableConfirmTitle"),
+                Content = new TextBlock
+                {
+                    Text = L10n.Get("Host_Env_DisableConfirmBody"),
+                    TextWrapping = TextWrapping.Wrap
+                },
+                PrimaryButtonText = L10n.Get("Host_Env_Disable"),
+                PrimaryButtonStyle = (Style)Application.Current.Resources["DangerDialogButtonStyle"],
+                CloseButtonText = L10n.Get("Common_Cancel"),
+                DefaultButton = ContentDialogButton.None
+            };
+            if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        }
         SetBusy(true);
         try
         {
@@ -284,7 +315,7 @@ internal sealed partial class HostEnvironmentView : UserControl
             else if (result.RequiresRestart)
             {
                 pendingToggle = enable ? PendingToggleKind.Enable : PendingToggleKind.Disable;
-                feedbackHost?.ShowSettingsNotice(L10n.Get(enable ? "Host_Env_Notice_PendingEnable" : "Host_Env_Notice_PendingDisable"), InfoBarSeverity.Warning);
+                feedbackHost?.ShowSettingsNotice(L10n.Get(enable ? "Host_Env_Notice_PendingEnable" : "Host_Env_Notice_PendingDisable"), InfoBarSeverity.Informational);
             }
             else
             {

@@ -19,6 +19,7 @@ import {
   bindNoticeDetailsModal,
   closeNoticeDetailsModal,
   formatNoticePayload,
+  noticeSeverity,
   scheduleNoticeDismiss,
   openNoticeDetailsModal,
   setLastNoticeFullText
@@ -299,6 +300,30 @@ export function initUiDesignWorkbench() {
             : true),
           isExternalExtensionAvailable: () => appCtx.extensions.available(),
           getExtensionReason: () => appCtx.extensions.reason(),
+          getConsoleGuestTools: async (vmId) => {
+            if (!vmId || !appCtx.extensions.available()) return { available: false, mounted: false, canChange: false };
+            if (!serverAdapter.isLive) {
+              state.demoGuestToolsByVm ??= new Map();
+              const mounted = Boolean(state.demoGuestToolsByVm.get(vmId));
+              return { available: true, mounted, canChange: true };
+            }
+            try {
+              return await serverAdapter.client.consoleGuestTools(vmId);
+            } catch {
+              return { available: false, mounted: false, canChange: false };
+            }
+          },
+          toggleConsoleGuestTools: async (vmId, mounted) => {
+            if (!serverAdapter.isLive) {
+              state.demoGuestToolsByVm ??= new Map();
+              const nextMounted = !mounted;
+              state.demoGuestToolsByVm.set(vmId, nextMounted);
+              return { available: true, mounted: nextMounted, canChange: true };
+            }
+            return mounted
+              ? await serverAdapter.client.ejectConsoleGuestTools(vmId)
+              : await serverAdapter.client.mountConsoleGuestTools(vmId);
+          },
           executeVmPowerAction: async (vmId, action) => {
             if (!serverAdapter.isLive) return false;
             await serverAdapter.executeVmPower(vmId, action);
@@ -505,6 +530,54 @@ export function initUiDesignWorkbench() {
     return lum > 0.58 ? '#000000' : '#FFFFFF';
   }
 
+  function secondCoreRgb(r, g, b) {
+    const hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+    if (hi - lo < 32) return Array(3).fill(hi + lo < 255 ? 190 : 90);
+
+    // Match #4CC2FF to #5DD9A0 in OKLCH: rotate -74.34°, lift toward white and scale chroma.
+    const linear = v => v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4;
+    const [red, green, blue] = [r, g, b].map(linear);
+    const l = Math.cbrt(0.41222147 * red + 0.53633254 * green + 0.05144599 * blue);
+    const m = Math.cbrt(0.21190350 * red + 0.68069955 * green + 0.10739696 * blue);
+    const s = Math.cbrt(0.08830246 * red + 0.28171884 * green + 0.62997870 * blue);
+    const lightness = 0.21045426 * l + 0.79361779 * m - 0.00407205 * s;
+    const light = lightness + (1 - lightness) * 0.11879613;
+    const a = 1.97799850 * l - 2.42859221 * m + 0.45059371 * s;
+    const bAxis = 0.02590404 * l + 0.78277177 * m - 0.80867577 * s;
+    const x = 0.26986496 * a + 0.96289818 * bAxis;
+    const y = 0.26986496 * bAxis - 0.96289818 * a;
+    // Reduce chroma if the rotated color is outside sRGB.
+    for (let scale = 1.02287986; scale > 0.001; scale *= 0.9) {
+      const ll = (light + scale * (0.39633778 * x + 0.21580376 * y)) ** 3;
+      const mm = (light - scale * (0.10556135 * x + 0.06385417 * y)) ** 3;
+      const ss = (light - scale * (0.08948418 * x + 1.29148555 * y)) ** 3;
+      const rgb = [
+        4.07674166 * ll - 3.30771159 * mm + 0.23096993 * ss,
+        -1.26843800 * ll + 2.60975740 * mm - 0.34131940 * ss,
+        -0.00419609 * ll - 0.70341861 * mm + 1.70761470 * ss
+      ];
+      if (rgb.every(v => v >= 0 && v <= 1)) {
+        return rgb.map(v => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)));
+      }
+    }
+    return [r, g, b];
+  }
+
+  function applySchedulerColors(header) {
+    const n = parseInt(header.slice(1), 16);
+    const r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    const rgb = secondCoreRgb(r, g, b);
+    const [red, green, blue] = rgb.map(v => v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+    const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    winEl.style.setProperty('--scheduler-second-bg', 'rgb(' + rgb.join(', ') + ')');
+    const darkText = (luminance + 0.05) ** 2 >= 0.0525;
+    winEl.style.setProperty('--scheduler-second-fg', darkText ? '#000' : '#fff');
+    const headerDarkText = winEl.style.getPropertyValue('--VmHeaderForegroundBrush') === '#000000';
+    winEl.style.setProperty('--scheduler-flow-end', darkText === headerDarkText
+      ? 'var(--scheduler-second-bg)'
+      : 'color-mix(in srgb, var(--VmHeaderCheckedBrush) 70%, ' + (headerDarkText ? 'white' : 'black') + ')');
+  }
+
   function applyAccentVariables() {
     const isLight = winEl.getAttribute('data-theme') === 'light';
     const effectiveAccent = state.useThemeAccentForHeader ? state.accentHex : (isLight ? '#5A5A5A' : '#BEBEBE');
@@ -523,6 +596,7 @@ export function initUiDesignWorkbench() {
       winEl.style.setProperty('--VmHeaderCheckedBrush', isLight ? '#E9E9E9' : '#393939');
       winEl.style.setProperty('--VmHeaderForegroundBrush', isLight ? '#000000' : '#FFFFFF');
     }
+    applySchedulerColors(winEl.style.getPropertyValue('--VmHeaderCheckedBrush'));
     winEl.style.setProperty('--VmChartFillBrush', `rgba(${rgb}, 0.25)`);
     winEl.style.setProperty('--VmGpuChartFillBrush', `rgba(${rgb}, 0.40)`);
     const colorText = document.getElementById('settingsColorValueText');
@@ -558,7 +632,6 @@ export function initUiDesignWorkbench() {
     const banner = document.getElementById('vmNoticeBanner');
     const bannerTxt = document.getElementById('vmNoticeBannerText');
     const bannerIcon = document.getElementById('vmNoticeBannerIcon');
-    const detailsBtn = document.getElementById('vmNoticeDetailsBtn');
 
     if (noticeTimer) {
       clearTimeout(noticeTimer);
@@ -566,8 +639,8 @@ export function initUiDesignWorkbench() {
     }
 
     const fallbackText = options && typeof options === 'object' && options.fallback ? String(options.fallback) : t('操作失败');
+    severity = noticeSeverity(message, severity);
     const formatted = formatNoticePayload(message, fallbackText);
-    const hasAction = Boolean(options && typeof options === 'object' && options.actionLabel && typeof options.onAction === 'function');
     closeNoticeDetailsModal();
     if (!banner || !bannerTxt) return;
     banner.classList.remove('is-success', 'is-warning', 'is-info', 'is-error');
@@ -580,31 +653,8 @@ export function initUiDesignWorkbench() {
     const explicitOverflow = formatted.hasDetails;
     bannerTxt.textContent = formatted.summary;
 
-    const dedicatedHost = document.getElementById('vmNoticeActionHost');
-    const actionsHost = dedicatedHost || detailsBtn?.parentElement || banner.querySelector('.winui-floating-banner-actions');
-    document.getElementById('vmNoticeActionBtn')?.remove();
-    if (dedicatedHost) {
-      dedicatedHost.replaceChildren();
-      dedicatedHost.hidden = !hasAction;
-    }
-    if (hasAction && actionsHost) {
-      const actionBtn = document.createElement('button');
-      actionBtn.type = 'button';
-      actionBtn.id = 'vmNoticeActionBtn';
-      actionBtn.className = 'winui-btn winui-floating-banner-details';
-      actionBtn.textContent = String(options.actionLabel);
-      actionBtn.addEventListener('click', () => {
-        try { options.onAction(); } catch {}
-      });
-      if (!dedicatedHost && detailsBtn && detailsBtn.parentElement === actionsHost) {
-        actionsHost.insertBefore(actionBtn, detailsBtn);
-      } else {
-        actionsHost.appendChild(actionBtn);
-      }
-    }
-
     banner.hidden = false;
-    noticeTimer = scheduleNoticeDismiss(banner, severity, explicitOverflow, hasAction, () => {
+    noticeTimer = scheduleNoticeDismiss(banner, severity, explicitOverflow, () => {
       banner.hidden = true;
       noticeTimer = null;
     });
@@ -621,6 +671,9 @@ export function initUiDesignWorkbench() {
 
   // Switch between OverviewScroll and SettingsArea, and sync bottom workbench bar
   function renderActiveWorkspace() {
+    if (state.navTarget !== 'vm' || state.activeTabKey !== 'advanced' || state.advancedSubKey !== 'boot') {
+      state.selectedBootId = null;
+    }
     if ((state.activeTabKey !== 'checkpoints' || state.navTarget !== 'vm') && state.checkpointFullscreen) {
       appCtx.setShellImmersiveMode(false, 'cp');
     }
@@ -669,6 +722,7 @@ export function initUiDesignWorkbench() {
   function switchNavigationTarget(target) {
     const enteringHost = target === 'host' && state.navTarget !== 'host';
     if (target !== 'settings') appCtx.extensions?.leave();
+    if (target !== 'vm') state.selectedBootId = null;
     state.navTarget = target;
     document.querySelectorAll('[data-nav-target]').forEach((item) => {
       item.classList.toggle('selected', item.getAttribute('data-nav-target') === target);
@@ -838,11 +892,13 @@ export function initUiDesignWorkbench() {
   async function openVmConsole(mode, vm = appCtx.getVm(), { autoOpen = false } = {}) {
     if (!vm || vm._empty) return;
     if (autoOpen && consoleCtrl?.hasOpenVm(vm.id)) return;
+    const cache = serverAdapter.state.vmDetailsByVm;
     let liveConn = null;
     if (serverAdapter.isLive) {
       try {
         if (!state.advSettingsByVm[vm.id]) {
           await serverAdapter.loadVmDetails(vm.id);
+          if (cache !== serverAdapter.state.vmDetailsByVm) return;
           appCtx.applyVmDetailToState(vm.id);
         }
         liveConn = { serverUrl: serverAdapter.client.baseUrl };
@@ -885,6 +941,7 @@ export function initUiDesignWorkbench() {
       return;
     }
     const ctrl = await loadConsoleCtrl();
+    if (cache !== serverAdapter.state.vmDetailsByVm) return;
     if (autoOpen && (appCtx.getVm()?.id !== vm.id || ctrl.hasOpenVm(vm.id))) return;
     ctrl.openTab({ ...vm, mode, serverMode: serverAdapter.state.mode }, state.advSettingsByVm[vm.id] || state.advSettings);
   }

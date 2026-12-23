@@ -20,7 +20,7 @@ public sealed partial class VmSerialPortSettingsView : VmSettingsView
         return $@"\\.\pipe\{prefix}-com{portNumber}";
     }
 
-    private readonly StackPanel panel = new() { Margin = new(0, 0, 0, 20), Spacing = 12 };
+    private readonly StackPanel panel = new() { Margin = new(0, 0, 0, 16), Spacing = 8 };
     private IReadOnlyList<VmSerialPort> ports = [];
     private string? vmName;
     private VmState powerState = VmState.Unknown;
@@ -67,7 +67,7 @@ public sealed partial class VmSerialPortSettingsView : VmSettingsView
 
         editing = null;
         SetHeaderTrailingAction(null);
-        var cards = new StackPanel { Spacing = 10 };
+        var cards = new StackPanel { Spacing = 8 };
         foreach (var device in ports) cards.Children.Add(BuildCard(device));
         if (ports.Count == 0)
             cards.Children.Add(new TextBlock
@@ -110,8 +110,11 @@ public sealed partial class VmSerialPortSettingsView : VmSettingsView
                 return;
             }
             string path = toggle.IsOn ? BuildDefaultPipePath(vmName, port.PortNumber) : "";
+            bool clearDebug = !toggle.IsOn && port.DebuggerModeAvailable && port.DebuggerMode;
             await ApplyAsync(
-                () => AppBackend.Current.Settings.SetPipePathAsync(VmId, port.PortNumber, path),
+                () => clearDebug
+                    ? AppBackend.Current.Settings.SetPortSettingsAsync(VmId, port.PortNumber, "", false)
+                    : AppBackend.Current.Settings.SetPipePathAsync(VmId, port.PortNumber, path),
                 rollback: () =>
                 {
                     if (IsStopped) return;
@@ -272,7 +275,10 @@ public sealed partial class VmSerialPortSettingsView : VmSettingsView
             bool pipeChanged = PipeChanged(), debugChanged = DebugChanged();
             if (!pipeChanged && !debugChanged) return;
             var path = input.Text;
-            bool mode = debug.IsOn;
+            bool clearingPipe = string.IsNullOrWhiteSpace(path);
+            bool mode = clearingPipe ? false : debug.IsOn;
+            if (clearingPipe && port.DebuggerModeAvailable && port.DebuggerMode)
+                debugChanged = true;
             await ApplyAsync(() => pipeChanged && debugChanged
                 ? AppBackend.Current.Settings.SetPortSettingsAsync(VmId, port.PortNumber, path, mode)
                 : pipeChanged ? AppBackend.Current.Settings.SetPipePathAsync(VmId, port.PortNumber, path)

@@ -16,7 +16,6 @@ namespace ExHyperV.App.UI.Pages.Settings;
 public sealed partial class SettingsPage
 {
     private readonly IExtensionBackend extensions = AppBackend.Current.Extensions;
-    private readonly HashSet<string> expandedSlots = new(StringComparer.Ordinal);
     private readonly List<Task> iconTasks = [];
     private CancellationTokenSource? extensionSource;
     private CancellationTokenSource? catalogSource;
@@ -99,7 +98,7 @@ public sealed partial class SettingsPage
 
     private static Border ExtensionCard(UIElement child) => new()
     {
-        Style = (Style)Application.Current.Resources["SectionBorderStyle"], Padding = new(17, 16, 17, 16), Child = child
+        Style = (Style)Application.Current.Resources["SectionBorderStyle"], Padding = new(16, 16, 16, 16), Child = child
     };
 
     private TextBlock Label(string text, bool secondary = false)
@@ -121,22 +120,14 @@ public sealed partial class SettingsPage
         _ => "Extension_Offline"
     });
 
-    private static string Authorization(ExtensionModule m) => L10n.Get(m.Authorization switch
-    {
-        "granted" => "Extension_Granted", "expired" => "Extension_Expired", "denied" => "Extension_Denied",
-        "partial" => "Extension_Partial", "target" => "Extension_Target", _ => "Extension_UnknownGrant"
-    });
-
-    private static string Capability(string key) => key switch
-    {
-        ExtensionFeatures.Session => L10n.Get("Settings_SuperSession"),
-        ExtensionFeatures.Usb => "USB",
-        ExtensionFeatures.Camera => L10n.Get("DevicePage_Camera"),
-        ExtensionFeatures.ComputeQuota => L10n.Get("Extension_ComputeQuota"),
-        ExtensionFeatures.MemoryQuota => L10n.Get("Extension_MemoryQuota"),
-        "storage.audit" => L10n.Get("Extension_Storage"),
-        _ => key
-    };
+    private static string? SwitchDisabledReason(ExtensionModule m) =>
+        m.Service != "ready" ? Service(m) : m.Authorization switch
+        {
+            "granted" or "target" or "partial" => null,
+            "denied" => L10n.Get("Extension_Denied"),
+            "expired" => L10n.Get("Extension_Expired"),
+            _ => L10n.Get("Extension_UnknownGrant")
+        };
 
     private async Task LoadOffersAsync(CancellationToken token)
     {
@@ -203,7 +194,7 @@ public sealed partial class SettingsPage
     private Border BuildModule(ExtensionModule m, string? focused, CancellationToken token)
     {
         var slot = m.SlotId;
-        var stack = new StackPanel { Spacing = 12 };
+        var stack = new StackPanel { Spacing = 8 };
         var head = new Grid { ColumnSpacing = 12 };
         head.ColumnDefinitions.Add(new() { Width = new GridLength(32) });
         head.ColumnDefinitions.Add(new());
@@ -217,11 +208,11 @@ public sealed partial class SettingsPage
         if (m.IconHash is { } hash) iconTasks.Add(LoadIconAsync(icon, slot, hash, token));
 
         string name = m.Name;
-        var copy = ModuleCopy(name, m.Version, string.IsNullOrEmpty(m.Description) ? m.DiagnosticId ?? "" : m.Description);
+        var copy = ModuleCopy(name, m.Version, m.Description ?? "");
         Grid.SetColumn(copy, 1);
         head.Children.Add(copy);
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12,
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(actions, 2);
         head.Children.Add(actions);
@@ -234,75 +225,31 @@ public sealed partial class SettingsPage
             Grid.SetRow(actions, narrow ? 1 : 0);
             head.RowSpacing = narrow ? 12 : 0;
         };
-        actions.Children.Add(Label(m.Service == "ready" && (m.OnDemand || m.Authorization is not ("granted" or "target"))
-            ? Authorization(m) : Service(m), true));
+        var reason = SwitchDisabledReason(m);
+        if (reason != null) actions.Children.Add(Label(reason, true));
         var prefs = appearance.Settings;
-        if (m.Service is not ("invalid" or "conflict" or "denied"))
-        {
-            var toggle = Switch();
-            toggle.IsOn = prefs.ShowsExtension(slot);
+        var toggle = Switch();
+        toggle.IsEnabled = reason == null;
+        toggle.IsOn = toggle.IsEnabled && prefs.ShowsExtension(slot);
 #if DEBUG
-            if (fixtureModules != null) toggle.IsOn = false;
+        if (fixtureModules != null) toggle.IsOn = false;
 #endif
-            AutomationProperties.SetName(toggle, name + " " + L10n.Get("Extension_Show"));
-            ToolTipService.SetToolTip(toggle, L10n.Get("Extension_Show"));
-            TrackFocus(toggle, "ext-switch-" + slot);
-            toggle.Toggled += (_, _) =>
-            {
-                if (token.IsCancellationRequested) return;
-                Apply(appearance.Settings.WithExtension(slot, toggle.IsOn));
-                if (slot == ExtensionFeatures.ConsoleSlot && !toggle.IsOn && !appearance.Settings.ShowsConsole)
-                    ConsoleWindow.ResetExtensionDefaults();
-                RenderExtensions();
-            };
-            actions.Children.Add(toggle);
-        }
-        bool open = expandedSlots.Contains(slot);
-        var expand = new Button
+        AutomationProperties.SetName(toggle, name + " " + (reason ?? L10n.Get("Extension_Show")));
+        ToolTipService.SetToolTip(toggle, reason ?? L10n.Get("Extension_Show"));
+        TrackFocus(toggle, "ext-switch-" + slot);
+        toggle.Toggled += (_, _) =>
         {
-            Width = 32, Height = 32, MinWidth = 0, MinHeight = 0, Padding = new(0),
-            Style = (Style)Application.Current.Resources["SubtleButtonStyle"],
-            Content = new FontIcon { FontFamily = new FontFamily("Segoe Fluent Icons"), FontSize = 12, Glyph = open ? "\uE70E" : "\uE70D" }
-        };
-        TrackFocus(expand, "ext-expand-" + slot);
-        AutomationProperties.SetName(expand, name);
-        expand.Click += (_, _) =>
-        {
-            if (!expandedSlots.Add(slot)) expandedSlots.Remove(slot);
+            if (!toggle.IsEnabled || token.IsCancellationRequested) return;
+            Apply(appearance.Settings.WithExtension(slot, toggle.IsOn));
+            if (slot == ExtensionFeatures.ConsoleSlot && !toggle.IsOn && !appearance.Settings.ShowsConsole)
+                ConsoleWindow.ResetExtensionDefaults();
             RenderExtensions();
         };
-        actions.Children.Add(expand);
-        if (slot == ExtensionFeatures.ConsoleSlot && prefs.ShowsConsole &&
+        actions.Children.Add(toggle);
+        if (slot == ExtensionFeatures.ConsoleSlot && toggle.IsOn &&
             (prefs.DefaultConsoleSession == ConsoleSessionMode.External ||
              prefs.VmConsolePreferences?.Values.Any(p => p.DefaultConsoleSession == ConsoleSessionMode.External) == true))
             stack.Children.Add(Label(L10n.Get("Extension_Reset"), true));
-        if (open)
-        {
-            var details = new StackPanel { Spacing = 8 };
-            stack.Children.Add(new Border { BorderThickness = new(0, 1, 0, 0),
-                BorderBrush = ThemeHelper.ThemeBrush(this, "CardStrokeColorDefaultBrush"), Padding = new(0, 12, 0, 0), Child = details });
-            if (m.OnDemand && m.Service == "ready") Detail("Extension_RunMode", L10n.Get("Extension_OnDemand"));
-            else Detail("Extension_ServiceState", Service(m));
-            Detail("Extension_Grant", Authorization(m));
-            if (m.Capabilities.Length > 0)
-                Detail("Extension_Capabilities", string.Join(" / ", m.Capabilities.Select(c =>
-                    Capability(c) + (m.Restricted.Contains(c) ? L10n.Get("Extension_Unavailable") : ""))));
-            if (m.DiagnosticId != null) Detail("Extension_Diagnostic", m.DiagnosticId);
-            void Detail(string key, string value)
-            {
-                var grid = new Grid { MinHeight = 24, ColumnSpacing = 12 };
-                grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-                grid.ColumnDefinitions.Add(new());
-                grid.Children.Add(Label(L10n.Get(key)));
-                var readout = Label(value, true);
-                readout.HorizontalAlignment = HorizontalAlignment.Right;
-                readout.TextAlignment = TextAlignment.Right;
-                readout.IsTextSelectionEnabled = true;
-                grid.Children.Add(readout);
-                Grid.SetColumn(readout, 1);
-                details.Children.Add(grid);
-            }
-        }
         return ExtensionCard(stack);
 
         void TrackFocus(Control control, string id)

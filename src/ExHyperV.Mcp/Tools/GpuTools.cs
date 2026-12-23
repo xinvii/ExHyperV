@@ -12,7 +12,7 @@ using ModelContextProtocol.Server;
 namespace ExHyperV.Mcp.Tools;
 
 [McpServerToolType]
-public sealed class GpuTools(GpuSessions sessions, VmGpuService gpu, VmQueryService query, VmScopeGuard? scopeGuard = null, McpLaunchOptions? launch = null)
+public sealed class GpuTools(GpuSessions sessions, VmGpuService gpu, VmQueryService query, VmScopeGuard? scopeGuard = null)
 {
     private readonly VmScopeGuard scopeGuard = scopeGuard ?? VmScopeGuard.Unrestricted;
     private readonly ConcurrentDictionary<Guid, Guid> sessionVmIds = new();
@@ -22,11 +22,11 @@ public sealed class GpuTools(GpuSessions sessions, VmGpuService gpu, VmQueryServ
 
     private async Task DemandSessionVmScopeAsync(Guid sessionId, GpuDeploymentSession session, CancellationToken cancellationToken)
     {
-        if (!scopeGuard.IsRestricted) return;
+        if (!scopeGuard.IsWriteRestricted) return;
         if (sessionVmIds.TryGetValue(sessionId, out Guid vmId)
             || (session.GetStatus().Recovery?.VmId is Guid recoveryVmId && (vmId = recoveryVmId) != Guid.Empty))
         {
-            await scopeGuard.DemandVmIdAsync(vmId, cancellationToken);
+            await scopeGuard.DemandWriteAsync(vmId, cancellationToken);
             return;
         }
         throw new UnauthorizedAccessException(L.Get("Scope_VmNotAllowed"));
@@ -61,7 +61,7 @@ public sealed class GpuTools(GpuSessions sessions, VmGpuService gpu, VmQueryServ
         CancellationToken cancellationToken = default) => ToolReply.Run(async () =>
     {
         Guid valid = ToolReply.VmId(vmId);
-        await scopeGuard.DemandVmIdAsync(valid, cancellationToken);
+        await scopeGuard.DemandWriteAsync(valid, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         string requested = adapterId?.Trim() ?? string.Empty;
         if (string.IsNullOrEmpty(requested))
@@ -86,7 +86,7 @@ public sealed class GpuTools(GpuSessions sessions, VmGpuService gpu, VmQueryServ
         CancellationToken cancellationToken = default) => ToolReply.Run(async () =>
     {
         ToolReply.VmId(vmId);
-        await scopeGuard.DemandVmIdAsync(vmId, cancellationToken);
+        await scopeGuard.DemandWriteAsync(vmId, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var devices = await HostGpuService.GetHostGpusAsync();
         if (!devices.HasData) return ToolReply.From(devices);
@@ -149,26 +149,6 @@ public sealed class GpuTools(GpuSessions sessions, VmGpuService gpu, VmQueryServ
     [Description("Return to partition selection when PendingDecision.CanGoBack is true.")]
     public Task<CallToolResult> Back(Guid sessionId, Guid requestId, CancellationToken cancellationToken = default) =>
         Change(sessionId, session => session.SubmitDecisionAsync(new GpuBackToPartitions(requestId)), cancellationToken);
-
-    [McpServerTool(Name = "gpu_deployment_linux_bundle", Title = "Select Linux GPU-PV Bundle", Destructive = true, OpenWorld = true)]
-    [Description("Select online download or a local .zip bundle when waiting on SelectLinuxBundle.")]
-    public Task<CallToolResult> LinuxBundle(Guid sessionId, Guid requestId, GpuLinuxBundleSource source,
-        [Description("Local .zip bundle path when source is LocalFile, or null when Online.")] string? localBundlePath = null,
-        CancellationToken cancellationToken = default) =>
-        Change(sessionId, session => session.SubmitDecisionAsync(
-            (GpuLinuxBundleSelection)LocalFilePaths.NormalizeModel(
-                new GpuLinuxBundleSelection(requestId, source, localBundlePath),
-                launch?.AllowedIsoPaths)!), cancellationToken);
-
-    [CoreBinding(typeof(VmGpuService), nameof(VmGpuService.InspectLinuxGpuPvBundleAsync), typeof(string), typeof(CancellationToken))]
-    [McpServerTool(Name = "gpu_linux_bundle_inspect", Title = "Inspect Local Linux GPU-PV Bundle", ReadOnly = true, OpenWorld = false)]
-    [Description("Validate manifest, architecture, ELF64 binaries, and SHA-256 checksums of a local Linux GPU-PV .zip bundle.")]
-    public Task<CallToolResult> InspectLinuxBundle(string bundlePath, CancellationToken cancellationToken = default) =>
-        ToolReply.Run(async () => ToolReply.From(await VmGpuService.InspectLinuxGpuPvBundleAsync(
-            launch?.AllowedIsoPaths is { Count: > 0 } roots
-                ? LocalFilePaths.ValidateIsoSource(bundlePath, roots)
-                : LocalFilePaths.Normalize(bundlePath),
-            cancellationToken)));
 
     [McpServerTool(Name = "gpu_deployment_cancel", Title = "Cancel GPU Deployment", Destructive = true, OpenWorld = false)]
     [Description("Request cancellation and wait for Core cleanup to settle.")]

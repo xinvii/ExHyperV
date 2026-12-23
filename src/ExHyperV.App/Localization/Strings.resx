@@ -118,7 +118,7 @@
     <value>Host operation in progress</value>
   </data>
   <data name="Host_CloseBusyMessage" xml:space="preserve">
-    <value>A host configuration change is still running. Closing now may interrupt the operation before it completes. Do you want to close anyway?</value>
+    <value>Host settings are being updated. Closing the window now may interrupt the operation. Close anyway?</value>
   </data>
   <data name="Host_CloseBusyConfirm" xml:space="preserve">
     <value>Close anyway</value>
@@ -129,6 +129,7 @@
   <data name="Settings_Title" xml:space="preserve">
     <value>App Settings</value>
   </data>
+  <data name="Settings_General" xml:space="preserve"><value>General</value></data>
   <data name="Settings_Appearance" xml:space="preserve">
     <value>Appearance</value>
   </data>
@@ -405,6 +406,9 @@ Editing is paused, refresh status first.</value>
   <data name="Err_PartialReadUnavailable" xml:space="preserve">
     <value>Some settings could not be read and are disabled. Refresh to retry.</value>
   </data>
+  <data name="Err_SettingsChangedDuringEdit" xml:space="preserve">
+    <value>Settings changed while you were editing. Reopen settings and review the changes before applying.</value>
+  </data>
   <data name="Err_NoValidData" xml:space="preserve">
     <value>No valid data returned</value>
   </data>
@@ -416,8 +420,8 @@ Editing is paused, refresh status first.</value>
 View kept open so you can review before leaving.</value>
   </data>
   <data name="SettingsView_ReadbackSuffix" xml:space="preserve">
-    <value>{0}
-Reload failed: {1}</value>
+    <value>{0}. Could not read the settings back
+{1}</value>
   </data>
   <data name="SettingsView_InfoAriaSuffix" xml:space="preserve">
     <value>{0} info</value>
@@ -438,10 +442,10 @@ Reload failed: {1}</value>
     <value>Unknown state</value>
   </data>
   <data name="VmList_UptimeUnavailable" xml:space="preserve">
-    <value>Unknown uptime</value>
+    <value>Unable to retrieve uptime</value>
   </data>
   <data name="VmList_MissingFields" xml:space="preserve">
-    <value>{0} VM(s) have temporarily unavailable fields, previous values kept</value>
+    <value>Some information for {0} virtual machines could not be updated. The last known values are still shown.</value>
   </data>
   <data name="VmState_Running" xml:space="preserve">
     <value>Running</value>
@@ -516,7 +520,7 @@ Reload failed: {1}</value>
     <value>Click to change OS icon</value>
   </data>
   <data name="Dash_CopyGuidFailed" xml:space="preserve">
-    <value>Failed to copy GUID: {0}</value>
+    <value>Cannot copy the GUID for “{0}”</value>
   </data>
   <data name="Dash_GenFormat" xml:space="preserve">
     <value>Gen {0}</value>
@@ -531,7 +535,7 @@ Reload failed: {1}</value>
     <value>Connect</value>
   </data>
   <data name="Dash_ConnectFailed" xml:space="preserve">
-    <value>Failed to launch VM Connect: {0}</value>
+    <value>Cannot connect to virtual machine “{0}”</value>
   </data>
   <data name="Dash_Power_Start" xml:space="preserve">
     <value>Start</value>
@@ -639,7 +643,7 @@ Reload failed: {1}</value>
     <value>PCIe emulation</value>
   </data>
   <data name="Pcie_PermanentConfirmation" xml:space="preserve">
-    <value>This will permanently enable PCIe emulation for this virtual machine. Continue?</value>
+    <value>Once enabled, PCIe emulation cannot be disabled through the Hyper-V management interface. Continue?</value>
   </data>
   <data name="Pcie_Boot" xml:space="preserve">
     <value>Boot from PCIe devices</value>
@@ -839,6 +843,41 @@ Reload failed: {1}</value>
   <data name="Pcie_SystemDisk" xml:space="preserve">
     <value>This controller connects a host system or boot disk and cannot be dismounted</value>
   </data>
+  <data name="Pcie_SpecialDisk" xml:space="preserve">
+    <value>Contains paging file, hibernation file, or crash dump disk and cannot be dismounted from the host</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_NoNativePciExpressControl" xml:space="preserve">
+    <value>The motherboard BIOS has not granted native PCIe control to the operating system.
+Enable PCI Express Native Power Management or Native PCIe Enable in BIOS.
+If no such option exists in BIOS, this device does not support passthrough.</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_RequiresReservedMemoryRegion" xml:space="preserve">
+    <value>This device depends on firmware-reserved memory (RMRR) and cannot be safely isolated from the host.</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_NotPciExpress" xml:space="preserve">
+    <value>This device does not expose a standard PCIe capability interface</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_NoMessageSignaledInterrupt" xml:space="preserve">
+    <value>This device does not support message-signaled interrupts (MSI / MSI-X)</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_HostIovUnsupported" xml:space="preserve">
+    <value>IOMMU (Intel VT-d / AMD-Vi) is not enabled on the host. Enable it in BIOS and try again.</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_PcipDriverMissing" xml:space="preserve">
+    <value>The passthrough driver pcip.sys is missing. Repair or re-enable the Hyper-V platform feature.</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_NotDisableable" xml:space="preserve">
+    <value>This device cannot be dismounted from the host</value>
+  </data>
+  <data name="Pcie_ResetQuirk_AmdResetBug" xml:space="preserve">
+    <value>This GPU has a known hardware reset defect. Restarting the VM may cause it to drop offline or fail until the host is restarted.</value>
+  </data>
+  <data name="Pcie_ResetQuirk_BrokenReset" xml:space="preserve">
+    <value>This device has a known hardware reset defect. Restarting the VM may cause it to drop offline until the VM is powered off or the host is restarted.</value>
+  </data>
+  <data name="Mem_Cond_MinLockedByAssignedDevice" xml:space="preserve">
+    <value>Minimum memory must equal startup memory when a passthrough device or GPU partition is assigned</value>
+  </data>
   <data name="Pcie_DiskQueryFailed" xml:space="preserve">
     <value>Could not verify the attached disks. {0}</value>
   </data>
@@ -899,13 +938,13 @@ Reload failed: {1}</value>
     <value>VM has been removed</value>
   </data>
   <data name="Dash_VmRemoved" xml:space="preserve">
-    <value>VM has been removed</value>
+    <value>Virtual machine “{0}” was removed</value>
   </data>
   <data name="Dash_RefreshConfigError" xml:space="preserve">
     <value>Unable to refresh VM configuration</value>
   </data>
   <data name="Dash_PreviewReadError" xml:space="preserve">
-    <value>Failed to load VM preview: {0}</value>
+    <value>Cannot load the preview for “{0}”</value>
   </data>
   <data name="Dash_SearchOsPlaceholder" xml:space="preserve">
     <value>Search OS…</value>
@@ -941,8 +980,7 @@ Reload failed: {1}</value>
     <value>Failed to import the custom icon: {0}</value>
   </data>
   <data name="Dash_AffinityRestoreFailed" xml:space="preserve">
-    <value>VM started, but saved CPU affinity could not be restored. Check Core Binding settings.
-{0}</value>
+    <value>“{0}” started, but its CPU affinity could not be restored</value>
   </data>
   <data name="Dash_AffinityRestoreError" xml:space="preserve">
     <value>VM started, but restoring saved CPU affinity failed: {0}</value>
@@ -993,13 +1031,13 @@ Reload failed: {1}</value>
     <value>Dynamic memory</value>
   </data>
   <data name="Overview_DynamicMemoryTip" xml:space="preserve">
-    <value>Dynamic memory enabled (DynamicMemoryEnabled)</value>
+    <value>Whether the VM can adjust its memory allocation as needed</value>
   </data>
   <data name="Overview_MemoryRange" xml:space="preserve">
     <value>Memory range</value>
   </data>
   <data name="Overview_MemoryRangeTip" xml:space="preserve">
-    <value>Minimum to Maximum dynamic memory</value>
+    <value>The minimum and maximum amounts of memory available to the VM</value>
   </data>
   <data name="Overview_MemoryPressure" xml:space="preserve">
     <value>Memory pressure</value>
@@ -1246,13 +1284,13 @@ Reload failed: {1}</value>
     <value>Minimum memory</value>
   </data>
   <data name="Mem_Min_Desc" xml:space="preserve">
-    <value>Lowest memory limit when reclaiming RAM so the VM stays responsive</value>
+    <value>The least memory this VM retains while running with dynamic memory enabled</value>
   </data>
   <data name="Mem_Max_Title" xml:space="preserve">
     <value>Maximum memory</value>
   </data>
   <data name="Mem_Max_Desc" xml:space="preserve">
-    <value>Highest memory limit the VM can grow to, preventing one VM from draining host RAM</value>
+    <value>The most memory this VM can use with dynamic memory enabled</value>
   </data>
   <data name="Mem_Buffer_Title" xml:space="preserve">
     <value>Memory buffer</value>
@@ -1315,7 +1353,7 @@ Reload failed: {1}</value>
     <value>Max memory per NUMA node</value>
   </data>
   <data name="Mem_NumaBlocks_Desc" xml:space="preserve">
-    <value>Maximum memory block limit for a single virtual NUMA node. Only needed when tuning multi-node servers.</value>
+    <value>The maximum memory available to each virtual NUMA node. You can usually keep the default.</value>
   </data>
   <data name="Mem_BackingType_Title" xml:space="preserve">
     <value>Backing type</value>
@@ -1447,7 +1485,7 @@ Reload failed: {1}</value>
     <value>CXL memory expansion</value>
   </data>
   <data name="Mem_Cxl_Desc" xml:space="preserve">
-    <value>Enables CXL memory pool expansion (requires CXL hardware and compatible Windows build)</value>
+    <value>Experimental setting, requires CXL hardware on the host</value>
   </data>
   <data name="Mem_Link_VirtualNo1Gb" xml:space="preserve">
     <value>Virtual backing does not support 1 GB huge pages, switched to 2 MB large pages</value>
@@ -1538,7 +1576,7 @@ Reload failed: {1}</value>
     <value>Limit (%)</value>
   </data>
   <data name="Cpu_Limit_Desc" xml:space="preserve">
-    <value>Maximum host CPU capacity this VM can consume to keep the host responsive</value>
+    <value>Limits the share of CPU resources this VM can use</value>
   </data>
   <data name="Cpu_Weight_Title" xml:space="preserve">
     <value>Weight</value>
@@ -1673,7 +1711,7 @@ On: groups every 2 vCPUs as threads of 1 dual-thread core.</value>
     <value>Sockets</value>
   </data>
   <data name="Cpu_Sockets_Desc" xml:space="preserve">
-    <value>Number of virtual CPU sockets presented to the VM (affects per-socket software licenses, keep 1 normally)</value>
+    <value>Set the number of CPU sockets visible to the VM. One is usually sufficient. Some software licenses are priced per socket.</value>
   </data>
   <data name="Cpu_Sockets_Value" xml:space="preserve">
     <value>{0} socket(s)</value>
@@ -1795,7 +1833,7 @@ Even: spread evenly across groups.</value>
     <value>Host resource protection</value>
   </data>
   <data name="Cpu_HostProtect_Desc" xml:space="preserve">
-    <value>Gently throttles a VM if it keeps hogging host CPU responsiveness so the whole host won't freeze</value>
+    <value>Limits CPU usage when this VM consistently consumes too many resources, reducing the impact on the host and other VMs</value>
   </data>
   <data name="Cpu_Acount_Title" xml:space="preserve">
     <value>Actual frequency counter</value>
@@ -1807,13 +1845,13 @@ Even: spread evenly across groups.</value>
     <value>Hardware performance counters (PMU)</value>
   </data>
   <data name="Cpu_Pmu_Desc" xml:space="preserve">
-    <value>Exposes Intel hardware performance counters for profilers like VTune</value>
+    <value>Allows profiling tools in the VM to read data such as instruction counts and cache usage</value>
   </data>
   <data name="Cpu_Lbr_Title" xml:space="preserve">
     <value>Last branch record (LBR)</value>
   </data>
   <data name="Cpu_Lbr_Desc" xml:space="preserve">
-    <value>Exposes recent branch history for low-overhead code profiling</value>
+    <value>Allows profiling tools in the VM to read recent branch records to identify time-consuming code</value>
   </data>
   <data name="Cpu_Pebs_Title" xml:space="preserve">
     <value>Precise event sampling (PEBS)</value>
@@ -1972,6 +2010,15 @@ Fixed tries to hold the target MHz.</value>
   <data name="Host_Sched_Root" xml:space="preserve">
     <value>Root</value>
   </data>
+  <data name="Host_Sched_NotRunning" xml:space="preserve">
+    <value>Not Running</value>
+  </data>
+  <data name="Host_Sched_LaunchFailed" xml:space="preserve">
+    <value>Launch Failed</value>
+  </data>
+  <data name="Host_Sched_Unreadable" xml:space="preserve">
+    <value>Unreadable</value>
+  </data>
   <data name="Host_Sched_Unknown" xml:space="preserve">
     <value>Unknown</value>
   </data>
@@ -2080,9 +2127,6 @@ Fixed tries to hold the target MHz.</value>
   <data name="Host_Env_IommuStatus" xml:space="preserve">
     <value>IOMMU Status</value>
   </data>
-  <data name="Host_Env_ServerOs" xml:space="preserve">
-    <value>Windows Server Edition</value>
-  </data>
   <data name="Host_Env_PendingRestart" xml:space="preserve">
     <value>Restart pending</value>
   </data>
@@ -2102,7 +2146,7 @@ Fixed tries to hold the target MHz.</value>
     <value>Hyper-V is configured to start. Restart the host to finish enabling it.</value>
   </data>
   <data name="Host_Env_HvInfo_PendingDisable" xml:space="preserve">
-    <value>The hypervisor is still running in this session. It will be disabled when the host restarts.</value>
+    <value>The hypervisor is still running. It will be disabled when the host restarts.</value>
   </data>
   <data name="Host_Env_HvInfo_Unknown" xml:space="preserve">
     <value>The current Hyper-V status could not be determined</value>
@@ -2129,10 +2173,10 @@ Fixed tries to hold the target MHz.</value>
     <value>The Hyper-V Management service is running, but the management interface is unavailable</value>
   </data>
   <data name="Host_Env_Notice_PendingEnable" xml:space="preserve">
-    <value>Hyper-V has been configured to start. Restart the host to apply this change.</value>
+    <value>Hyper-V will be enabled after the host restarts</value>
   </data>
   <data name="Host_Env_Notice_PendingDisable" xml:space="preserve">
-    <value>The hypervisor is configured to stay off at boot. Restart the host to apply this change.</value>
+    <value>Hyper-V will no longer start automatically after the host restarts</value>
   </data>
   <data name="Host_Env_Notice_VmmsStarted" xml:space="preserve">
     <value>Hyper-V Management service started and ready</value>
@@ -2149,29 +2193,23 @@ Fixed tries to hold the target MHz.</value>
   <data name="Host_Env_IommuInfo_Unavailable" xml:space="preserve">
     <value>Hardware DMA protection was not detected. Enable IOMMU or SMMU support in the host firmware.</value>
   </data>
-  <data name="Host_Env_ServerInfo_Ready" xml:space="preserve">
-    <value>This host runs Windows Server, which supports Discrete Device Assignment (DDA) for PCIe passthrough</value>
-  </data>
-  <data name="Host_Env_ServerInfo_Workstation" xml:space="preserve">
-    <value>This host runs a client edition of Windows. Native PCIe passthrough with Discrete Device Assignment (DDA) requires Windows Server.</value>
-  </data>
-  <data name="Host_Env_ServerInfo_Pending" xml:space="preserve">
-    <value>Native PCIe passthrough (DDA) requires Windows Server. The product type change to {0} takes effect when the host restarts.</value>
-  </data>
   <data name="Host_Set_Sub_Scheduler" xml:space="preserve">
     <value>CPU Scheduler</value>
   </data>
   <data name="Host_Set_Sched_Title" xml:space="preserve">
-    <value>Scheduler</value>
+    <value>Scheduler type</value>
   </data>
   <data name="Host_Set_Sched_Desc" xml:space="preserve">
     <value>Choose Classic, Core, or Root Hyper-V CPU scheduling mode. Changes take effect after a host restart.</value>
   </data>
   <data name="Host_Set_Sched_PendingMismatch" xml:space="preserve">
-    <value>Configured for next boot: {0} (currently active: {1})</value>
+    <value>Currently using the {0}. The {1} will take effect after the host restarts.</value>
   </data>
   <data name="Host_Set_Sched_ChangedNotice" xml:space="preserve">
-    <value>Scheduler switched to {0}. Restart the host for changes to take effect.</value>
+    <value>Scheduler type changed. Restart the host to apply the change</value>
+  </data>
+  <data name="Host_Set_Sched_SavedNotice" xml:space="preserve">
+    <value>Scheduler settings saved</value>
   </data>
   <data name="Host_Set_Sched_ClassicBody" xml:space="preserve">
     <value>Scheduled by the Hypervisor across all logical threads cleanly, so multiple VMs may share the same hardware thread. Best for general performance, and supports CPU groups, cap, weight, and reserve.</value>
@@ -2183,10 +2221,10 @@ Fixed tries to hold the target MHz.</value>
     <value>Scheduled by the Windows kernel scheduler with full hybrid P/E core awareness and dynamic power scaling. CPU groups, cap, weight, and reserve are unsupported, and affinity uses process pinning.</value>
   </data>
   <data name="Host_Set_Numa_Title" xml:space="preserve">
-    <value>NUMA Spanning</value>
+    <value>Allow NUMA spanning</value>
   </data>
   <data name="Host_Set_Numa_Desc" xml:space="preserve">
-    <value>Applies only to multi-NUMA CPUs. Allows VMs to allocate memory across NUMA nodes at the expense of higher memory latency.</value>
+    <value>Allows virtual machines to allocate memory across physical NUMA nodes</value>
   </data>
   <data name="Host_Set_Power_ExpandAll" xml:space="preserve">
     <value>Expand All</value>
@@ -2204,7 +2242,7 @@ Fixed tries to hold the target MHz.</value>
     <value>Select</value>
   </data>
   <data name="Host_Set_AutoMount_Title" xml:space="preserve">
-    <value>Auto-Mount New Disk Volumes</value>
+    <value>Automatically assign drive letters to new volumes</value>
   </data>
   <data name="Host_Set_AutoMount_Desc" xml:space="preserve">
     <value>Controls whether Windows automatically assigns drive letters when new disks or partitions attach. Disable to keep new volumes offline until manually mounted.</value>
@@ -2213,16 +2251,16 @@ Fixed tries to hold the target MHz.</value>
     <value>Host Native NVMe</value>
   </data>
   <data name="Host_Set_NativeNvme_Desc" xml:space="preserve">
-    <value>Bypasses the legacy SCSI layer to access NVMe SSDs directly for higher random I/O throughput. Requires a host restart and some devices may be incompatible.</value>
+    <value>Uses the native NVMe storage driver to bypass SCSI translation. Takes effect after a host restart. Some devices may be incompatible.</value>
   </data>
   <data name="Host_Set_NativeNvme_Restart" xml:space="preserve">
-    <value>Host Native NVMe setting updated. Restart the host to apply changes.</value>
+    <value>NVMe driver settings changed. Restart the host to apply the changes</value>
   </data>
   <data name="Host_Set_NativeNvme_Unsupported" xml:space="preserve">
     <value>Requires Windows Build 26100 or later</value>
   </data>
   <data name="Host_Set_Mac_Title" xml:space="preserve">
-    <value>Dynamic MAC Address Pool</value>
+    <value>Dynamic MAC address range</value>
   </data>
   <data name="Host_Set_Mac_Desc" xml:space="preserve">
     <value>Allocation range for VMs using dynamic MAC addresses. Stagger ranges across multiple Hyper-V hosts on the same network.</value>
@@ -2237,34 +2275,55 @@ Fixed tries to hold the target MHz.</value>
     <value>Unlock Consumer Hardware Checks</value>
   </data>
   <data name="Host_Set_GpuUnlock_Desc" xml:space="preserve">
-    <value>Disables secure and supported device assignment checks so consumer or uncertified hardware can use GPU partitioning or device passthrough</value>
+    <value>Relaxes device assignment checks so you can try GPU partitioning or device passthrough on uncertified hardware</value>
   </data>
   <data name="Host_Set_OpenHcl_Title" xml:space="preserve">
     <value>Load OpenHCL Firmware from File</value>
   </data>
   <data name="Host_Set_OpenHcl_Desc" xml:space="preserve">
-    <value>Allows Hyper-V to load custom OpenHCL or IGVM firmware binaries from local files for customized VM boot environments</value>
+    <value>Allows Hyper-V to load OpenHCL firmware from a local file</value>
   </data>
-  <data name="Host_Set_ServerSpoof_Title" xml:space="preserve">
-    <value>Switch OS to Server edition</value>
+  <data name="Host_Set_Mpo_Title" xml:space="preserve">
+    <value>Disable Multi-Plane Overlay (MPO)</value>
   </data>
-  <data name="Host_Set_ServerSpoof_ConfirmTitle" xml:space="preserve">
-    <value>Confirm system product type switch</value>
+  <data name="Host_Set_Mpo_Desc" xml:space="preserve">
+    <value>Resolves display freezes after assigning a GPU to a VM, takes effect after restart</value>
   </data>
-  <data name="Host_Set_ServerSpoof_ConfirmToServer" xml:space="preserve">
-    <value>This modifies the offline SYSTEM registry hive to switch ProductType to ServerNT after the next reboot. Incompatible drivers may fail during boot. Recovery backups are saved under LocalAppData. Continue?</value>
+  <data name="Host_Set_Mpo_Restart" xml:space="preserve">
+    <value>Multi-Plane Overlay setting updated, restart the host to take effect</value>
   </data>
-  <data name="Host_Set_ServerSpoof_ConfirmToClient" xml:space="preserve">
-    <value>This prepares switching ProductType back to WinNT on the next reboot. Recovery backups are saved under LocalAppData. Continue?</value>
+  <data name="Host_Set_Hags_Title" xml:space="preserve">
+    <value>Disable Hardware-Accelerated GPU Scheduling (HAGS)</value>
   </data>
-  <data name="Host_Set_ServerSpoof_Restart" xml:space="preserve">
-    <value>Submitted. Restart the host to apply changes.</value>
+  <data name="Host_Set_Hags_Desc" xml:space="preserve">
+    <value>Reduces the risk of shutdown hangs after assigning a GPU to a VM, takes effect after restart</value>
+  </data>
+  <data name="Host_Set_Hags_Restart" xml:space="preserve">
+    <value>Hardware-Accelerated GPU Scheduling setting updated, restart the host to take effect</value>
+  </data>
+  <data name="Host_Set_Hags_Unsupported" xml:space="preserve">
+    <value>Requires Windows Build 19041 or later</value>
+  </data>
+  <data name="Host_Env_DisableConfirmTitle" xml:space="preserve">
+    <value>Disable Hyper-V service</value>
+  </data>
+  <data name="Host_Env_DisableConfirmBody" xml:space="preserve">
+    <value>Disabling the Hyper-V service requires restarting the host. After restart, virtual machines on this host will no longer start or run. Continue?</value>
+  </data>
+  <data name="Storage_ResizeInvalidRange" xml:space="preserve">
+    <value>Enter a whole number capacity between 1 and {0} GiB.</value>
+  </data>
+  <data name="Storage_CannotExpand" xml:space="preserve">
+    <value>Expanding this virtual disk is not supported in the current state.</value>
+  </data>
+  <data name="Storage_CannotShrinkRunning" xml:space="preserve">
+    <value>Shrinking a virtual disk while the VM is running is not supported. Shut down the VM and try again.</value>
+  </data>
+  <data name="Cp_RestoreConfirmBody" xml:space="preserve">
+    <value>This will restore "{0}". Any unsaved changes in the current state will be overwritten and cannot be recovered.</value>
   </data>
   <data name="Host_Set_EnhancedSession_Title" xml:space="preserve">
-    <value>Enhanced Session Mode</value>
-  </data>
-  <data name="Host_Set_EnhancedSession_Desc" xml:space="preserve">
-    <value>Host-side policy allowing virtual machine consoles to connect using Enhanced Session mode</value>
+    <value>Allow enhanced session mode</value>
   </data>
   <data name="Host_Set_DefaultPower_Shutdown" xml:space="preserve">
     <value>Shut Down</value>
@@ -2316,7 +2375,7 @@ Fixed tries to hold the target MHz.</value>
     <value>Merge</value>
   </data>
   <data name="Cp_MergeDisabledTooltip" xml:space="preserve">
-    <value>Parent is the origin or has other branches and cannot be merged</value>
+    <value>Root snapshots and nodes under a branched parent cannot be merged</value>
   </data>
   <data name="Cp_MenuDelete" xml:space="preserve">
     <value>Delete</value>
@@ -2341,12 +2400,6 @@ Fixed tries to hold the target MHz.</value>
   </data>
   <data name="Cp_Unresolved" xml:space="preserve">
     <value>Snapshot writes are paused. Verify the original Hyper-V job and any remaining mounts before making further changes.</value>
-  </data>
-  <data name="Host_ProductRecovery" xml:space="preserve">
-    <value>Recovery materials</value>
-  </data>
-  <data name="Host_ProductSubmitted" xml:space="preserve">
-    <value>The hive replacement has been submitted</value>
   </data>
   <data name="Cp_Verified" xml:space="preserve">
     <value>I verified the original job and remaining resources</value>
@@ -2779,7 +2832,7 @@ Page kept open so you can return after reviewing</value>
     <value>No available GPUs found</value>
   </data>
   <data name="Npu_NoHostAdapters" xml:space="preserve">
-    <value>No available NPUs found</value>
+    <value>No NPUs available for assignment</value>
   </data>
   <data name="Gpu_NoPartitionSupport" xml:space="preserve">
     <value>Partitioning unsupported</value>
@@ -2830,7 +2883,7 @@ Page kept open so you can return after reviewing</value>
     <value>{0}, Partition {1}</value>
   </data>
   <data name="Gpu_SelectUnsupportedNotice" xml:space="preserve">
-    <value>Only unencrypted Windows or Linux partitions are supported</value>
+    <value>Only unencrypted Windows partitions are supported</value>
   </data>
   <data name="Gpu_BundleOnline" xml:space="preserve">
     <value>Download online</value>
@@ -2872,7 +2925,7 @@ Page kept open so you can return after reviewing</value>
     <value>VM name is empty</value>
   </data>
   <data name="Gpu_RefreshFailed" xml:space="preserve">
-    <value>Failed to refresh GPU list: {0}</value>
+    <value>Could not refresh the GPU list</value>
   </data>
   <data name="Gpu_DeploymentFailed" xml:space="preserve">
     <value>Deployment failed</value>
@@ -2929,7 +2982,7 @@ Page kept open so you can return after reviewing</value>
     <value>Skipped</value>
   </data>
   <data name="Gpu_UnfinishedDeployment" xml:space="preserve">
-    <value>Some temporary files from the previous setup were not cleaned up. Retry cleanup first.</value>
+    <value>Some files from the previous setup could not be deleted. Try cleaning them up again.</value>
   </data>
   <data name="Gpu_CleanupPending" xml:space="preserve">
     <value>Some temporary files were not cleaned up</value>
@@ -2959,10 +3012,10 @@ Page kept open so you can return after reviewing</value>
     <value>Off by default. Use the standard high-speed network adapter for most OSes. Intended for older OSes like Windows XP or legacy BIOS PXE boot, without hardware acceleration.</value>
   </data>
   <data name="Net_AddedConnected" xml:space="preserve">
-    <value>Added network adapter and connected to {0}</value>
+    <value>Added a network adapter to “{0}” and connected it to “{1}”</value>
   </data>
   <data name="Net_AddedDisconnected" xml:space="preserve">
-    <value>Added disconnected network adapter</value>
+    <value>Added a disconnected network adapter to “{0}”</value>
   </data>
   <data name="Net_RetainedAdapter" xml:space="preserve">
     <value>Retained adapter(s): {0}</value>
@@ -3091,15 +3144,15 @@ Page kept open so you can return after reviewing</value>
     <value>Storm limit {0} packets/s</value>
   </data>
   <data name="Net_Removed" xml:space="preserve">
-    <value>Removed "{0}"</value>
+    <value>Removed network adapter “{0}”</value>
   </data>
   <data name="Net_PausedUnknown" xml:space="preserve">
-    <value>{0}
-The final outcome of the underlying task could not be confirmed. Network adapter changes for this VM are paused for this session.</value>
+    <value>Network adapter changes are paused until the last operation is confirmed
+{0}</value>
   </data>
   <data name="Net_RefreshFailure" xml:space="preserve">
-    <value>{0}
-Refresh failed: {1}</value>
+    <value>{0}. Could not refresh the adapter list
+{1}</value>
   </data>
   <data name="Net_SriovBandwidthCaution" xml:space="preserve">
     <value>SR-IOV passthrough is enabled, so the outbound bandwidth limit may be bypassed by the hardware path</value>
@@ -3138,7 +3191,7 @@ Refresh failed: {1}</value>
     <value>Enter VLAN IDs from 1 to 4094 or ascending ranges, such as 10, 20, 30-40</value>
   </data>
   <data name="Net_VlanDisconnected" xml:space="preserve">
-    <value>Not connected to a virtual switch, so this policy applies once connected</value>
+    <value>Not connected to a virtual switch. VLAN settings take effect after connecting.</value>
   </data>
   <data name="Net_NatVlanWarning" xml:space="preserve">
     <value>Enabling VLAN on a NAT switch blocks external network access</value>
@@ -3222,7 +3275,7 @@ Refresh failed: {1}</value>
     <value>Allow NIC teaming</value>
   </data>
   <data name="Net_TeamingHelp" xml:space="preserve">
-    <value>Grants teaming permission only, so bond this adapter with other adapters inside the VM (members cannot be selected here)</value>
+    <value>After enabling teaming, select the other adapters to team with this one inside the VM</value>
   </data>
   <data name="Net_DhcpGuardHelp" xml:space="preserve">
     <value>Drops unauthorized DHCP server responses from this VM to prevent LAN address spoofing</value>
@@ -3277,7 +3330,8 @@ Refresh failed: {1}</value>
 </value>
   </data>
   <data name="Net_StepIncomplete" xml:space="preserve">
-    <value>{0}{1} did not complete. {2}</value>
+    <value>{0}Could not apply {1}
+{2}</value>
   </data>
   <data name="Net_PortPolicyApplied" xml:space="preserve">
     <value>Saved adapter settings for "{0}"</value>
@@ -3630,7 +3684,7 @@ Differencing disk: Links to a read-only parent disk and stores only incremental 
     <value>Shut down the VM completely before editing</value>
   </data>
   <data name="Storage_RelocateMissingMedia" xml:space="preserve">
-    <value>Media file is missing, relocate it in the path tab first</value>
+    <value>File not found. Select it again on the Path tab.</value>
   </data>
   <data name="Storage_DismountFirst" xml:space="preserve">
     <value>Mounted on the host, dismount it before continuing</value>
@@ -3645,7 +3699,7 @@ Differencing disk: Links to a read-only parent disk and stores only incremental 
     <value>Fixed size disks cannot be compacted</value>
   </data>
   <data name="Storage_MountedCompactHelp" xml:space="preserve">
-    <value>Mounted on the host, compacting will run filesystem-aware reclamation directly</value>
+    <value>This disk is mounted on the host. Compaction uses file system records to reclaim unused space.</value>
   </data>
   <data name="Storage_CompactHelp" xml:space="preserve">
     <value>Reclaim unallocated free blocks to shrink the disk file on the host</value>
@@ -3859,10 +3913,10 @@ Differencing disk: Links to a read-only parent disk and stores only incremental 
   </data>
   <data name="Storage_UnconfirmedTask" xml:space="preserve">
     <value>{0}. {1}
-Check the underlying task and actual resources. Storage changes to this VM are paused for this app session.</value>
+Check whether the operation finished and verify the current state of the disks and devices. ExHyperV has paused storage changes for this VM for the rest of this session.</value>
   </data>
   <data name="Storage_ReadBackFailed" xml:space="preserve">
-    <value>Failed to read back storage state</value>
+    <value>Unable to read the storage status again</value>
   </data>
   <data name="Storage_BackToList" xml:space="preserve">
     <value>Back</value>
@@ -3877,8 +3931,10 @@ Check the underlying task and actual resources. Storage changes to this VM are p
     <value>Slot</value>
   </data>
   <data name="Settings_Diagnostics" xml:space="preserve"><value>Logs</value></data>
-  <data name="Settings_EnableLogging" xml:space="preserve"><value>Runtime logging</value></data>
+  <data name="Settings_EnableLogging" xml:space="preserve"><value>Logging</value></data>
   <data name="Settings_VerboseDiagnostics" xml:space="preserve"><value>Verbose logging</value></data>
+  <data name="Settings_LogExport" xml:space="preserve"><value>Log export</value></data>
+  <data name="Settings_LogExportHelp" xml:space="preserve"><value>Export a redacted ZIP diagnostic bundle to share with the developer.</value></data>
   <data name="Settings_ExportLogs" xml:space="preserve"><value>Export</value></data>
   <data name="Settings_OpenLogs" xml:space="preserve"><value>Open folder</value></data>
   <data name="Settings_ClearLogs" xml:space="preserve"><value>Clear</value></data>
@@ -3900,15 +3956,18 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Settings_ToTray" xml:space="preserve"><value>Minimize to tray</value></data>
   <data name="Settings_ShowWindow" xml:space="preserve"><value>Show main window</value></data>
   <data name="Settings_TrayUnavailable" xml:space="preserve"><value>Windows could not add the notification icon. The main window is open.</value></data>
+  <data name="Settings_StartupReadFailed" xml:space="preserve"><value>Could not read the Windows startup entry. Showing the saved preference.</value></data>
   <data name="Settings_StartupFailed" xml:space="preserve"><value>Could not update the Windows startup entry. {0}</value></data>
-  <data name="Settings_StartupConflict" xml:space="preserve"><value>Another application or copy of ExHyperV already uses this startup entry or launcher file.</value></data>
+  <data name="Settings_StartupConflict" xml:space="preserve"><value>Another application or copy of ExHyperV already uses this startup entry.</value></data>
   <data name="Settings_StartupPathUnavailable" xml:space="preserve"><value>The application executable could not be found</value></data>
   <data name="Settings_AutoConsole" xml:space="preserve"><value>Open the console after starting a virtual machine</value></data>
   <data name="Settings_ConsoleSession" xml:space="preserve"><value>Default console session</value></data>
   <data name="Settings_ConsoleHelp" xml:space="preserve"><value>Choose the session used for manual and automatic console connections</value></data>
   <data name="Settings_Basic" xml:space="preserve"><value>Basic session</value></data>
   <data name="Settings_Enhanced" xml:space="preserve"><value>Enhanced session</value></data>
-  <data name="Settings_LoggingHelp" xml:space="preserve"><value>Keep a local record of operations and errors. Rolling log files use up to 12 MiB.</value></data>
+  <data name="Settings_LogBasic" xml:space="preserve"><value>Basic</value></data>
+  <data name="Settings_LogDetailed" xml:space="preserve"><value>Detailed</value></data>
+  <data name="Settings_LoggingHelp" xml:space="preserve"><value>Basic logs operations and errors. Detailed also records monitoring samples.</value></data>
   <data name="Settings_VerboseHelp" xml:space="preserve"><value>Include routine monitoring samples to help investigate performance and sampling problems</value></data>
   <data name="Settings_VerboseRequiresLogging" xml:space="preserve"><value>Enable Runtime logging first</value></data>
   <data name="Settings_LogManagement" xml:space="preserve"><value>Log management</value></data>
@@ -3985,7 +4044,7 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Console_EnhancedUnavailable" xml:space="preserve"><value>Currently unavailable</value></data>
   <data name="Console_EnhancedHostDisabled" xml:space="preserve"><value>Enhanced session mode is off on the host</value></data>
   <data name="Console_EnhancedGuestUnavailable" xml:space="preserve"><value>Virtual machine is not ready or unsupported</value></data>
-  <data name="Dash_Power_RestartEscalated" xml:space="preserve"><value>VM did not respond to restart, performed force restart automatically</value></data>
+  <data name="Dash_Power_RestartEscalated" xml:space="preserve"><value>“{0}” did not restart normally and was force restarted</value></data>
   <data name="Dash_Power_StopFallbackTitle" xml:space="preserve"><value>Could not shut down {0} cleanly</value></data>
   <data name="Dash_Power_StopFallbackBody" xml:space="preserve"><value>{0}&#x0A;&#x0A;Force turn off instead? This cuts power immediately and any unsaved data in the virtual machine will be lost.</value></data>
   <data name="Host_Tab_Overview" xml:space="preserve"><value>Overview</value></data>
@@ -4004,7 +4063,7 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Advanced_EnhancedClipboard" xml:space="preserve"><value>Enhanced session clipboard</value></data>
   <data name="Advanced_EnhancedClipboardHelp" xml:space="preserve"><value>Synchronize clipboard content with the VM during enhanced sessions (takes effect on next connect or reconnect)</value></data>
   <data name="Advanced_EnhancedQuality" xml:space="preserve"><value>Image quality</value></data>
-  <data name="Advanced_EnhancedQualityHelp" xml:space="preserve"><value>Choose how enhanced sessions balance frame rate and image sharpness. Frame rate uses full-screen video for higher refresh rates, Balanced keeps static text crisp alongside video, and Quality disables lossy video codecs for maximum sharpness. Changes apply on reconnect or next connection</value></data>
+  <data name="Advanced_EnhancedQualityHelp" xml:space="preserve"><value>Balance frame rate and text sharpness (reconnects to apply)</value></data>
   <data name="Advanced_EnhancedQualityFps" xml:space="preserve"><value>Frame rate</value></data>
   <data name="Advanced_EnhancedQualityBalanced" xml:space="preserve"><value>Balanced</value></data>
   <data name="Advanced_EnhancedQualitySharp" xml:space="preserve"><value>Quality</value></data>
@@ -4024,6 +4083,10 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Console_AudioDisabledInSettings" xml:space="preserve"><value>Audio output is disabled in Advanced console settings for this VM</value></data>
   <data name="Settings_Extensions" xml:space="preserve"><value>Extensions</value></data>
   <data name="Settings_SuperSession" xml:space="preserve"><value>Extreme session</value></data>
+  <data name="Console_MountGuestTools" xml:space="preserve"><value>Mount driver ISO</value></data>
+  <data name="Console_EjectGuestTools" xml:space="preserve"><value>Eject driver ISO</value></data>
+  <data name="Console_GuestToolsMounted" xml:space="preserve"><value>Driver ISO mounted. Run the installer inside the VM optical drive</value></data>
+  <data name="Console_GuestToolsEjected" xml:space="preserve"><value>Driver ISO ejected</value></data>
   <data name="Extension_Service" xml:space="preserve"><value>Extension service</value></data>
   <data name="Extension_Offline" xml:space="preserve"><value>Not connected</value></data>
   <data name="Extension_Unverified" xml:space="preserve"><value>Unverified</value></data>
@@ -4054,6 +4117,7 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Extension_Storage" xml:space="preserve"><value>Storage analysis</value></data>
   <data name="Extension_ComputeQuota" xml:space="preserve"><value>GPU performance limit</value></data>
   <data name="Extension_MemoryQuota" xml:space="preserve"><value>GPU memory limit</value></data>
+  <data name="Extension_LegacyGpuCounters" xml:space="preserve"><value>Legacy GPU metrics</value></data>
   <data name="Extension_RunMode" xml:space="preserve"><value>Run mode</value></data>
   <data name="Extension_OnDemand" xml:space="preserve"><value>On demand</value></data>
   <data name="Extension_SaveError" xml:space="preserve"><value>Cannot save extension preferences</value></data>
@@ -4122,7 +4186,7 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Host_Mem_SystemTag" xml:space="preserve"><value>System</value></data>
   <data name="Host_Mem_PagingFmt" xml:space="preserve"><value>Paging {0} MB</value></data>
   <data name="Host_Gpu_NotDetected" xml:space="preserve"><value>No available GPUs found</value></data>
-  <data name="Host_Npu_NotDetected" xml:space="preserve"><value>No available NPUs found</value></data>
+  <data name="Host_Npu_NotDetected" xml:space="preserve"><value>No NPU detected</value></data>
   <data name="Host_Gpu_SharedVramTitle" xml:space="preserve"><value>Shared GPU memory</value></data>
   <data name="Host_Gpu_DedicatedVramTitle" xml:space="preserve"><value>Dedicated GPU memory</value></data>
   <data name="Host_Gpu_Engine3dFull" xml:space="preserve"><value>3D Render</value></data>
@@ -4214,6 +4278,14 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Wizard_AutoLogon" xml:space="preserve"><value>Auto sign-in to desktop</value></data>
   <data name="Wizard_AutoLogonInfo" xml:space="preserve"><value>Skip the lock screen and enter the desktop automatically after initial setup</value></data>
   <data name="Wizard_ServerPassword" xml:space="preserve"><value>A password is required for Server editions</value></data>
+  <data name="Wizard_X64PreviewOnly" xml:space="preserve"><value>Previewing x64 installation media. An x64 host is required to install this system.</value></data>
+  <data name="Wizard_MediaType" xml:space="preserve"><value>Media type</value></data>
+  <data name="Wizard_MediaArchitecture" xml:space="preserve"><value>Architecture</value></data>
+  <data name="Wizard_MediaVersion" xml:space="preserve"><value>Image version</value></data>
+  <data name="Wizard_WindowsPeType" xml:space="preserve"><value>Windows PE</value></data>
+  <data name="Wizard_ValidationOsType" xml:space="preserve"><value>Windows Validation OS</value></data>
+  <data name="Wizard_WindowsPeInfo" xml:space="preserve"><value>This disc boots to the Windows PE command line. To install a desktop system, use Windows installation media.</value></data>
+  <data name="Wizard_ValidationOsInfo" xml:space="preserve"><value>This disc contains a Windows Validation OS image. Deploy the image to a virtual disk to start its command-line environment.</value></data>
   <data name="Wizard_BlankPassword" xml:space="preserve"><value>Blank for no password</value></data>
   <data name="Wizard_SelectEdition" xml:space="preserve"><value>Select a compatible OS edition and language</value></data>
   <data name="Wizard_InvalidUser" xml:space="preserve"><value>Enter a valid local username of up to 20 characters. Avoid reserved names, invalid characters, and the computer name.</value></data>
@@ -4243,19 +4315,19 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="VmList_DissolveGroup" xml:space="preserve"><value>Dissolve group</value></data>
   <data name="VmList_GroupName" xml:space="preserve"><value>Enter group name</value></data>
   <data name="VmList_CreateGroup" xml:space="preserve"><value>New group</value></data>
-  <data name="VmList_NoConfigPath" xml:space="preserve"><value>VM configuration file path not found</value></data>
+  <data name="VmList_NoConfigPath" xml:space="preserve"><value>Cannot find the configuration path for “{0}”</value></data>
   <data name="VmList_DeleteFiles" xml:space="preserve"><value>Also delete associated virtual disks and config files (cannot be undone)</value></data>
   <data name="VmList_ConfirmDelete" xml:space="preserve"><value>Confirm delete</value></data>
   <data name="VmList_ConfirmPurge" xml:space="preserve"><value>Delete permanently</value></data>
   <data name="VmList_InspectingFiles" xml:space="preserve"><value>Inspecting associated disks and config files…</value></data>
   <data name="VmList_NoFiles" xml:space="preserve"><value>No dedicated disk or config files found to delete</value></data>
-  <data name="VmList_DeleteFailed" xml:space="preserve"><value>Failed to delete VM</value></data>
+  <data name="VmList_DeleteFailed" xml:space="preserve"><value>Cannot delete virtual machine “{0}”</value></data>
   <data name="VmList_EmptyHint" xml:space="preserve"><value>No VMs yet, click + in the top-left corner to add one!</value></data>
   <data name="VmList_DefaultGroup" xml:space="preserve"><value>New group {0}</value></data>
   <data name="VmList_DeleteVmTitle" xml:space="preserve"><value>Delete VM "{0}"?</value></data>
   <data name="Wizard_AutoLogonShell" xml:space="preserve"><value>Auto sign-in on first boot</value></data>
   <data name="Wizard_AutoLogonShellInfo" xml:space="preserve"><value>Sign in to Server Core and open a command-line session automatically after initial setup</value></data>
-  <data name="Wizard_EmptySlotPending" xml:space="preserve"><value>Answer ISO ejected. You can remove the auxiliary optical drive slot after the VM shuts down.</value></data>
+  <data name="Wizard_EmptySlotPending" xml:space="preserve"><value>The answer disc has been ejected. After the VM shuts down, you can remove the temporary DVD drive added during installation.</value></data>
   <data name="Wizard_CoreUnit" xml:space="preserve"><value>cores</value></data>
   <data name="Wizard_GbUnit" xml:space="preserve"><value>GB</value></data>
   <data name="Wizard_Amount" xml:space="preserve"><value>{0} {1}</value></data>
@@ -4387,7 +4459,7 @@ Check the underlying task and actual resources. Storage changes to this VM are p
     <value>Applied {1} for “{0}”</value>
   </data>
   <data name="Wizard_CreateInProgressCloseBlocked" xml:space="preserve"><value>Virtual machine creation is in progress. Please wait for it to finish before closing or switching views.</value></data>
-  <data name="Cpu_Cond_DynMemFoldTopology" xml:space="preserve"><value>When dynamic memory is enabled, Hyper-V folds virtual NUMA and socket topology into a single socket and single node</value></data>
+  <data name="Cpu_Cond_DynMemFoldTopology" xml:space="preserve"><value>With dynamic memory enabled, the VM sees one CPU socket and one NUMA node</value></data>
   <data name="Gpu_StateRequired" xml:space="preserve"><value>Only available when the VM is powered off or running</value></data>
   <data name="Cp_StateRequired" xml:space="preserve"><value>Checkpoints cannot be modified while the VM is in its current state</value></data>
   <data name="Host_Set_PathPartialFailed" xml:space="preserve"><value>Default VM path updated, but updating the default virtual hard disk path failed: {0}</value></data>
@@ -4399,48 +4471,6 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Storage_DiskChainConflict" xml:space="preserve"><value>A parent disk and its differencing disk cannot be attached to the same VM.</value></data>
   <data name="Storage_ParentConflict" xml:space="preserve"><value>Cannot add the differencing disk because its parent is already attached to this VM.</value></data>
   <data name="Storage_DiskAlreadyAttached" xml:space="preserve"><value>This disk is already attached to this virtual machine.</value></data>
-  <data name="Settings_AppSession" xml:space="preserve"><value>App session</value></data>
-  <data name="Console_AppSessionRunning" xml:space="preserve"><value>App session ready</value></data>
-  <data name="Console_AppSessionWaiting" xml:space="preserve"><value>Waiting for the app session…</value></data>
-  <data name="Console_AppSessionWaitingHint" xml:space="preserve"><value>Connected to the virtual machine. The selected app will open when the session is ready.</value></data>
-  <data name="Console_AppsAll" xml:space="preserve"><value>All apps</value></data>
-  <data name="Console_AppsInstalled" xml:space="preserve"><value>Installed</value></data>
-  <data name="Console_AppsBuiltIn" xml:space="preserve"><value>Built-in</value></data>
-  <data name="Console_AppsSystemTools" xml:space="preserve"><value>System tools</value></data>
-  <data name="Console_AppsScopeTip" xml:space="preserve"><value>Filter app category</value></data>
-  <data name="Console_AppsCategoryEmpty" xml:space="preserve"><value>No apps in this category</value></data>
-  <data name="Console_AppsSearch" xml:space="preserve"><value>Search apps</value></data>
-  <data name="Console_AppsRefresh" xml:space="preserve"><value>Refresh apps</value></data>
-  <data name="Console_AppsReading" xml:space="preserve"><value>Connecting…</value></data>
-  <data name="Console_AppsMissing" xml:space="preserve"><value>No matching apps</value></data>
-  <data name="Console_AppsNone" xml:space="preserve"><value>No apps found for this account</value></data>
-  <data name="Console_AppsFailed" xml:space="preserve"><value>Couldn’t load apps</value></data>
-  <data name="Console_AppsOpening" xml:space="preserve"><value>Opening {0}…</value></data>
-  <data name="Console_AppsQueued" xml:space="preserve"><value>{0} will open when the app session is ready</value></data>
-  <data name="Console_AppSessionSignIn" xml:space="preserve"><value>Couldn’t sign in to the virtual machine</value></data>
-  <data name="Console_AppSessionSignInHint" xml:space="preserve"><value>Check the username and password for the virtual machine and try again</value></data>
-  <data name="Console_AppSessionRetrySignIn" xml:space="preserve"><value>Sign in again</value></data>
-  <data name="Console_AppSessionPendingSignIn" xml:space="preserve"><value>Waiting for sign-in confirmation</value></data>
-  <data name="Console_AppSessionPendingHint" xml:space="preserve"><value>You can keep waiting or enter your credentials again. Switch to an enhanced session if you need to change your password or complete another sign-in step.</value></data>
-  <data name="Console_AppSessionInteractiveRequired" xml:space="preserve"><value>The virtual machine didn’t allow direct sign-in. The app didn’t open.</value></data>
-  <data name="Console_AppSessionSignInTimeout" xml:space="preserve"><value>The virtual machine didn’t confirm sign-in. App launch canceled.</value></data>
-  <data name="Console_AppSessionDelayed" xml:space="preserve"><value>Still waiting for the app session</value></data>
-  <data name="Console_AppSessionDelayedHint" xml:space="preserve"><value>The virtual machine is connected. You can keep waiting, switch to an enhanced session to check your sign-in status, or retry.</value></data>
-  <data name="Console_AppSessionEnded" xml:space="preserve"><value>App session ended</value></data>
-  <data name="Console_AppSessionHint" xml:space="preserve"><value>App windows appear directly on the host desktop. You can switch back to the full desktop above.</value></data>
-  <data name="Console_AppSessionOpenApps" xml:space="preserve"><value>All apps</value></data>
-  <data name="Console_AppSessionRestart" xml:space="preserve"><value>Restart app session</value></data>
-  <data name="Console_AppSessionChangeCreds" xml:space="preserve"><value>Change credentials</value></data>
-  <data name="Console_AppSessionForgetCreds" xml:space="preserve"><value>Forget credentials for this VM</value></data>
-  <data name="Console_AppSessionCredsForgotten" xml:space="preserve"><value>Saved credentials removed for this VM</value></data>
-  <data name="Console_AppSessionCredsForgetFailed" xml:space="preserve"><value>Couldn’t remove the saved credentials. Check Windows Credential Manager.</value></data>
-  <data name="Console_AppSessionCredTitle" xml:space="preserve"><value>Enter your credentials</value></data>
-  <data name="Console_AppSessionCredPrompt" xml:space="preserve"><value>Enter the username and password for the virtual machine “{0}”.</value></data>
-  <data name="Console_AppSessionPasswordRequired" xml:space="preserve"><value>Enter your virtual machine username and password.</value></data>
-  <data name="Console_AppSessionLaunchFailed" xml:space="preserve"><value>Could not start app session: {0}</value></data>
-  <data name="Console_AppSessionLaunchFailedGeneric" xml:space="preserve"><value>Couldn’t open the app. Please try again.</value></data>
-  <data name="Console_AppSessionExecDenied" xml:space="preserve"><value>The guest rejected launching RemoteApp (error {0}). Make sure unlisted RemoteApp programs are allowed in the guest.</value></data>
-  <data name="Console_AppSessionCredsSaveFailed" xml:space="preserve"><value>Could not save credentials. Launching for this session only.</value></data>
   <data name="Console_AppShortcutTip" xml:space="preserve"><value>Create shortcut</value></data>
   <data name="Console_AppShortcutDesktop" xml:space="preserve"><value>Add to desktop</value></data>
   <data name="Console_AppShortcutSaveAs" xml:space="preserve"><value>Add to…</value></data>
@@ -4448,7 +4478,6 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="Console_AppShortcutCreated" xml:space="preserve"><value>Shortcut created for “{0}”</value></data>
   <data name="Console_AppShortcutFailed" xml:space="preserve"><value>Couldn’t create the shortcut</value></data>
   <data name="Console_AppShortcutVmNotFound" xml:space="preserve"><value>The virtual machine could not be found.</value></data>
-  <data name="Console_AppShortcutNotReady" xml:space="preserve"><value>The virtual machine is not ready for app sessions. Make sure Enhanced Session Mode is available.</value></data>
   <data name="Console_OpenMainWindow" xml:space="preserve"><value>Open ExHyperV</value></data>
   <data name="GpuQuota_Title" xml:space="preserve"><value>GPU quota</value></data>
   <data name="GpuQuota_NeedInstall" xml:space="preserve"><value>Extension required</value></data>
@@ -4474,8 +4503,8 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="GpuQuota_RemoveButton" xml:space="preserve"><value>Remove quota</value></data>
   <data name="GpuQuota_ApplyStep" xml:space="preserve"><value>Apply GPU quota</value></data>
   <data name="GpuQuota_RemoveStep" xml:space="preserve"><value>Remove GPU quota</value></data>
-  <data name="GpuQuota_AppliedToast" xml:space="preserve"><value>Applied GPU quota</value></data>
-  <data name="GpuQuota_RemovedToast" xml:space="preserve"><value>Removed GPU quota</value></data>
+  <data name="GpuQuota_AppliedToast" xml:space="preserve"><value>Applied GPU quota for “{0}”</value></data>
+  <data name="GpuQuota_RemovedToast" xml:space="preserve"><value>Removed GPU quota for “{0}”</value></data>
   <data name="GpuQuota_MemoryTooltipDiscreteGb" xml:space="preserve"><value>{0} MiB (approx. {1}, {2}% of physical VRAM)</value></data>
   <data name="GpuQuota_MemoryTooltipDiscreteMb" xml:space="preserve"><value>{0} MiB ({1}% of physical VRAM)</value></data>
   <data name="GpuQuota_MemoryTooltipUmaGb" xml:space="preserve"><value>{0} MiB (approx. {1})</value></data>
@@ -4506,4 +4535,44 @@ Check the underlying task and actual resources. Storage changes to this VM are p
   <data name="GpuQuota_WindowsOnlyHelp" xml:space="preserve"><value>GPU quota only supports unencrypted Windows system partitions</value></data>
   <data name="GpuQuota_WindowsOnlyEmpty" xml:space="preserve"><value>Only unencrypted Windows partitions are supported</value></data>
   <data name="GpuQuota_NeedsVerification" xml:space="preserve"><value>Needs verification</value></data>
+  <data name="VmList_RemovedCleanup" xml:space="preserve"><value>Virtual machine “{0}” was removed, but some files could not be cleaned up</value></data>
+  <data name="Host_Iov_Title" xml:space="preserve">
+    <value>Enable PCIe Passthrough (IOV)</value>
+  </data>
+  <data name="Host_Iov_Restart" xml:space="preserve">
+    <value>Restart the host for this change to take effect</value>
+  </data>
+  <data name="Host_Iov_Native" xml:space="preserve">
+    <value>This host runs Windows Server with native IOV support.</value>
+  </data>
+  <data name="Host_Iov_Unsupported" xml:space="preserve">
+    <value>Not supported on this Windows version or architecture.</value>
+  </data>
+  <data name="Host_Iov_ReadFailed" xml:space="preserve">
+    <value>Could not read the IOV configuration</value>
+  </data>
+  <data name="Host_Iov_Label" xml:space="preserve">
+    <value>PCIe Passthrough (IOV)</value>
+  </data>
+  <data name="Host_Iov_Server" xml:space="preserve">
+    <value>Windows Server supports PCIe passthrough (IOV) natively</value>
+  </data>
+  <data name="Host_Iov_Pending" xml:space="preserve">
+    <value>Configured to enable PCIe passthrough after the host restarts</value>
+  </data>
+  <data name="Host_Iov_Registry" xml:space="preserve">
+    <value>PCIe passthrough (IOV) is enabled through the registry</value>
+  </data>
+  <data name="Host_Iov_Bcd" xml:space="preserve">
+    <value>PCIe passthrough (IOV) is enabled through the boot entry</value>
+  </data>
+  <data name="Host_Iov_Disabled" xml:space="preserve">
+    <value>PCIe passthrough (IOV) is off. Enable it in Settings → Advanced.</value>
+  </data>
+  <data name="Host_Iov_Unavailable" xml:space="preserve">
+    <value>This Windows version or architecture does not support PCIe passthrough (IOV)</value>
+  </data>
+  <data name="Host_Snapshot_OsCaption" xml:space="preserve">
+    <value>Windows 11 Pro for Workstations (Build 28000)</value>
+  </data>
 </root>

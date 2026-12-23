@@ -12,14 +12,13 @@ import {
 import {
   UNIFIED_VM_PATH_PRESETS,
   dispatchHostMutation,
-  getSchedulerLabel,
+  saveScheduler,
   hostRuntime,
   hostState,
+  toggleIov,
   isMacPoolDefault,
   isMacPoolDirty,
   normalizeMacForCompare,
-  openHostProductSwitchConfirmDialog,
-  resolveEffectiveServerProductSwitch,
   toggleSelectionKey,
   writePersistedUnifiedVmPath
 } from './state.js';
@@ -38,6 +37,15 @@ export function initHostPage(options = {}) {
   bindNoticeDetailsModal();
 
   page.addEventListener('keydown', e => {
+    if (e.target instanceof HTMLButtonElement && e.target.matches('[data-host-sched]')) {
+      const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+      if (step) {
+        e.preventDefault();
+        const cards = /** @type {HTMLButtonElement[]} */ ([...page.querySelectorAll('[data-host-sched]:enabled')]);
+        cards[(cards.indexOf(e.target) + step + cards.length) % cards.length]?.focus();
+        return;
+      }
+    }
     if (e.key === 'Escape' && hostState.topoInspector) {
       if (hostState.topoInspector.kind === 'switch' && hostState.topoInspector.switchId) {
         delete hostState.switchEditDrafts[hostState.topoInspector.switchId];
@@ -432,7 +440,7 @@ export function initHostPage(options = {}) {
             hostState.hyperVServiceState = 'pending-disable';
             hostState.hyperVEnabled = true;
           },
-          { severity: 'warning', text: t('已请求关闭虚拟机监控程序引导启动项，重启宿主机后生效') },
+          { severity: 'info', text: t('重启宿主机后，Hyper-V 将不再自动启动') },
           () => {
             hostState.hyperVServiceState = 'pending-disable';
           }
@@ -445,7 +453,7 @@ export function initHostPage(options = {}) {
             hostState.hyperVServiceState = 'pending-enable';
             hostState.hyperVEnabled = false;
           },
-          { severity: 'warning', text: t('已请求启用 Hyper-V，重启宿主机后生效') },
+          { severity: 'info', text: t('重启宿主机后将启用 Hyper-V') },
           () => {
             hostState.hyperVServiceState = 'pending-enable';
           }
@@ -458,7 +466,7 @@ export function initHostPage(options = {}) {
             hostState.hyperVServiceState = 'ready';
             hostState.hyperVEnabled = true;
           },
-          { severity: 'success', text: t('已启动 Hyper-V 管理服务，现已就绪') }
+          { severity: 'success', text: t('已启动 Hyper-V 管理服务') }
         );
       }
       return;
@@ -473,23 +481,7 @@ export function initHostPage(options = {}) {
     const schedBtn = /** @type {HTMLButtonElement | null} */ ((/** @type {Element} */ (e.target)).closest('[data-host-sched]'));
     if (schedBtn && !schedBtn.disabled && !hostState.policyBusy) {
       const next = schedBtn.getAttribute('data-host-sched') || 'Core';
-      if (hostState.saved.scheduler !== next) {
-        dispatchHostMutation(
-          'scheduler',
-          { type: next },
-          () => {
-            hostState.draft.scheduler = next;
-            hostState.saved.scheduler = next;
-          },
-          { severity: 'warning', text: tf('调度器已切换为“{0}”，需重启宿主机后生效', getSchedulerLabel(next, true)) },
-          () => {
-            hostState.draft.scheduler = next;
-            hostState.saved.scheduler = next;
-          }
-        );
-      } else {
-        renderHostPage();
-      }
+      saveScheduler(next);
       return;
     }
 
@@ -538,38 +530,24 @@ export function initHostPage(options = {}) {
     if (draftSw && !draftSw.classList.contains('disabled') && draftSw.getAttribute('aria-disabled') !== 'true' && !hostState.policyBusy) {
       const key = draftSw.getAttribute('data-host-draft-switch');
       if (key && key in hostState.draft) {
-        const curVal = key === 'serverProductTypeSpoof' ? resolveEffectiveServerProductSwitch() : hostState.draft[key];
-        if (curVal === null) return;
-        const next = !curVal;
-        const commitToggle = () => {
-          const notice =
-            key === 'serverProductTypeSpoof'
-              ? { severity: 'warning', text: t('已提交，需重启宿主机后生效') }
-              : key === 'nativeNvme'
-                ? { severity: 'warning', text: t('宿主机原生 NVMe 已更新，需重启宿主机后生效') }
-                : { severity: 'success', text: t('已应用') };
-          dispatchHostMutation(
-            key,
-            { enabled: next },
-            () => {
-              hostState.draft[key] = next;
-              hostState.saved[key] = next;
-              if (key === 'serverProductTypeSpoof') {
-                hostState.pendingProductSwitch = next !== Boolean(hostState.isWindowsServer)
-                  ? { isConfirmed: true, targetType: next ? 'ServerNT' : 'WinNT' }
-                  : null;
-              }
-            },
-            notice
-          );
-        };
-        if (key === 'serverProductTypeSpoof') {
-          void openHostProductSwitchConfirmDialog(next).then((confirmed) => {
-            if (confirmed) commitToggle();
-          });
+        if (key === 'iovEnabled') {
+          toggleIov();
           return;
         }
-        commitToggle();
+        const curVal = hostState.draft[key];
+        if (curVal === null) return;
+        const next = !curVal;
+        const notice = key === 'nativeNvme'
+          ? { severity: 'info', text: t('NVMe 驱动设置已更改，请重启宿主机生效') }
+          : key === 'multiPlaneOverlay'
+            ? { severity: 'info', text: t('多平面叠加设置已更改，请重启宿主机生效') }
+            : key === 'hardwareGpuScheduling'
+              ? { severity: 'info', text: t('硬件加速 GPU 计划设置已更改，请重启宿主机生效') }
+              : { severity: 'success', text: t('已应用') };
+        dispatchHostMutation(key, { enabled: next }, () => {
+          hostState.draft[key] = next;
+          hostState.saved[key] = next;
+        }, notice);
       }
       return;
     }

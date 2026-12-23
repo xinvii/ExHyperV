@@ -44,10 +44,10 @@ public sealed partial class VmCheckpointSettingsView : UserControl
     private readonly StackPanel bottomControls = new()
     {
         Orientation = Orientation.Horizontal,
-        Spacing = 10,
+        Spacing = 8,
         HorizontalAlignment = HorizontalAlignment.Right,
         VerticalAlignment = VerticalAlignment.Bottom,
-        Margin = new Thickness(0, 0, 14, 14)
+        Margin = new Thickness(0, 0, 12, 12)
     };
     private readonly Border enabledToggleHost = new()
     {
@@ -79,7 +79,7 @@ public sealed partial class VmCheckpointSettingsView : UserControl
         Width = 34,
         Height = 34,
         Padding = new Thickness(0),
-        CornerRadius = new CornerRadius(6),
+        CornerRadius = new CornerRadius(4),
         VerticalAlignment = VerticalAlignment.Center
     };
     private readonly FontIcon fullscreenIcon = new()
@@ -91,6 +91,7 @@ public sealed partial class VmCheckpointSettingsView : UserControl
 
     private IDashboardFeedbackHost? feedbackHost;
     private FloatingNoticeBanner? standaloneNotice;
+    private Button? retryButton;
     private readonly Dictionary<string, Point> positions = [];
     private readonly Dictionary<string, (Border Card, Button Host, bool IsCurrent, bool IsHistoricalDiskMounted)> cardVisuals = [];
     private List<CheckpointNode> nodes = [];
@@ -262,6 +263,8 @@ public sealed partial class VmCheckpointSettingsView : UserControl
         busy = true;
         IsEnabled = false;
         BusyChanged?.Invoke(true);
+        if (retryButton != null) layout.Children.Remove(retryButton);
+        retryButton = null;
         standaloneNotice?.Hide();
         feedbackHost?.ClearSettingsNotice();
         try { await action(); }
@@ -379,20 +382,27 @@ public sealed partial class VmCheckpointSettingsView : UserControl
         }
     }
 
-    private static List<CheckpointNode> NormalizeCheckpointNodes(List<CheckpointNode> rawNodes)
+    internal static List<CheckpointNode> NormalizeCheckpointNodes(List<CheckpointNode> rawNodes)
     {
         var list = rawNodes;
-        if (!list.Any(node => node.NodeType == CheckpointNodeType.Snapshot))
+        var origin = list.FirstOrDefault(node => node.NodeType == CheckpointNodeType.Origin);
+        if (origin == null) return list;
+
+        bool hasSnapshot = list.Any(node => node.NodeType == CheckpointNodeType.Snapshot);
+        if (!hasSnapshot)
         {
-            var origin = list.FirstOrDefault(node => node.NodeType == CheckpointNodeType.Origin);
             var current = list.FirstOrDefault(node => node.NodeType == CheckpointNodeType.Current);
-            if (origin != null && current != null)
-            {
+            if (current != null)
                 current.CreatedDate = origin.CreatedDate;
-                current.ParentId = null;
-                list.Remove(origin);
-            }
         }
+
+        foreach (var node in list)
+        {
+            if (string.Equals(node.ParentId, origin.Id, StringComparison.OrdinalIgnoreCase))
+                node.ParentId = null;
+        }
+
+        list.Remove(origin);
         return list;
     }
 
@@ -601,7 +611,7 @@ public sealed partial class VmCheckpointSettingsView : UserControl
         node = selected;
         if (action == "Cp_Restore" ? !CanApplySnapshotInState : !CanMutateSnapshotInState)
         {
-            ShowError(StateBlockedTooltip);
+            ShowError(StateBlockedTooltip, severity: InfoBarSeverity.Warning);
             return;
         }
         if (action == "Cp_Merge" && !AppBackend.Current.Settings.CanMergeHistoricalNode(node, nodes)) return;
@@ -628,6 +638,11 @@ public sealed partial class VmCheckpointSettingsView : UserControl
                 : L10n.Format("Cp_MergeConfirmBody", node.Name, parent.Name);
             if (!await ConfirmAsync(L10n.Get(action), body, L10n.Get("Cp_MenuMerge"))) return;
         }
+        else if (action == "Cp_Restore")
+        {
+            string body = L10n.Format("Cp_RestoreConfirmBody", node.Name);
+            if (!await ConfirmAsync(L10n.Get(action), body, L10n.Get("Cp_MenuApply"))) return;
+        }
 
         if (action is "Cp_Delete" or "Cp_Merge")
         {
@@ -635,13 +650,13 @@ public sealed partial class VmCheckpointSettingsView : UserControl
             if (stopped) return;
             if (selected?.Id != node.Id || !affected.Select(n => n.Id).ToHashSet().SetEquals(Descendants(nodes, node.Id).Select(n => n.Id)))
             {
-                ShowError(L10n.Get("Cp_Changed"));
+                ShowError(L10n.Get("Cp_Changed"), severity: InfoBarSeverity.Warning);
                 return;
             }
             node = selected;
             if (action == "Cp_Merge" && !AppBackend.Current.Settings.CanMergeHistoricalNode(node, nodes))
             {
-                ShowError(L10n.Get("Cp_Changed"));
+                ShowError(L10n.Get("Cp_Changed"), severity: InfoBarSeverity.Warning);
                 return;
             }
         }
@@ -669,7 +684,7 @@ public sealed partial class VmCheckpointSettingsView : UserControl
         CloseRenameEditor();
         var editor = renameEditor = new Border
         {
-            Padding = new Thickness(6), CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(6), CornerRadius = new CornerRadius(4),
             Background = Brush("LayerFillColorDefaultBrush"),
             Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { input, save, cancel } }
         };
@@ -712,13 +727,17 @@ public sealed partial class VmCheckpointSettingsView : UserControl
         positions.Clear();
         cardVisuals.Clear();
 
-        var children = nodes.Where(n => n.ParentId != null)
-            .GroupBy(n => n.ParentId!)
-            .ToDictionary(g => g.Key, g => g.OrderBy(n => n.CreatedDate).ToList());
-        var root = nodes.FirstOrDefault(n => string.IsNullOrEmpty(n.ParentId)) ?? nodes.FirstOrDefault();
-        if (root == null) return;
+        if (nodes.Count == 0) return;
 
-        var byId = nodes.ToDictionary(n => n.Id, n => n);
+        var byId = nodes.ToDictionary(n => n.Id, n => n, StringComparer.OrdinalIgnoreCase);
+        var children = nodes.Where(n => !string.IsNullOrEmpty(n.ParentId) && byId.ContainsKey(n.ParentId))
+            .GroupBy(n => n.ParentId!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.OrderBy(n => n.CreatedDate).ToList(), StringComparer.OrdinalIgnoreCase);
+        var roots = nodes.Where(n => string.IsNullOrEmpty(n.ParentId) || !byId.ContainsKey(n.ParentId))
+            .OrderBy(n => n.CreatedDate)
+            .ToList();
+        if (roots.Count == 0) throw new InvalidOperationException(L10n.Get("Cp_CyclicTree"));
+
         var currentNode = nodes.FirstOrDefault(n => n.NodeType == CheckpointNodeType.Current);
         var activeChainIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var cursor = currentNode;
@@ -728,25 +747,49 @@ public sealed partial class VmCheckpointSettingsView : UserControl
             cursor = cursor.ParentId != null && byId.TryGetValue(cursor.ParentId, out var p) ? p : null;
         }
 
-        var leaves = new Dictionary<string, int>();
-        var visiting = new HashSet<string>();
+        var leaves = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int Count(CheckpointNode node)
         {
             if (!visiting.Add(node.Id)) throw new InvalidOperationException(L10n.Get("Cp_CyclicTree"));
+            if (leaves.TryGetValue(node.Id, out var cached))
+            {
+                visiting.Remove(node.Id);
+                return cached;
+            }
             var count = children.TryGetValue(node.Id, out var list) && list.Count > 0 ? list.Sum(Count) : 1;
             visiting.Remove(node.Id);
             return leaves[node.Id] = count;
         }
-        var total = Count(root);
+        int total = 0;
+        foreach (var r in roots) total += Count(r);
+        if (leaves.Count < nodes.Count)
+        {
+            foreach (var n in nodes)
+            {
+                if (!leaves.ContainsKey(n.Id))
+                {
+                    total += Count(n);
+                    roots.Add(n);
+                }
+            }
+        }
         int Depth(CheckpointNode node) => children.TryGetValue(node.Id, out var list) && list.Count > 0 ? 1 + list.Max(Depth) : 0;
+        int maxDepth = roots.Max(Depth);
 
-        double spanY = total * PitchY;
-        canvas.Width = Math.Max(1200, Depth(root) * PitchX + 360);
+        double spanY = Math.Max(1, total) * PitchY;
+        canvas.Width = Math.Max(1200, maxDepth * PitchX + 360);
         canvas.Height = Math.Max(680, spanY + 240);
 
         double startX = 140;
         double topY = (canvas.Height - spanY) / 2;
-        Draw(root, startX, topY, topY + spanY);
+        double rootOffset = topY;
+        foreach (var r in roots)
+        {
+            double sector = leaves[r.Id] * spanY / Math.Max(1, total);
+            Draw(r, startX, rootOffset, rootOffset + sector);
+            rootOffset += sector;
+        }
 
         if (positions.TryGetValue(CheckpointNode.CurrentId, out var currentPos))
             foreach (var node in nodes.Where(n => n.IsHistoricalDiskMounted))
@@ -1359,9 +1402,9 @@ public sealed partial class VmCheckpointSettingsView : UserControl
         return bitmap;
     }
 
-    private void ShowError(AppPresentedError presented) => ShowError(presented.Summary, presented.Detail);
+    private void ShowError(AppPresentedError presented) => ShowError(presented.Summary, presented.Detail, NoticePolicy.Failure(presented));
 
-    private void ShowError(string error, string? detail = null)
+    private void ShowError(string error, string? detail = null, InfoBarSeverity severity = InfoBarSeverity.Error)
     {
         string summary = string.IsNullOrWhiteSpace(error)
             ? L10n.Get("Cp_ReadWriteFailed")
@@ -1374,20 +1417,24 @@ public sealed partial class VmCheckpointSettingsView : UserControl
             if (!stopFailures.Contains(summary)) stopFailures.Add(summary);
             return;
         }
-        Button? retryButton = null;
+        if (retryButton != null) layout.Children.Remove(retryButton);
+        retryButton = null;
         if (!stateAvailable)
         {
             retryButton = new Button { Content = L10n.Get("Common_ReadAgain"), Padding = new Thickness(10, 4, 10, 4), FontSize = 12.5 };
+            retryButton.HorizontalAlignment = HorizontalAlignment.Center;
+            retryButton.VerticalAlignment = VerticalAlignment.Center;
+            layout.Children.Add(retryButton);
             retryButton.Click += (_, _) => operation = RunAsync(() => LoadAsync(selected?.Id));
         }
         if (feedbackHost != null)
         {
-            feedbackHost.ShowSettingsNotice(summary, InfoBarSeverity.Error, retryButton, fullDetail);
+            feedbackHost.ShowSettingsNotice(summary, severity, fullDetail);
             return;
         }
         standaloneNotice ??= new FloatingNoticeBanner();
         if (!layout.Children.Contains(standaloneNotice)) layout.Children.Add(standaloneNotice);
-        standaloneNotice.Show(summary, InfoBarSeverity.Error, retryButton, fullDetail);
+        standaloneNotice.Show(summary, severity, fullDetail);
     }
 
     private static Brush Brush(string key) => ThemeHelper.ResourceBrush(key);

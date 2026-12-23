@@ -32,7 +32,7 @@ const FIELD_META = {
     max: 100,
     unit: '%',
     runtime: true,
-    descZh: tk('限制虚拟机最多能占用的宿主机 CPU 比例，避免把整台电脑拖卡'),
+    descZh: tk('限制这台虚拟机可使用的 CPU 资源比例'),
     descEn: 'Maximum processor capacity set for the VM.'
   },
   RelativeWeight: {
@@ -130,9 +130,12 @@ function escapeComputeHtml(text = '') {
     .replace(/'/g, '&#39;');
 }
 
-function resolveComputeFieldLock(key, vm, vmDetail = null) {
+function resolveComputeFieldLock(key, vm, vmDetail = null, isRootScheduler = false) {
   const m = FIELD_META[key];
   if (!m) return { disabled: false, reason: '', tone: 'action' };
+  if (isRootScheduler && (key === 'Reservation' || key === 'Limit' || key === 'RelativeWeight')) {
+    return { disabled: true, reason: '', tone: 'hard' };
+  }
   const cond = getVmFieldCondition(vm, vmDetail, `Processor.${key}`, () => {
     if (!m.runtime) {
       if (!isVmPoweredOff(vm)) {
@@ -141,7 +144,7 @@ function resolveComputeFieldLock(key, vm, vmDetail = null) {
       return { canModify: true, reason: '' };
     }
     if (!isVmPoweredOffOrRunning(vm)) {
-      return { canModify: false, reason: t('仅在虚拟机已关机或正在运行时可修改此项') };
+      return { canModify: false, reason: t('虚拟机处于关机或运行状态时才能修改此项') };
     }
     return { canModify: true, reason: '' };
   });
@@ -339,11 +342,11 @@ function renderActionCircles(dirty, isEn, actionMode = 'winui-rect') {
   `;
 }
 
-function renderOriginalVariant(store, vm, isEn, isSaving = false, vmDetail = null) {
+function renderOriginalVariant(store, vm, isEn, isSaving = false, vmDetail = null, isRootScheduler = false) {
   const cards = KEYS.map((key) => {
     const m = FIELD_META[key];
     const val = store.draft[key];
-    const lock = resolveComputeFieldLock(key, vm, vmDetail);
+    const lock = resolveComputeFieldLock(key, vm, vmDetail, isRootScheduler);
     const disabled = lock.disabled || isSaving;
     const titleAttr = lock.reason ? `title="${escapeComputeHtml(lock.reason)}"` : '';
     return `
@@ -369,14 +372,14 @@ function renderOriginalVariant(store, vm, isEn, isSaving = false, vmDetail = nul
   `;
 }
 
-function renderEnergyGridVariant(store, flags, vm, isEn, variant, thumbStyle, actionMode, isSaving = false, vmDetail = null) {
+function renderEnergyGridVariant(store, flags, vm, isEn, variant, thumbStyle, actionMode, isSaving = false, vmDetail = null, isRootScheduler = false) {
   const topRight = Boolean(flags.valTopRight);
 
   const cards = KEYS.map((key) => {
     const m = FIELD_META[key];
     const val = store.draft[key];
     const isDirty = val !== store.saved[key];
-    const lock = resolveComputeFieldLock(key, vm, vmDetail);
+    const lock = resolveComputeFieldLock(key, vm, vmDetail, isRootScheduler);
     const disabled = lock.disabled || isSaving;
     const titleAttr = lock.reason ? `title="${escapeComputeHtml(lock.reason)}"` : '';
 
@@ -482,7 +485,8 @@ function patchLiveIndicators(host, store, isEn, hittingKey = null, isSaving = fa
 }
 
 export function renderComputeSection(host, opts) {
-  const { state, vm, vmDetail = null, getVm, processorFields, onApplied, showNotice, onLayoutNeeded, setPageTabsTrailingAction } = opts;
+  const { state, vm, vmDetail = null, runningScheduler = null, getVm, processorFields, onApplied, showNotice, onLayoutNeeded, setPageTabsTrailingAction } = opts;
+  const isRootScheduler = String(runningScheduler || '').toLowerCase() === 'root';
   HOST_THREADS = Math.max(1, Number(state?.hostLogicalCores || 12), Number(vm?.cores || 1));
   FIELD_META.Count.max = HOST_THREADS;
   const store = getVmStore(state, vm);
@@ -504,9 +508,9 @@ export function renderComputeSection(host, opts) {
   const dirty = KEYS.some((k) => store.draft[k] !== store.saved[k]);
 
   if (variant === 'original') {
-    host.innerHTML = renderOriginalVariant(store, vm, isEn, isSaving, vmDetail);
+    host.innerHTML = renderOriginalVariant(store, vm, isEn, isSaving, vmDetail, isRootScheduler);
   } else {
-    host.innerHTML = renderEnergyGridVariant(store, flags, vm, isEn, variant, thumbStyle, actionMode, isSaving, vmDetail);
+    host.innerHTML = renderEnergyGridVariant(store, flags, vm, isEn, variant, thumbStyle, actionMode, isSaving, vmDetail, isRootScheduler);
   }
 
   if (typeof setPageTabsTrailingAction === 'function') {
@@ -519,7 +523,7 @@ export function renderComputeSection(host, opts) {
   // Bind custom WinUI3-style Energy Bar + Rectangular Thumb pointer drag
   host.querySelectorAll('[data-custom-slider]').forEach((sliderEl) => {
     const key = sliderEl.getAttribute('data-custom-slider');
-    const disabled = resolveComputeFieldLock(key, vm, vmDetail).disabled || isSaving;
+    const disabled = resolveComputeFieldLock(key, vm, vmDetail, isRootScheduler).disabled || isSaving;
     if (disabled) return;
 
     const thumbEl = sliderEl.querySelector('.winui-energy-thumb');
@@ -597,7 +601,7 @@ export function renderComputeSection(host, opts) {
   host.querySelectorAll('[data-compute-input]').forEach((inp) => {
     inp.addEventListener('input', () => {
       const key = inp.getAttribute('data-compute-input');
-      if (resolveComputeFieldLock(key, vm, vmDetail).disabled || state?.computeSavingByVm?.[targetVmId]) return;
+      if (resolveComputeFieldLock(key, vm, vmDetail, isRootScheduler).disabled || state?.computeSavingByVm?.[targetVmId]) return;
       const m = FIELD_META[key];
       if (!inp.classList.contains('proc-stepper-input')) {
         inp.style.width = `${Math.max(1.5, (inp.value || '').length + 0.4)}ch`;
@@ -623,7 +627,7 @@ export function renderComputeSection(host, opts) {
     });
     inp.addEventListener('blur', () => {
       const key = inp.getAttribute('data-compute-input');
-      if (resolveComputeFieldLock(key, vm, vmDetail).disabled || state?.computeSavingByVm?.[targetVmId]) return;
+      if (resolveComputeFieldLock(key, vm, vmDetail, isRootScheduler).disabled || state?.computeSavingByVm?.[targetVmId]) return;
       const m = FIELD_META[key];
       if (key === 'Reservation' || key === 'Limit') return;
       store.draft[key] = clampInt(inp.value, m.min, m.max, store.draft[key]);
@@ -634,7 +638,7 @@ export function renderComputeSection(host, opts) {
   // Weight tier buttons (when weightPresetMode is enabled)
   host.querySelectorAll('[data-weight-tier]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      if (btn.disabled || resolveComputeFieldLock('RelativeWeight', vm, vmDetail).disabled || state?.computeSavingByVm?.[targetVmId]) return;
+      if (btn.disabled || resolveComputeFieldLock('RelativeWeight', vm, vmDetail, isRootScheduler).disabled || state?.computeSavingByVm?.[targetVmId]) return;
       const nextVal = Number(btn.getAttribute('data-weight-tier'));
       if (Number.isNaN(nextVal)) return;
       store.draft.RelativeWeight = nextVal;
@@ -648,7 +652,7 @@ export function renderComputeSection(host, opts) {
       const key = btn.getAttribute('data-compute-step');
       const dir = Number(btn.getAttribute('data-dir'));
       const m = FIELD_META[key];
-      if (btn.disabled || resolveComputeFieldLock(key, vm, vmDetail).disabled || state?.computeSavingByVm?.[targetVmId]) return;
+      if (btn.disabled || resolveComputeFieldLock(key, vm, vmDetail, isRootScheduler).disabled || state?.computeSavingByVm?.[targetVmId]) return;
       const step = key === 'RelativeWeight' ? 25 : key === 'Count' ? 1 : 5;
       const effectiveStep = variant === 'original' ? 1 : step;
       const stepped = store.draft[key] + dir * effectiveStep;
@@ -674,18 +678,18 @@ export function renderComputeSection(host, opts) {
   applyBtnEl?.addEventListener('click', () => {
     if (applyBtnEl.disabled || (targetVmId && state?.computeSavingByVm?.[targetVmId])) return;
     if (store.draft.Count !== store.saved.Count && !isVmPoweredOff(vm)) {
-      showNotice?.(t('请先关闭虚拟机再应用核心数更改'), 'error');
+      showNotice?.(t('请先关闭虚拟机，再更改 CPU 核心数'), 'warning');
       return;
     }
     const changedKeys = KEYS.filter((k) => store.draft[k] !== store.saved[k]);
     if (changedKeys.length === 0) return;
     const hasRuntimeChange = changedKeys.some((k) => FIELD_META[k]?.runtime);
     if (hasRuntimeChange && !isVmPoweredOffOrRunning(vm)) {
-      showNotice?.(t('仅在虚拟机已关机或正在运行时可修改此项'), 'error');
+      showNotice?.(t('虚拟机处于关机或运行状态时才能修改此项'), 'warning');
       return;
     }
     if (store.draft.Reservation > store.draft.Limit) {
-      showNotice?.(tf('CPU 预留比例（{0}%）不能高于限制比例（{1}%）', store.draft.Reservation, store.draft.Limit), 'error');
+      showNotice?.(tf('CPU 预留比例（{0}%）不能超过上限（{1}%）', store.draft.Reservation, store.draft.Limit), 'warning');
       return;
     }
 
@@ -739,7 +743,7 @@ export function renderComputeSection(host, opts) {
       if (targetVmId) delete savingMap[targetVmId];
       rollback();
       if (!syncErr?._noticeShown) {
-        showNotice?.(syncErr || t('保存处理器配置失败'), 'error');
+        showNotice?.(syncErr || t('保存 CPU 设置失败'), 'error');
       }
       return;
     }
@@ -768,7 +772,7 @@ export function renderComputeSection(host, opts) {
           if (targetVmId) delete savingMap[targetVmId];
           rollback();
           if (!err?._noticeShown) {
-            showNotice?.(err || t('保存处理器配置失败'), 'error');
+            showNotice?.(err || t('保存 CPU 设置失败'), 'error');
           }
         }
       );

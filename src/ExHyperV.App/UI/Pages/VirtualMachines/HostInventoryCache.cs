@@ -8,7 +8,10 @@ using ExHyperV.Services;
 namespace ExHyperV.App.UI.Pages.VirtualMachines;
 
 internal sealed record PcieInventory(PcieHostInfo Host, IReadOnlyDictionary<Guid, VmState> Owners,
-    IReadOnlyDictionary<string, string?> BlockedControllers);
+    IReadOnlyDictionary<string, string?> BlockedControllers)
+{
+    internal const string SpecialDiskMarker = "\u200BSpecialDisk";
+}
 
 internal sealed class HostInventoryCache
 {
@@ -21,6 +24,22 @@ internal sealed class HostInventoryCache
         internal QueryCacheEntry<IReadOnlyDictionary<Guid, string>> Switches { get; } = new(readSwitches, clock);
         internal QueryCacheEntry<IReadOnlyDictionary<Guid, uint>> SwitchIovCapacities { get; } = new(readSwitchIovCapacities, clock);
     }
+
+    private sealed class ComputeInventory(IHyperVBackend backend)
+    {
+        private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
+        internal readonly QueryCacheEntry<VmProcessorService.HostCapabilities> Capabilities =
+            new(() => CacheRead.DataAsync(backend.Settings.GetHostCapabilitiesAsync()), TimeProvider.System, Lifetime);
+        internal readonly QueryCacheEntry<IReadOnlyList<HostAffinityProcessor>> Processors =
+            new(() => CacheRead.DataAsync(backend.Host.GetAffinityProcessorsAsync()), TimeProvider.System, Lifetime);
+    }
+
+    private readonly ConditionalWeakTable<IHyperVBackend, ComputeInventory> compute = new();
+    private ComputeInventory Compute => compute.GetValue(AppBackend.Current, static backend => new(backend));
+    public Task<VmProcessorService.HostCapabilities> GetCapabilitiesAsync(CancellationToken token) =>
+        Compute.Capabilities.GetAsync(false, token);
+    public Task<IReadOnlyList<HostAffinityProcessor>> GetProcessorsAsync(CancellationToken token) =>
+        Compute.Processors.GetAsync(false, token);
 
     private readonly ConditionalWeakTable<IHyperVBackend, Entries> entries = new();
     private readonly Entries? fixedEntries;
@@ -95,6 +114,7 @@ internal sealed class HostInventoryCache
         {
             if (!result.HasData) blocked[id] = CoreMessageResolver.PresentError(result).Summary;
             else if (result.Data.Any(d => d.IsBoot || d.IsSystem)) blocked[id] = null;
+            else if (result.Data.Any(d => d.HasSpecialFiles)) blocked[id] = PcieInventory.SpecialDiskMarker;
         }
         return new(host, owners, blocked);
     }

@@ -32,4 +32,11 @@ internal interface IExtensionBackend : IDisposable
     Task<VmPartitionScanResult> ScanVmPartitionsForGpuQuotaAsync(Guid vmId, CancellationToken token);
     Task<BackendResult<GpuQuotaExecutionResult>> ApplyGpuQuotaAsync(Guid vmId, string? partitionId, IReadOnlyList<GpuQuotaItem> quotas, CancellationToken token);
     Task<BackendResult<GpuQuotaExecutionResult>> RemoveGpuQuotaAsync(Guid vmId, string? partitionId, CancellationToken token);
+    Task<BackendResult<GpuCountersExecutionResult>> ApplyGpuCountersAsync(Guid vmId, string? partitionId, CancellationToken token);
+    Task<BackendResult<GpuCountersExecutionResult>> RemoveGpuCountersAsync(Guid vmId, string? partitionId, CancellationToken token);
+    Task<BackendResult<GpuCountersExecutionResult>> InspectGpuCountersAsync(Guid vmId, string? partitionId, CancellationToken token);
+    bool HasConsoleGuestToolsIso { get; }
+    Task<BackendResult<ConsoleGuestToolsStatus>> GetConsoleGuestToolsStatusAsync(Guid vmId, CancellationToken token);
+    Task<BackendResult> MountConsoleGuestToolsIsoAsync(Guid vmId, CancellationToken token);
+    Task<BackendResult> EjectConsoleGuestToolsIsoAsync(Guid vmId, CancellationToken token);
 }

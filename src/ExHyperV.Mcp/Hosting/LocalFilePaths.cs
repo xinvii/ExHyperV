@@ -44,12 +44,13 @@ internal static class LocalFilePaths
             || full.StartsWith(Path.EndsInDirectorySeparator(root) ? root : root + '\\', comparison);
     }
 
-    internal static IsoSource OpenIsoSource(string path, IReadOnlyList<string>? roots)
+    internal static IsoSource OpenIsoSource(string path, IReadOnlyList<string>? roots, bool destinationDirectory = false)
     {
         string full = Path.TrimEndingDirectorySeparator(NormalizeIsoSource(path, roots));
-        var source = OpenIsoPath(full);
+        var source = OpenIsoPath(full, destinationDirectory);
         try
         {
+            if (destinationDirectory && !source.IsDirectory) throw new DirectoryNotFoundException();
             if (roots is null || roots.Count == 0) return source;
             foreach (string root in roots.Select(Path.GetFullPath).Where(root => IsWithinRoot(full, root, StringComparison.OrdinalIgnoreCase)))
             {
@@ -65,7 +66,7 @@ internal static class LocalFilePaths
         }
     }
 
-    private static IsoSource OpenIsoPath(string full)
+    private static IsoSource OpenIsoPath(string full, bool destinationDirectory = false)
     {
         var components = new Stack<string>();
         for (string? component = full; component is not null; component = Path.GetDirectoryName(component))
@@ -75,7 +76,8 @@ internal static class LocalFilePaths
         try
         {
             foreach (string component in components)
-                parent = IsoSource.Open(component, parent, ownParent: true, skipReparsePoint: false)!;
+                parent = IsoSource.Open(component, parent, ownParent: true, skipReparsePoint: false,
+                    allowWrites: destinationDirectory && component == full)!;
             return parent!;
         }
         catch
@@ -105,10 +107,11 @@ internal static class LocalFilePaths
         internal string Path { get; }
         internal bool IsDirectory { get; }
 
-        internal static IsoSource? Open(string path, IsoSource? parent, bool ownParent, bool skipReparsePoint)
+        internal static IsoSource? Open(string path, IsoSource? parent, bool ownParent, bool skipReparsePoint, bool allowWrites = false)
         {
             // Keep directory handles open without delete sharing to block renames during traversal.
-            SafeFileHandle? handle = CreateFileW(@"\\?\" + path, GenericRead, FileShare.Read, 0, FileMode.Open, OpenReparsePoint | BackupSemantics, 0);
+            SafeFileHandle? handle = CreateFileW(@"\\?\" + path, GenericRead, allowWrites ? FileShare.ReadWrite : FileShare.Read,
+                0, FileMode.Open, OpenReparsePoint | BackupSemantics, 0);
             try
             {
                 if (handle.IsInvalid)
@@ -343,14 +346,6 @@ internal static class LocalFilePaths
                         SwitchMappings = importOpts.SwitchMappings
                     };
 
-            case GpuLinuxBundleSelection linuxBundle
-                when linuxBundle.Source == GpuLinuxBundleSource.LocalFile || !string.IsNullOrWhiteSpace(linuxBundle.LocalBundlePath):
-                string bundlePath = linuxBundle.LocalBundlePath ?? string.Empty;
-                return linuxBundle with
-                {
-                    LocalBundlePath = hasSandbox ? ValidateIsoSource(bundlePath, allowedIsoRoots) : Normalize(bundlePath)
-                };
-
             default:
                 return decoded;
         }
@@ -415,7 +410,6 @@ internal static class LocalFilePaths
     private static bool IsRequiredLocalPath(Type? owner, string method, string? paramName) =>
         (owner == typeof(WindowsInstallationMedia) && method == nameof(WindowsInstallationMedia.ProbeAsync) && paramName == "isoPath")
         || (owner == typeof(WindowsUnattendedInstallService) && paramName == "isoPath")
-        || (owner == typeof(VmGpuService) && method == nameof(VmGpuService.InspectLinuxGpuPvBundleAsync) && paramName == "bundlePath")
         || (owner == typeof(ExHyperV.Vmcx.VmcxDocument) && method == nameof(ExHyperV.Vmcx.VmcxDocument.Read))
         || (owner == typeof(HostDiskService) && method is nameof(HostDiskService.MountDiskImageAsync)
             or nameof(HostDiskService.MountVhdxAsync)
@@ -424,7 +418,8 @@ internal static class LocalFilePaths
         || (owner == typeof(HyperVHostSettingsService) && method == nameof(HyperVHostSettingsService.SetDefaultVirtualMachinePathAsync))
         || (owner == typeof(VmStorageService) && (method == nameof(VmStorageService.InspectDifferencingChainAsync) && paramName == "diskPath"
             || method == nameof(VmStorageService.CompactDiskAsync) && paramName == "vhdPath"
-            || method is nameof(VmStorageService.ReconnectParentDiskAsync)
+            || method is nameof(VmStorageService.CreateDifferencingDiskAsync)
+                or nameof(VmStorageService.ReconnectParentDiskAsync)
                 or nameof(VmStorageService.ExportDifferencingDiskAsync)
                 or nameof(VmStorageService.MergeDifferencingDiskAsync)))
         || (owner == typeof(IsoBuilderService) && method == nameof(IsoBuilderService.BuildUdfIso)

@@ -9,6 +9,61 @@ namespace ExHyperV.Core.Tests;
 public sealed class HyperVDiagnosticsTests
 {
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    [DataRow(null)]
+    public void LegacyArm64DoesNotCallWhp(bool? present)
+    {
+        int calls = 0;
+        var result = HypervisorPlatformInfo.Read(false,
+            () => throw new AssertFailedException("WHP is unavailable"),
+            () => { calls++; return present; });
+        Assert.AreEqual(1, calls);
+        Assert.AreEqual(present, result);
+    }
+
+    [TestMethod]
+    public void NativeWhpResultTakesPriorityOverGuestPresence()
+    {
+        Assert.AreEqual(false, HypervisorPlatformInfo.Read(true, () => (0, 4, 0), () => true));
+        Assert.IsNull(HypervisorPlatformInfo.Read(true, () => (-1, 0, 0), () => true));
+    }
+
+    [TestMethod]
+    [DataRow(true, HyperVCheckStage.Vmms)]
+    [DataRow(false, HyperVCheckStage.Hypervisor)]
+    public async Task LegacyArm64ChecksForEnablePathWithoutChangingRuntimeState(bool present, HyperVCheckStage stage)
+    {
+        var backend = new DiagnosticsBackend
+        {
+            Hypervisor = () => Task.FromResult<bool?>(present),
+            Service = () => Task.FromResult<VmmsServiceInfo?>(null)
+        };
+        var status = await HyperVEnvironmentInspector.GetAsync(backend, TimeSpan.FromSeconds(1));
+        Assert.IsFalse(status.IsReady);
+        Assert.AreEqual(stage, status.FirstIssue!.Stage);
+        Assert.AreEqual(0, backend.WmiReads);
+        Assert.AreSame(status, await HyperVEnvironmentInspector.CheckEnableSupportAsync(status, () => Task.FromResult<string?>(null)));
+        var missing = await HyperVEnvironmentInspector.CheckEnableSupportAsync(status, () => Task.FromResult<string?>("Feature absent"));
+        Assert.AreEqual(ApiErrorKind.Unsupported, missing.FirstIssue!.Failure!.Kind);
+        Assert.AreEqual(status.FirstIssue.DiagnosticKind, missing.FirstIssue.DiagnosticKind);
+        Assert.AreEqual(status.IsInstalled, missing.IsInstalled);
+        Assert.AreEqual("Feature absent", missing.StatusText);
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow(true)]
+    public async Task UnknownOrReadyDoesNotProbeOptionalFeatures(bool? present)
+    {
+        var backend = new DiagnosticsBackend { Hypervisor = () => Task.FromResult(present) };
+        var status = await HyperVEnvironmentInspector.GetAsync(backend, TimeSpan.FromSeconds(1));
+        int probes = 0;
+        await HyperVEnvironmentInspector.CheckEnableSupportAsync(status, () => { probes++; return Task.FromResult<string?>(null); });
+        Assert.AreEqual(0, probes);
+    }
+
+    [TestMethod]
     [DataRow(false, HyperVCheckState.NotReady)]
     [DataRow(null, HyperVCheckState.Unknown)]
     public async Task FirstIssueStopsLaterQueries(bool? active, HyperVCheckState expected)
@@ -154,6 +209,54 @@ public sealed class HyperVDiagnosticsTests
         Assert.AreEqual(ApiErrorKind.InvalidState, result.ErrorKind);
         Assert.AreEqual(0, backend.BootWrites);
         Assert.IsFalse(result.RequiresRestart);
+    }
+
+    [TestMethod]
+    public void FeatureInstallerResolveEdition_UsesEditionIdOverSpoofedProductType()
+    {
+        Assert.AreEqual((false, false), HyperVFeatureInstaller.ResolveEdition("ServerNT", "ProfessionalWorkstation"));
+        Assert.AreEqual((false, false), HyperVFeatureInstaller.ResolveEdition("ServerNT", "ServerRdsh"));
+        Assert.AreEqual((false, true), HyperVFeatureInstaller.ResolveEdition("ServerNT", "Core"));
+        Assert.AreEqual((false, true), HyperVFeatureInstaller.ResolveEdition("WinNT", "CoreSingleLanguage"));
+        Assert.AreEqual((true, false), HyperVFeatureInstaller.ResolveEdition("ServerNT", "ServerDatacenter"));
+        Assert.AreEqual((true, false), HyperVFeatureInstaller.ResolveEdition("LanmanNT", "ServerStandard"));
+        Assert.AreEqual((true, false), HyperVFeatureInstaller.ResolveEdition("ServerNT", ""));
+        Assert.ThrowsExactly<InvalidOperationException>(() => HyperVFeatureInstaller.ResolveEdition("Unknown", "Professional"));
+    }
+
+    [TestMethod]
+    [DataRow("ServerDatacenter")]
+    [DataRow("ServerStandard")]
+    [DataRow("Core")]
+    [DataRow("Professional")]
+    [DataRow("Enterprise")]
+    [DataRow("")]
+    public void ProductTypeSwitch_RejectsInapplicableEditionsBeforeAcquiringLock(string editionId)
+    {
+        var backend = new RejectOnlyProductTypeBackend(editionId);
+        var result = HostProductTypeService.ApplySwitchCore(toServer: true, backend);
+        Assert.IsFalse(result.Success);
+        Assert.AreEqual(HostProductTypeSwitchState.Failed, result.State);
+        Assert.AreEqual(ApiErrorKind.Unsupported, result.Response.ErrorKind);
+        Assert.AreEqual(0, backend.AcquireCalls);
+    }
+
+    private sealed class RejectOnlyProductTypeBackend(string editionId) : IHostProductTypeBackend
+    {
+        internal int AcquireCalls;
+        public string ReadEditionId() => editionId;
+        public ApiResponse<IDisposable> TryAcquire() { AcquireCalls++; throw new AssertFailedException("Should not acquire lock for inapplicable edition"); }
+        public ApiResponse<HostProductTypePendingSwitch> ReadPending() => throw new AssertFailedException();
+        public HostProductTypeSwitchResult RunWithPrivileges(Func<HostProductTypeSwitchResult> operation) => throw new AssertFailedException();
+        public HostProductTypeWork CreateWork() => throw new AssertFailedException();
+        public ApiResponse SaveHive(string hivePath) => throw new AssertFailedException();
+        public ApiResponse LoadHive(string mountKey, string hivePath) => throw new AssertFailedException();
+        public ApiResponse<int> ReadCurrentControlSet(string mountKey) => throw new AssertFailedException();
+        public ApiResponse WriteProductType(string mountKey, int controlSet, string target) => throw new AssertFailedException();
+        public ApiResponse UnloadHive(string mountKey) => throw new AssertFailedException();
+        public ApiResponse ReplaceHive(string hivePath, string backupPath) => throw new AssertFailedException();
+        public ApiResponse ApplyShutdownEventTracker(bool toServer) => throw new AssertFailedException();
+        public ApiResponse MarkPending(string target, HostProductTypeWork work) => throw new AssertFailedException();
     }
 
     private sealed class DiagnosticsBackend : HyperVEnvironmentInspector.IBackend

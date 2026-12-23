@@ -289,7 +289,7 @@ export function renderPcieWorkbench(host, ctx) {
         state.pcieSelectedHostIds = [];
         state.pcieMode = 'list';
         rerender();
-        showNotice?.(tf('已为 {0} 添加 {1} 个 PCIe 设备', vm.name, succeeded.length));
+        showNotice?.(tf('已为“{0}”添加 {1} 个 PCIe 设备', vm.name, succeeded.length));
         return;
       }
       rerender();
@@ -327,7 +327,9 @@ export function renderPcieWorkbench(host, ctx) {
       '6': 'Failed',
       Failed: 'Failed',
       '7': 'ConfirmMmio',
-      ConfirmMmio: 'ConfirmMmio'
+      ConfirmMmio: 'ConfirmMmio',
+      '8': 'ConfirmInputDevices',
+      ConfirmInputDevices: 'ConfirmInputDevices'
     };
     return map[s] || s;
   };
@@ -427,6 +429,7 @@ export function renderPcieWorkbench(host, ctx) {
             stepName === 'ConfirmMmio' ||
             stepName === 'ConfirmLastGpu' ||
             stepName === 'ConfirmOfflineDisks' ||
+            stepName === 'ConfirmInputDevices' ||
             stepName === 'ConfirmCompanions';
           if (isDecision) {
             p.decisionTitle = String(st?.title ?? st?.Title ?? '').trim();
@@ -445,6 +448,11 @@ export function renderPcieWorkbench(host, ctx) {
               if (!p.mmioApproved && notPoweredOff) p.powerSkipped = true;
               p.activeIdx = 3;
               p.decision = 'ConfirmOfflineDisks';
+              p.companions = [];
+            } else if (stepName === 'ConfirmInputDevices') {
+              if (!p.mmioApproved && notPoweredOff) p.powerSkipped = true;
+              p.activeIdx = 3;
+              p.decision = 'ConfirmInputDevices';
               p.companions = [];
             } else if (stepName === 'ConfirmCompanions') {
               if (!p.mmioApproved && notPoweredOff) p.powerSkipped = true;
@@ -496,7 +504,16 @@ export function renderPcieWorkbench(host, ctx) {
       } else {
         rerender();
         if (hasFailure) {
-          showNotice?.(p.failures.map((f) => tf('{0}：{1}', f.name, f.reason)).join('\n'), 'error');
+          showNotice?.(
+            p.failures
+              .map((f) =>
+                String(f.reason || '').toLowerCase().startsWith(String(f.name || '').toLowerCase())
+                  ? f.reason
+                  : tf('{0}：{1}', f.name, f.reason)
+              )
+              .join('\n'),
+            'error'
+          );
         }
       }
     };
@@ -620,7 +637,7 @@ export function renderPcieWorkbench(host, ctx) {
         `<button class="winui-btn" id="pcieFlowGpuOnlyBtn" type="button">${t('跳过')}</button><button class="winui-btn accent" id="pcieFlowContinueBtn" type="button">${notPoweredOff ? t('关机并继续') : t('确定')}</button>`,
         null
       );
-    } else if (p.decision === 'ConfirmLastGpu' || p.decision === 'ConfirmOfflineDisks' || p.decision === 'ConfirmMessage') {
+    } else if (p.decision === 'ConfirmLastGpu' || p.decision === 'ConfirmOfflineDisks' || p.decision === 'ConfirmInputDevices' || p.decision === 'ConfirmMessage') {
       decisionBoxHtml = `
         <div class="dev-inline-decision" style="padding:12px 16px;">
           ${p.decisionTitle ? `<div style="font-size:13px;font-weight:600;color:var(--TextFillColorPrimaryBrush);margin-bottom:4px;">${escapeDeviceHtml(p.decisionTitle)}</div>` : ''}
@@ -860,9 +877,17 @@ export function renderPcieWorkbench(host, ctx) {
           tagHtml = `<span class="dev-picker-tag-wrap" data-stop-prop><span class="dev-picker-tag">${t('不可直通')}</span><button class="setting-info-btn" style="width:22px;height:22px;padding:0;" data-info-desc="${escapeDeviceHtml(reasonText)}" title="${escapeDeviceHtml(reasonText)}" type="button"><span class="fi" style="font-size:14px;">&#xE946;</span></button></span>`;
         } else if (hd.ownerKind === 'vm') {
           const vmName = hd.ownerVmName || hd.ownerVmId;
-          tagHtml = `<span class="dev-picker-tag" title="${tf('由 {0} 使用，选中后可转移到当前虚拟机', escapeDeviceHtml(vmName))}">${t('其他虚拟机使用中')}</span>`;
+          const transferText = tf('由 {0} 使用，选中后可转移到当前虚拟机', vmName);
+          tagHtml = `<span class="dev-picker-tag-wrap" data-stop-prop><span class="dev-picker-tag">${t('其他虚拟机使用中')}</span><button class="setting-info-btn" style="width:22px;height:22px;padding:0;" data-info-desc="${escapeDeviceHtml(transferText)}" title="${escapeDeviceHtml(transferText)}" type="button"><span class="fi" style="font-size:14px;">&#xE946;</span></button></span>`;
         } else {
-          tagHtml = `<span class="dev-picker-tag">${t('可分配')}</span>`;
+          const quirkText = hd.resetQuirk === 'AmdResetBug'
+            ? t('此显卡存在已知硬件复位缺陷，虚拟机重启后可能掉线或报错，通常需重启宿主机恢复。')
+            : hd.resetQuirk === 'BrokenReset'
+              ? t('此设备存在已知硬件复位缺陷，虚拟机重启后可能掉线，需彻底关机或重启宿主机恢复。')
+              : '';
+          tagHtml = quirkText
+            ? `<span class="dev-picker-tag-wrap" data-stop-prop><span class="dev-picker-tag">${t('可分配')}</span><button class="setting-info-btn" style="width:22px;height:22px;padding:0;" data-info-desc="${escapeDeviceHtml(quirkText)}" title="${escapeDeviceHtml(quirkText)}" type="button"><span class="fi" style="font-size:14px;">&#xE946;</span></button></span>`
+            : `<span class="dev-picker-tag">${t('可分配')}</span>`;
         }
 
         const kvItems = expanded
@@ -972,10 +997,10 @@ export function renderPcieWorkbench(host, ctx) {
             await ctx.refreshVm?.(vm.id);
             state.pcieSelectedHostIds = state.pcieSelectedHostIds.filter((x) => x !== id);
             rerender();
-            showNotice?.(tf('已将 {0} 归还给宿主机', hd.name));
+            showNotice?.(tf('已将“{0}”归还给宿主机', hd.name));
           } catch (err) {
             btn.disabled = false;
-            showNotice?.(err?.message || tf('归还 {0} 失败', hd.name), 'error');
+            showNotice?.(err?.message || tf('无法将“{0}”归还给宿主机', hd.name), 'error');
           } finally {
             if (s) await s.release().catch(() => {});
           }
@@ -1085,7 +1110,7 @@ export function renderPcieWorkbench(host, ctx) {
             (removed.path && hd.path && removed.path.toLowerCase() === hd.path.toLowerCase())
         );
         if (!matchedHost) {
-          showNotice?.(t('未找到宿主机侧 PCIe 设备信息'), 'error');
+          showNotice?.(t('在宿主机上找不到对应的 PCIe 设备'), 'error');
           return;
         }
         let s = null;
@@ -1102,14 +1127,14 @@ export function renderPcieWorkbench(host, ctx) {
           if (detachStep !== 'Completed') {
             btn.disabled = false;
             rerender();
-            showNotice?.(String(detachRes?.message ?? detachRes?.Message ?? tf('归还 {0} 失败', removed.name)), 'error');
+            showNotice?.(String(detachRes?.message ?? detachRes?.Message ?? tf('无法将“{0}”归还给宿主机', removed.name)), 'error');
             return;
           }
           rerender();
           showNotice?.(t('已应用'));
         } catch (err) {
           btn.disabled = false;
-          showNotice?.(err?.message || tf('归还 {0} 失败', removed.name), 'error');
+          showNotice?.(err?.message || tf('无法将“{0}”归还给宿主机', removed.name), 'error');
         } finally {
           if (s) await s.release().catch(() => {});
         }
@@ -1128,7 +1153,7 @@ export function renderPcieWorkbench(host, ctx) {
         matchedHost.ownerVmName = '';
       }
       rerender();
-      showNotice?.(tf('已断开 {0} 并归还给宿主机', removed.name));
+      showNotice?.(tf('已断开“{0}”并归还给宿主机', removed.name));
     });
   });
 

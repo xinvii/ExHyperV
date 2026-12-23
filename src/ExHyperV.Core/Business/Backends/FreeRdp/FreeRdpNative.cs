@@ -7,6 +7,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 
 namespace ExHyperV.Services;
@@ -24,17 +25,6 @@ internal sealed class FreeRdpNative(bool enhanced) : IConsoleNativeBackend
     }
     public IConsoleNativeConnection Create(ConsoleConnectionOptions options, Action<uint, byte[], uint, uint> callback, Action<ConsoleFrame> frameCallback)
         => new Connection(GetApi(), options, enhanced, callback, frameCallback);
-
-    internal static IConsoleNativeConnection CreateRail(
-        ConsoleConnectionOptions options,
-        string? domain,
-        string? username,
-        string? password,
-        string? program,
-        string? arguments,
-        Action<uint, byte[], uint, uint> callback,
-        Action<ConsoleFrame> frameCallback)
-        => new Connection(GetApi(), options, domain, username, password, program, arguments, callback, frameCallback);
 
     internal static uint RunSelfTest() => GetApi(IsProcessElevated() ? null : AppContext.BaseDirectory).SelfTest();
     internal static uint RunGfxSelfTest() => GetApi(IsProcessElevated() ? null : AppContext.BaseDirectory).SelfTestGfxD3D11?.Invoke()
@@ -62,8 +52,6 @@ internal sealed class FreeRdpNative(bool enhanced) : IConsoleNativeBackend
                     }
                     uint limit = kind == 9 ? (uint)ConsolePayload.MaxAudioPacketBytes
                         : kind == 11 ? 1024u * 1024u
-                        : kind == 22 ? (uint)ConsolePayload.MaxFrameBytes
-                        : kind == 23 ? 256u * 256u * 4u
                         : ConsolePayload.MaxClipboardBytes;
                     if (kind == 3 || length > limit || (length != 0 && data == 0)) return;
                     byte[] copy = length == 0 ? [] : new byte[checked((int)length)];
@@ -86,57 +74,28 @@ internal sealed class FreeRdpNative(bool enhanced) : IConsoleNativeBackend
                 (uint)Math.Ceiling(options.ConnectTimeout.TotalMilliseconds), callback, 0);
             if (handle == 0) throw new InvalidOperationException("FreeRDP could not initialize the console connection.");
         }
-        internal Connection(
-            NativeApi api,
-            ConsoleConnectionOptions options,
-            string? domain,
-            string? username,
-            string? password,
-            string? program,
-            string? arguments,
-            Action<uint, byte[], uint, uint> receiver,
-            Action<ConsoleFrame> frameReceiver)
+        public uint Run()
         {
-            this.api = api;
-            if (api.CreateRail is null)
-                throw new MissingMethodException("exhv_create_rail");
-            callback = (kind, data, length, a, b, _) =>
-            {
-                try
-                {
-                    if (kind == 7)
-                    {
-                        DeliverFrame(api, data, length, a, b, frameReceiver);
-                        return;
-                    }
-                    uint limit = kind == 9 ? (uint)ConsolePayload.MaxAudioPacketBytes
-                        : kind == 11 ? 1024u * 1024u
-                        : kind == 22 ? (uint)ConsolePayload.MaxFrameBytes
-                        : kind == 23 ? 256u * 256u * 4u
-                        : ConsolePayload.MaxClipboardBytes;
-                    if (kind == 3 || length > limit || (length != 0 && data == 0)) return;
-                    byte[] copy = length == 0 ? [] : new byte[checked((int)length)];
-                    if (length != 0) Marshal.Copy(data, copy, 0, copy.Length);
-                    receiver(kind, copy, a, b);
-                }
-                catch (Exception diagnosticError) { CoreDiagnostics.Report("NativeCallbackFailed", error: diagnosticError); }
-            };
-            uint modeFlags = 1u;
-            if (!options.RedirectClipboard) modeFlags |= 2u;
-            if (!options.RedirectAudioOutput) modeFlags |= 4u;
-            if (!options.RedirectAudioInput) modeFlags |= 8u;
-            modeFlags |= ((uint)options.EnhancedQuality & 3u) << 4;
-            handle = api.CreateRail(options.VmId.ToString("D"), modeFlags,
-                (uint)options.Width, (uint)options.Height, options.DesktopScale,
-                (uint)Math.Ceiling(options.ConnectTimeout.TotalMilliseconds),
-                domain, username, password, program, arguments, callback, 0);
-            if (handle == 0) throw new InvalidOperationException("FreeRDP could not initialize the RAIL app session.");
+            nint h = Volatile.Read(ref handle);
+            return h != 0 ? api.Run(h) : 0u;
         }
-        public uint Run() => api.Run(handle);
-        public void Stop() => api.Stop(handle);
+        public void Stop()
+        {
+            lock (gpuGate)
+            {
+                nint h = Volatile.Read(ref handle);
+                if (h != 0) api.Stop(h);
+            }
+        }
         public ConsoleFrame? CaptureFrame()
         {
-            nint descriptor = api.CaptureFrame(handle);
+            nint descriptor;
+            lock (gpuGate)
+            {
+                nint h = Volatile.Read(ref handle);
+                if (h == 0) return null;
+                descriptor = api.CaptureFrame(h);
+            }
             if (descriptor == 0) return null;
             try
             {
@@ -148,21 +107,34 @@ internal sealed class FreeRdpNative(bool enhanced) : IConsoleNativeBackend
             finally { api.FrameRelease(descriptor); }
         }
         public unsafe bool Send(uint kind, ReadOnlySpan<byte> payload)
-        { fixed (byte* data = payload) return api.Send(handle, kind, (nint)data, (uint)payload.Length) != 0; }
+        {
+            lock (gpuGate)
+            {
+                nint h = Volatile.Read(ref handle);
+                if (h == 0) return false;
+                fixed (byte* data = payload) return api.Send(h, kind, (nint)data, (uint)payload.Length) != 0;
+            }
+        }
         public uint GfxCodecMask
         {
             get
             {
-                nint h = Volatile.Read(ref handle);
-                return h != 0 && api.GfxCodecMask is { } probe ? probe(h) : 0u;
+                lock (gpuGate)
+                {
+                    nint h = Volatile.Read(ref handle);
+                    return h != 0 && api.GfxCodecMask is { } probe ? probe(h) : 0u;
+                }
             }
         }
         public bool SupportsGpu
         {
             get
             {
-                nint h = Volatile.Read(ref handle);
-                return h != 0 && api.IsGfxD3D11 is { } probe && probe(h) != 0;
+                lock (gpuGate)
+                {
+                    nint h = Volatile.Read(ref handle);
+                    return h != 0 && api.IsGfxD3D11 is { } probe && probe(h) != 0;
+                }
             }
         }
         public bool OpenGpu(Action available)
@@ -212,32 +184,18 @@ internal sealed class FreeRdpNative(bool enhanced) : IConsoleNativeBackend
                 return (h != 0 && api.GpuRequestCpu is not null) ? api.GpuRequestCpu(h) : 0;
             }
         }
-        public bool EnableRailGpu(bool enable)
-        {
-            lock (gpuGate)
-            {
-                nint h = Volatile.Read(ref handle);
-                return h != 0 && api.RailEnableGpu is not null && api.RailEnableGpu(h, enable ? 1u : 0u) != 0;
-            }
-        }
-        public bool AttachRailWindowHwnd(uint windowId, nint hwnd)
-        {
-            lock (gpuGate)
-            {
-                nint h = Volatile.Read(ref handle);
-                return h != 0 && api.RailAttachHwnd is not null && api.RailAttachHwnd(h, windowId, hwnd) != 0;
-            }
-        }
         public void Dispose()
         {
-            nint owned;
             lock (gpuGate)
             {
                 Volatile.Write(ref gpuAvailable, null);
-                owned = Interlocked.Exchange(ref handle, 0);
-                if (owned != 0) api.GpuClose?.Invoke(owned);
+                nint owned = Interlocked.Exchange(ref handle, 0);
+                if (owned != 0)
+                {
+                    api.GpuClose?.Invoke(owned);
+                    api.Destroy(owned);
+                }
             }
-            if (owned != 0) api.Destroy(owned);
             GC.KeepAlive(callback);
             GC.KeepAlive(gpuCallback);
         }
@@ -388,20 +346,6 @@ internal sealed class FreeRdpNative(bool enhanced) : IConsoleNativeBackend
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void Callback(uint kind, nint data, uint length, uint a, uint b, nint user);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate nint CreateDelegate([MarshalAs(UnmanagedType.LPUTF8Str)] string vmId, uint enhanced, uint width, uint height, uint scale, uint timeout, Callback callback, nint user);
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate nint CreateRailDelegate(
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string vmId,
-        uint enhanced,
-        uint width,
-        uint height,
-        uint scale,
-        uint timeout,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string? domain,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string? username,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string? password,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string? program,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string? arguments,
-        Callback callback,
-        nint user);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate uint RunDelegate(nint handle);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void StopDelegate(nint handle);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int SendDelegate(nint handle, uint kind, nint data, uint length);
@@ -420,15 +364,12 @@ internal sealed class FreeRdpNative(bool enhanced) : IConsoleNativeBackend
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate ulong GpuRequestCpuDelegate(nint connection);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int IsGfxD3D11Delegate(nint connection);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate uint GfxCodecMaskDelegate(nint connection);
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int RailEnableGpuDelegate(nint connection, uint enable);
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int RailAttachHwndDelegate(nint connection, uint windowId, nint hwnd);
 
     private sealed class NativeApi(nint module, List<FileStream> locks)
     {
         // Keep the verified files open for the same lifetime as the loaded module, including its dependencies.
         private readonly List<FileStream> artifactLocks = locks;
         internal readonly CreateDelegate Create = Export<CreateDelegate>(module, "exhv_create");
-        internal readonly CreateRailDelegate? CreateRail = Optional<CreateRailDelegate>(module, "exhv_create_rail");
         internal readonly RunDelegate Run = Export<RunDelegate>(module, "exhv_run");
         internal readonly StopDelegate Stop = Export<StopDelegate>(module, "exhv_stop");
         internal readonly StopDelegate Destroy = Export<StopDelegate>(module, "exhv_destroy");
@@ -446,8 +387,6 @@ internal sealed class FreeRdpNative(bool enhanced) : IConsoleNativeBackend
         internal readonly IsGfxD3D11Delegate? IsGfxD3D11 = Optional<IsGfxD3D11Delegate>(module, "exhv_is_gfx_d3d11");
         internal readonly GfxCodecMaskDelegate? GfxCodecMask = Optional<GfxCodecMaskDelegate>(module, "exhv_gfx_codec_mask");
         internal readonly SelfTestDelegate? SelfTestGfxD3D11 = Optional<SelfTestDelegate>(module, "exhv_selftest_gfx_d3d11");
-        internal readonly RailEnableGpuDelegate? RailEnableGpu = Optional<RailEnableGpuDelegate>(module, "exhv_rail_enable_gpu");
-        internal readonly RailAttachHwndDelegate? RailAttachHwnd = Optional<RailAttachHwndDelegate>(module, "exhv_rail_attach_hwnd");
         private static T? Optional<T>(nint module, string name) where T : Delegate
             => NativeLibrary.TryGetExport(module, name, out var address) ? Marshal.GetDelegateForFunctionPointer<T>(address) : null;
         private static T Export<T>(nint module, string name) where T : Delegate
@@ -500,6 +439,22 @@ internal sealed class FreeRdpNative(bool enhanced) : IConsoleNativeBackend
             _ => throw new PlatformNotSupportedException("The FreeRDP console supports Windows ARM64 and x64.")
         };
         bool elevated = IsProcessElevated();
+        if (string.IsNullOrWhiteSpace(cacheRoot))
+        {
+            string bundledDirectory = GetBundledDirectory();
+            if (File.Exists(Path.Combine(bundledDirectory, "ExHyperV.FreeRdp.dll")))
+            {
+                try
+                {
+                    return LoadFromBundledDirectory(bundledDirectory, elevated);
+                }
+                catch (UnauthorizedAccessException) when (elevated && HasEmbeddedConsolePackage(rid))
+                {
+                    // Elevated developer/debug runs inside a user-writable build folder fall back
+                    // to the admin-protected Program Files cache when an embedded archive is present.
+                }
+            }
+        }
         using var resource = OpenConsolePackage(rid);
         using var bytes = new MemoryStream();
         resource.CopyTo(bytes);
@@ -536,6 +491,145 @@ internal sealed class FreeRdpNative(bool enhanced) : IConsoleNativeBackend
             folderPin?.Dispose();
             if (acquired) mutex.ReleaseMutex();
         }
+    }
+
+    internal static string GetBundledDirectory(string? baseDirectory = null) =>
+        Path.Combine(string.IsNullOrWhiteSpace(baseDirectory) ? AppContext.BaseDirectory : baseDirectory, "native", "freerdp");
+
+    private static NativeApi LoadFromBundledDirectory(string directory, bool elevated)
+    {
+        var verified = VerifyBundledDirectoryCore(directory, elevated);
+        nint module = 0;
+        try
+        {
+            VerifyLoadedDependencies(verified.Locks, verified.FinalPaths);
+            module = LoadLibraryExW(Path.Combine(verified.Folder, "ExHyperV.FreeRdp.dll"), 0, 0x100 | 0x1000);
+            if (module == 0) throw new Win32Exception(Marshal.GetLastWin32Error(), "Unable to load the FreeRDP console libraries.");
+            VerifyLoadedDependencies(verified.Locks, verified.FinalPaths);
+            return new NativeApi(module, verified.Locks);
+        }
+        catch
+        {
+            if (module != 0) NativeLibrary.Free(module);
+            foreach (var file in verified.Locks) file.Dispose();
+            throw;
+        }
+        finally
+        {
+            verified.FolderPin.Dispose();
+        }
+    }
+
+    internal static (string Folder, SafeFileHandle FolderPin, List<FileStream> Locks, Dictionary<string, string> FinalPaths) VerifyBundledDirectoryCore(
+        string directory, bool elevated)
+    {
+        string fullDir = Path.GetFullPath(directory);
+        EnsureNoReparseAncestors(fullDir);
+        if (elevated)
+            VerifyAdminOnlyDirectory(fullDir, requireProtectedDacl: false);
+
+        SafeFileHandle folderPin = OpenDirectoryNoReparse(fullDir);
+        var locks = new List<FileStream>();
+        try
+        {
+            string folderFinal = GetFinalPathByHandle(folderPin);
+            string folderPrefix = folderFinal.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string manifestPath = Path.Combine(fullDir, "sha256.json");
+            Dictionary<string, byte[]> expectedDlls;
+            using (var manifestHandle = OpenVerifiedRegularFile(manifestPath, FileShare.Read))
+            {
+                string manifestFinal = GetFinalPathByHandle(manifestHandle);
+                if (!manifestFinal.StartsWith(folderPrefix, StringComparison.OrdinalIgnoreCase))
+                    throw new UnauthorizedAccessException("Bundled native manifest escaped the verified directory.");
+                using var manifestStream = new FileStream(manifestHandle, FileAccess.Read);
+                if (manifestStream.Length is <= 0 or > 256 * 1024)
+                    throw new InvalidDataException("Invalid bundled native manifest size.");
+                expectedDlls = ParseManifestHashes(manifestStream);
+            }
+
+            if (!expectedDlls.ContainsKey("ExHyperV.FreeRdp.dll"))
+                throw new InvalidDataException("Bundled native manifest is missing ExHyperV.FreeRdp.dll.");
+
+            foreach (string entry in Directory.EnumerateFileSystemEntries(fullDir))
+            {
+                if (Directory.Exists(entry))
+                    throw new UnauthorizedAccessException($"Unexpected directory '{Path.GetFileName(entry)}' in bundled native console directory.");
+                string name = Path.GetFileName(entry);
+                if (!IsSafeFlatFileName(name))
+                    throw new UnauthorizedAccessException($"Invalid entry '{name}' in bundled native console directory.");
+                if (expectedDlls.ContainsKey(name))
+                    continue;
+                if (name.Equals("sha256.json", StringComparison.OrdinalIgnoreCase)
+                    || (name.StartsWith("LICENSE-", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                throw new UnauthorizedAccessException($"Unexpected file '{name}' in bundled native console directory.");
+            }
+
+            var finalPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (dllName, expectedHash) in expectedDlls)
+            {
+                string path = Path.Combine(fullDir, dllName);
+                var handle = OpenVerifiedRegularFile(path, FileShare.Read);
+                FileStream? stream = null;
+                try
+                {
+                    string fileFinal = GetFinalPathByHandle(handle);
+                    if (!fileFinal.StartsWith(folderPrefix, StringComparison.OrdinalIgnoreCase))
+                        throw new UnauthorizedAccessException($"Bundled native file '{dllName}' escaped the verified directory.");
+                    stream = new FileStream(handle, FileAccess.Read);
+                    byte[] actualHash = SHA256.HashData(stream);
+                    if (!CryptographicOperations.FixedTimeEquals(expectedHash, actualHash))
+                        throw new InvalidDataException($"Integrity check failed for bundled native library '{dllName}'.");
+                    locks.Add(stream);
+                    finalPaths[dllName] = fileFinal;
+                    stream = null;
+                }
+                finally
+                {
+                    if (stream != null) stream.Dispose();
+                    else if (!locks.Any(l => ReferenceEquals(l.SafeFileHandle, handle))) handle.Dispose();
+                }
+            }
+
+            return (fullDir, folderPin, locks, finalPaths);
+        }
+        catch
+        {
+            foreach (var l in locks) l.Dispose();
+            folderPin.Dispose();
+            throw;
+        }
+    }
+
+    private static bool IsSafeFlatFileName(string name) =>
+        !string.IsNullOrEmpty(name)
+        && name != "."
+        && name != ".."
+        && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_');
+
+    private static Dictionary<string, byte[]> ParseManifestHashes(Stream manifestStream)
+    {
+        using var doc = JsonDocument.Parse(manifestStream);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Bundled native manifest must be a JSON object.");
+        var result = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var prop in doc.RootElement.EnumerateObject())
+        {
+            string name = prop.Name;
+            if (!IsSafeFlatFileName(name) || !name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Invalid library entry '{name}' in bundled native manifest.");
+            if (prop.Value.ValueKind != JsonValueKind.String)
+                throw new InvalidDataException($"Invalid hash value for '{name}' in bundled native manifest.");
+            string? hex = prop.Value.GetString();
+            if (string.IsNullOrWhiteSpace(hex) || hex.Length != 64)
+                throw new InvalidDataException($"Invalid SHA-256 hash length for '{name}' in bundled native manifest.");
+            byte[] hash;
+            try { hash = Convert.FromHexString(hex); }
+            catch (FormatException ex) { throw new InvalidDataException($"Invalid SHA-256 hex for '{name}' in bundled native manifest.", ex); }
+            if (!result.TryAdd(name, hash))
+                throw new InvalidDataException($"Duplicate library entry '{name}' in bundled native manifest.");
+        }
+        return result;
     }
 
     internal static (string Folder, SafeFileHandle FolderPin, List<FileStream> Locks, Dictionary<string, string> FinalPaths) StagePackageCore(
@@ -956,6 +1050,14 @@ internal sealed class FreeRdpNative(bool enhanced) : IConsoleNativeBackend
         if (rawPath.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase))
             return rawPath[4..];
         return Path.GetFullPath(rawPath);
+    }
+
+    private static bool HasEmbeddedConsolePackage(string rid)
+    {
+        string name = $"ExHyperV.ConsoleNative.{rid}.zip";
+        var core = typeof(FreeRdpNative).Assembly;
+        return core.GetManifestResourceInfo(name + ".br") != null
+            || core.GetManifestResourceInfo(name) != null;
     }
 
     private static Stream OpenConsolePackage(string rid)

@@ -220,6 +220,8 @@ export function createWorkbenchState({ initialSelectedVmId, fixtureTransport, re
     nicAdvIcon: 'E71C',
     networkAdaptersByVm: {},
     bootEntries: structuredClone(INITIAL_BOOT_ENTRIES),
+    selectedBootId: null,
+    _selectedBootVmId: '',
     serialPortsByVm: {
       'vm-test': structuredClone(INITIAL_SERIAL_PORTS),
       'vm-win11-arm64': structuredClone(INITIAL_SERIAL_PORTS),
@@ -267,7 +269,7 @@ export function createWorkbenchState({ initialSelectedVmId, fixtureTransport, re
     checkpointNodes: structuredClone(CHECKPOINT_NODES),
     checkpointEnabled: true,
     appSettingsLayout: 'subnav', // 'subnav' | 'centered-expander'
-    appSettingsSub: 'appearance',
+    appSettingsSub: 'general',
     useThemeAccentForHeader: true,
     accentHex: '#4CC2FF',
     themeMode: 'default',

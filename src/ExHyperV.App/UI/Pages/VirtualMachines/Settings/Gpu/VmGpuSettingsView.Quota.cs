@@ -102,6 +102,8 @@ public sealed partial class VmGpuSettingsView
     private bool quotaExtensionSubscribed;
     private CancellationTokenSource? standaloneQuotaCts;
     private bool standaloneQuotaRunning;
+    private bool standaloneQuotaViewActive;
+    private bool standaloneQuotaWaitingForDecision;
     private Dictionary<string, GpuQuotaDraft>? activeDeploymentRequestedQuotas;
     private IReadOnlyList<HostGpuInfo>? activeDeploymentGpus;
     private GpuDeploymentMode activeDeploymentMode = GpuDeploymentMode.AddWithDrivers;
@@ -141,7 +143,7 @@ public sealed partial class VmGpuSettingsView
 
     private void RefreshForQuotaExtensionChange()
     {
-        if (closing || IsStopped || working || standaloneQuotaRunning) return;
+        if (closing || IsStopped || working || standaloneQuotaRunning || standaloneQuotaViewActive) return;
         if (quotaSubpage.Visibility == Visibility.Visible)
         {
             var slot = InspectGpuQuotaExtension();
@@ -300,8 +302,8 @@ public sealed partial class VmGpuSettingsView
         return "unknown";
     }
 
-    private static bool SupportsHardwareEncodeQuota(string? instanceId, string? manu, string? vendor, string? name) =>
-        string.Equals(InferGpuQuotaVendor(instanceId, manu, vendor, name), "nvidia", StringComparison.OrdinalIgnoreCase);
+    private static bool SupportsHardwareCodecQuota(string? instanceId, string? manu, string? vendor, string? name) =>
+        InferGpuQuotaVendor(instanceId, manu, vendor, name) is "nvidia" or "amd" or "intel";
 
     private GpuQuotaDraft GetSavedGpuQuota(string adapterKey)
     {
@@ -560,13 +562,13 @@ public sealed partial class VmGpuSettingsView
         headerActionItems.Add(applyBtn);
         UpdateHeaderState();
 
-        var rootStack = new StackPanel { Spacing = 12 };
+        var rootStack = new StackPanel { Spacing = 8 };
 
         // Clean GPU header card: icon + title only (no VRAM/driver subtitle, no status pill)
         var headGrid = new Grid { ColumnSpacing = 12 };
         headGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         headGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var icon = BuildGpuIconBadge(gpu.Manu, gpu.Name, 38);
+        var icon = BuildGpuIconBadge(gpu.Manu, gpu.Name, 36);
         headGrid.Children.Add(icon);
         var titleBlock = new TextBlock
         {
@@ -585,9 +587,9 @@ public sealed partial class VmGpuSettingsView
             Background = ThemeHelper.TryBrush("CardBackgroundFillColorDefaultBrush", Color.FromArgb(13, 255, 255, 255)),
             BorderBrush = ThemeHelper.TryBrush("CardStrokeColorDefaultBrush", Color.FromArgb(20, 255, 255, 255)),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(4),
             Padding = new Thickness(16, 12, 16, 12),
-            MinHeight = 62,
+            MinHeight = 64,
             Child = headGrid
         });
 
@@ -614,13 +616,13 @@ public sealed partial class VmGpuSettingsView
 
         // Flat 2x2 Option B quota editor grid
         var bounds = ResolveGpuQuotaMemoryBounds(gpu.MemoryBytes, gpu.SharedSystemMemoryBytes);
-        bool encodeSupported = SupportsHardwareEncodeQuota(gpu.HostDeviceInstanceId, gpu.Manu, gpu.Vendor, gpu.Name);
-        rootStack.Children.Add(BuildGpuQuotaEditorGrid(draft, bounds, slot, encodeSupported, UpdateHeaderState));
+        bool codecSupported = SupportsHardwareCodecQuota(gpu.HostDeviceInstanceId, gpu.Manu, gpu.Vendor, gpu.Name);
+        rootStack.Children.Add(BuildGpuQuotaEditorGrid(draft, bounds, slot, codecSupported, UpdateHeaderState));
 
         quotaSubpage.Content = new ScrollViewer
         {
             Content = rootStack,
-            Padding = new Thickness(0, 0, 16, 20),
+            Padding = new Thickness(0, 0, 16, 16),
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
 
@@ -633,10 +635,10 @@ public sealed partial class VmGpuSettingsView
         GpuQuotaDraft draft,
         GpuQuotaMemoryBounds bounds,
         GpuQuotaSlotState slot,
-        bool encodeSupported,
+        bool codecSupported,
         Action onChanged)
     {
-        var panel = new SettingsFieldPanel { Spacing = 16 };
+        var panel = new SettingsFieldPanel();
         panel.Children.Add(BuildMemoryLimitCard(draft, bounds, slot, onChanged));
         panel.Children.Add(BuildPerformanceLimitCard(draft, slot, onChanged));
         panel.Children.Add(BuildSessionStepperCard(
@@ -644,18 +646,18 @@ public sealed partial class VmGpuSettingsView
             L10n.Get("GpuQuota_EncodeLimitHelp"),
             () => draft.MaxEncodeSessions,
             val => draft.MaxEncodeSessions = val,
-            enabled: slot.Usable && encodeSupported,
+            enabled: slot.Usable && codecSupported,
             disabledReason: !slot.Usable ? slot.Reason : L10n.Get("GpuQuota_EncodeUnsupported"),
-            hardUnsupported: slot.Usable && !encodeSupported,
+            hardUnsupported: slot.Usable && !codecSupported,
             onChanged));
         panel.Children.Add(BuildSessionStepperCard(
             L10n.Get("GpuQuota_DecodeLimitTitle"),
             L10n.Get("GpuQuota_DecodeLimitHelp"),
             () => draft.MaxDecodeSessions,
             val => draft.MaxDecodeSessions = val,
-            enabled: slot.Usable,
-            disabledReason: slot.Reason,
-            hardUnsupported: false,
+            enabled: slot.Usable && codecSupported,
+            disabledReason: !slot.Usable ? slot.Reason : L10n.Get("GpuQuota_DecodeUnsupported"),
+            hardUnsupported: slot.Usable && !codecSupported,
             onChanged));
         return panel;
     }
@@ -967,7 +969,7 @@ public sealed partial class VmGpuSettingsView
         Grid.SetColumn(headerValue, 1);
         header.Children.Add(headerValue);
 
-        var grid = new Grid { RowSpacing = 12 };
+        var grid = new Grid { RowSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(header, 0);
@@ -980,9 +982,9 @@ public sealed partial class VmGpuSettingsView
             Background = Brush("CardBackgroundFillColorDefaultBrush"),
             BorderBrush = Brush("CardStrokeColorDefaultBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(18, 16, 18, 16),
-            MinHeight = 116,
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(16, 16, 16, 16),
+            MinHeight = 112,
             Child = grid
         };
     }
@@ -1064,7 +1066,7 @@ public sealed partial class VmGpuSettingsView
                 Padding = new Thickness(0),
                 BorderThickness = new Thickness(0),
                 Background = transparent,
-                CornerRadius = new CornerRadius(5),
+                CornerRadius = new CornerRadius(4),
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Content = new FontIcon { Glyph = glyph, FontSize = 11 }
@@ -1163,7 +1165,7 @@ public sealed partial class VmGpuSettingsView
         var stepperBox = new Border
         {
             Height = 36,
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(4),
             BorderThickness = new Thickness(1),
             VerticalAlignment = VerticalAlignment.Center,
             Opacity = enabled ? 1.0 : 0.45,
@@ -1194,9 +1196,9 @@ public sealed partial class VmGpuSettingsView
             Background = Brush("CardBackgroundFillColorDefaultBrush"),
             BorderBrush = Brush("CardStrokeColorDefaultBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(18, 14, 16, 14),
-            MinHeight = 68,
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(16, 12, 16, 12),
+            MinHeight = 64,
             Child = row
         };
     }
@@ -1258,8 +1260,8 @@ public sealed partial class VmGpuSettingsView
             Content = content,
             Height = 30,
             MinHeight = 30,
-            Padding = new Thickness(9, 0, 9, 0),
-            CornerRadius = new CornerRadius(5)
+            Padding = new Thickness(8, 0, 8, 0),
+            CornerRadius = new CornerRadius(4)
         };
 
         var drawerHost = new Border
@@ -1289,8 +1291,8 @@ public sealed partial class VmGpuSettingsView
                 if (drawerHost.Child == null)
                 {
                     var bounds = ResolveGpuQuotaMemoryBounds(gpu.MemoryBytes, gpu.SharedSystemMemoryBytes);
-                    bool encodeSupported = SupportsHardwareEncodeQuota(gpu.InstanceId, gpu.Manu, gpu.Vendor, gpu.Name);
-                    drawerHost.Child = BuildGpuQuotaEditorGrid(draft, bounds, slot, encodeSupported, SyncBadge);
+                    bool codecSupported = SupportsHardwareCodecQuota(gpu.InstanceId, gpu.Manu, gpu.Vendor, gpu.Name);
+                    drawerHost.Child = BuildGpuQuotaEditorGrid(draft, bounds, slot, codecSupported, SyncBadge);
                 }
                 drawerHost.Visibility = Visibility.Visible;
             }

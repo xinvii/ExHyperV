@@ -31,16 +31,17 @@ static void register_pointer(rdpContext* ctx);
 static BOOL dimensions(UINT32 w,UINT32 h) {
     return w>=200&&h>=200&&w<=8192&&h<=8192&&(UINT64)w*h*4<=CONSOLE_LIMIT-64;
 }
-void console_fail(ConsoleContext* c,UINT32 error){InterlockedCompareExchange(&c->internalError,(LONG)(error?error:ERROR_INVALID_DATA),0);SetEvent(c->stop);freerdp_abort_connect_context(&c->common.context);}
+void console_fail(ConsoleContext* c,UINT32 error){InterlockedCompareExchange(&c->internalError,(LONG)(error?error:ERROR_INVALID_DATA),0);InterlockedExchange(&c->stopFlag,1);SetEvent(c->stop);freerdp_abort_connect_context(&c->common.context);}
 static UINT32 final_error(ConsoleContext* c,UINT32 error){UINT32 failure=(UINT32)InterlockedCompareExchange(&c->internalError,0,0);return failure?failure:InterlockedCompareExchange(&c->callerStop,0,0)?0:error;}
 void console_emit(ConsoleContext* c,UINT32 kind,const BYTE* data,UINT32 length,UINT32 a,UINT32 b) {
+    if(!c||InterlockedCompareExchange(&c->stopFlag,0,0))return;
     if(kind==4||kind==13){
         BYTE* copy=malloc(length);if(!copy)return;memcpy(copy,data,length);
         EnterCriticalSection(&c->outputGate);free(c->pendingClipboard);c->pendingClipboard=copy;c->pendingClipboardKind=kind;c->pendingClipboardEpoch=b;c->pendingClipboardSize=length;c->pendingClipboardRevision=a;LeaveCriticalSection(&c->outputGate);SetEvent(c->outputReady);return;
     }
     if(kind==5){EnterCriticalSection(&c->outputGate);c->readyPending=TRUE;c->readyValue=a;LeaveCriticalSection(&c->outputGate);SetEvent(c->outputReady);return;}
     if(kind==6){EnterCriticalSection(&c->outputGate);c->commandFailurePending=TRUE;c->failedCommand=a;c->commandError=b;LeaveCriticalSection(&c->outputGate);SetEvent(c->outputReady);return;}
-    if(c->callback&&WaitForSingleObject(c->stop,0)!=WAIT_OBJECT_0)c->callback(kind,data,length,a,b,c->user);
+    if(c->callback&&!InterlockedCompareExchange(&c->stopFlag,0,0)&&WaitForSingleObject(c->stop,0)!=WAIT_OBJECT_0)c->callback(kind,data,length,a,b,c->user);
 }
 void console_deliver_aux(ConsoleContext* c){
     if(!InterlockedCompareExchange(&c->connectedNotified,0,0))return;
@@ -94,7 +95,6 @@ static BOOL input_valid(UINT32 kind,const BYTE* b,UINT32 n) {
     case 8:return n==4&&get32(b)<=1u;
     case 9:return n==4&&get16(b)!=0&&b[2]<=1&&b[3]==0;
     case 10:{if(n!=8)return FALSE;UINT16 buttons=get16(b+4);INT16 wheel=(INT16)get16(b+6);return !(buttons&~15)&&((buttons&7)==0||(buttons&7)==1||(buttons&7)==2||(buttons&7)==4)&&buttons!=8&&(!wheel||buttons==0)&&wheel>=-255&&wheel<=255;}
-    case 20:case 21:case 22:case 23:return console_rail_input_valid(kind,b,n);
     default:return FALSE;
     }
 }
@@ -114,8 +114,12 @@ int EXHV_CALL exhv_send(void* handle,UINT32 kind,const BYTE* b,UINT32 n) {
     }
     if(kind==8){
         LONG enabled=get32(b)!=0?1:0;
-        InterlockedExchange(&c->nativeCursor,enabled);
-        if(enabled){EnterCriticalSection(&c->outputGate);c->cursorEmitPending=TRUE;LeaveCriticalSection(&c->outputGate);SetEvent(c->outputReady);}
+        EnterCriticalSection(&c->outputGate);
+        LONG prev=InterlockedExchange(&c->nativeCursor,enabled);
+        if(enabled)c->cursorEmitPending=TRUE;
+        if(prev!=enabled)c->cursorRevision++;
+        LeaveCriticalSection(&c->outputGate);
+        if(enabled||prev!=enabled)SetEvent(c->outputReady);
         return 1;
     }
     if(!InterlockedCompareExchange(&c->connected,0,0))return 0;
@@ -126,9 +130,15 @@ int EXHV_CALL exhv_send(void* handle,UINT32 kind,const BYTE* b,UINT32 n) {
     if((kind<=2||kind==6||kind==9||kind==10||kind==14)&&!InterlockedCompareExchange(&c->displayReady,0,0))return 0;
     if(kind==9&&(!c->enhanced||!freerdp_settings_get_bool(c->common.context.settings,FreeRDP_UnicodeInput)))return 0;
     if(kind==10&&(!c->enhanced||!freerdp_settings_get_bool(c->common.context.settings,FreeRDP_HasRelativeMouseEvent)))return 0;
-    if(kind==2){EnterCriticalSection(&c->outputGate);BOOL inside=get16(b)<c->frameWidth&&get16(b+2)<c->frameHeight;LeaveCriticalSection(&c->outputGate);if(!inside)return 0;}
+    if(kind==2){
+        UINT16 buttons=get16(b+4);
+        BOOL release=(buttons&7)!=0&&(buttons&8)==0;
+        EnterCriticalSection(&c->outputGate);
+        BOOL inside=c->frameWidth>0&&c->frameHeight>0&&(release||(get16(b)<c->frameWidth&&get16(b+2)<c->frameHeight));
+        LeaveCriticalSection(&c->outputGate);
+        if(!inside)return 0;
+    }
     if(kind==3&&(!c->enhanced||!InterlockedCompareExchange(&c->resizeReady,0,0)))return 0;
-    if(kind>=20&&kind<=23&&(!c->railMode||!InterlockedCompareExchange(&c->railReady,0,0)))return 0;
     if(kind==4||(kind>=11&&kind<=14)){
         EnterCriticalSection(&c->clipGate);
         BOOL ready=c->enhanced&&c->clipReady&&(kind==4||(c->fileCaps&CB_STREAM_FILECLIP_ENABLED));
@@ -172,7 +182,11 @@ static BOOL process_input(ConsoleContext* c) {
         BYTE* b=entry.data;BOOL ok=TRUE;rdpContext* ctx=&c->common.context;
         if(entry.kind==1){UINT16 flags=(b[2]?KBD_FLAGS_EXTENDED:0)|(b[3]?KBD_FLAGS_DOWN:KBD_FLAGS_RELEASE);ok=freerdp_input_send_keyboard_event(ctx->input,flags,get16(b));}
         else if(entry.kind==2){UINT16 x=get16(b),y=get16(b+2),buttons=get16(b+4);INT16 wheel=(INT16)get16(b+6);
-            EnterCriticalSection(&c->outputGate);x=(UINT16)MIN(x,c->frameWidth-1);y=(UINT16)MIN(y,c->frameHeight-1);LeaveCriticalSection(&c->outputGate);console_cursor_position(c,x,y);
+            EnterCriticalSection(&c->outputGate);
+            if(c->frameWidth>0)x=(UINT16)MIN(x,c->frameWidth-1);
+            if(c->frameHeight>0)y=(UINT16)MIN(y,c->frameHeight-1);
+            LeaveCriticalSection(&c->outputGate);
+            console_cursor_position(c,x,y);
             UINT16 flags=PTR_FLAGS_MOVE;if(wheel)flags=PTR_FLAGS_WHEEL|((UINT16)wheel&0x01ff);else if(buttons&7)flags=((buttons&1)?PTR_FLAGS_BUTTON1:(buttons&2)?PTR_FLAGS_BUTTON2:PTR_FLAGS_BUTTON3)|((buttons&8)?PTR_FLAGS_DOWN:0);
             ok=freerdp_input_send_mouse_event(ctx->input,flags,x,y);
         }else if(entry.kind==10){
@@ -204,7 +218,6 @@ static BOOL process_input(ConsoleContext* c) {
             LeaveCriticalSection(&c->clipGate);
         }
         else if(entry.kind>=11&&entry.kind<=14){console_file_input(c,entry.kind,b,entry.size,entry.revision);}
-        else if(entry.kind>=20&&entry.kind<=23){ok=console_rail_process_input(c,entry.kind,b,entry.size);}
         else if(entry.kind==5){ok=freerdp_input_send_focus_in_event(ctx->input,(UINT16)get32(b));}
         else if(entry.kind==6){ok=freerdp_input_send_keyboard_pause_event(ctx->input);}
         else if(entry.kind==9){
@@ -298,35 +311,11 @@ static UINT gdi_confirm_caps(RdpgfxClientContext* gfx,const RDPGFX_CAPS_CONFIRM_
 
 static UINT gdi_advertise_caps(RdpgfxClientContext* gfx,const RDPGFX_CAPS_ADVERTISE_PDU* pdu) {
     rdpGdi* gdi = gfx->custom;
-    return console_advertise_caps(gdi ? (ConsoleContext*)gdi->context : NULL,gfx,pdu);
+    return console_advertise_gfx_caps(gdi ? (ConsoleContext*)gdi->context : NULL,gfx,pdu);
 }
 
-// MS-RDPBCGR TS_LOGON_ERRORS_INFO. For LOGON_MSG_* notifications 'data' is a
-// session ID, not a password result. Never turn session contention into a retry.
-static UINT32 rail_logon_failure(UINT32 data,UINT32 type){
-    if(type==ERROR_CODE_ACCESS_DENIED)return FREERDP_ERROR_CONNECT_ACCESS_DENIED;
-    if(type==LOGON_MSG_NO_PERMISSION)return FREERDP_ERROR_CONNECT_LOGON_TYPE_NOT_GRANTED;
-    if(type>=LOGON_MSG_SESSION_BUSY_OPTIONS)return 0;
-    switch(data){
-    case LOGON_FAILED_BAD_PASSWORD:return FREERDP_ERROR_CONNECT_LOGON_FAILURE;
-    case LOGON_FAILED_UPDATE_PASSWORD:return FREERDP_ERROR_CONNECT_PASSWORD_MUST_CHANGE;
-    case LOGON_FAILED_OTHER:return FREERDP_ERROR_CONNECT_ACCOUNT_RESTRICTION;
-    default:return 0;
-    }
-}
-static int rail_logon_error(freerdp* instance,UINT32 data,UINT32 type){
-    ConsoleContext* c=instance?(ConsoleContext*)instance->context:NULL;
-    if(!c||!c->railMode||InterlockedCompareExchange(&c->loginComplete,0,0)||
-       InterlockedCompareExchange(&c->railReady,0,0))return 1;
-    UINT32 error=rail_logon_failure(data,type);
-    if(!error)return 1;
-    // End this attempt before the desktop host opens a fresh native prompt.
-    console_fail(c,error);
-    return -1;
-}
 static void channel_connected(void* context,const ChannelConnectedEventArgs* e){ConsoleContext* c=context;if(strcmp(e->name,DISP_DVC_CHANNEL_NAME)==0){EnterCriticalSection(&c->displayGate);c->disp=e->pInterface;InterlockedExchange(&c->resizeReady,TRUE);LeaveCriticalSection(&c->displayGate);}
     if(c->enhanced&&strcmp(e->name,CLIPRDR_SVC_CHANNEL_NAME)==0)console_clip_connect(c,e->pInterface);
-    if(c->railMode&&strcmp(e->name,RAIL_SVC_CHANNEL_NAME)==0){console_rail_connect(c,(RailClientContext*)e->pInterface);return;}
     if(c->gfx&&strcmp(e->name,RDPGFX_DVC_CHANNEL_NAME)==0){console_gfx_connect(c,(RdpgfxClientContext*)e->pInterface);return;}
     freerdp_client_OnChannelConnectedEventHandler(&c->common,e);
     if(strcmp(e->name,RDPGFX_DVC_CHANNEL_NAME)==0 && e->pInterface){
@@ -339,7 +328,6 @@ static void channel_connected(void* context,const ChannelConnectedEventArgs* e){
 }
 static void channel_disconnected(void* context,const ChannelDisconnectedEventArgs* e){ConsoleContext* c=context;if(strcmp(e->name,DISP_DVC_CHANNEL_NAME)==0){EnterCriticalSection(&c->displayGate);c->disp=NULL;InterlockedExchange(&c->resizeReady,FALSE);LeaveCriticalSection(&c->displayGate);}
     if(strcmp(e->name,CLIPRDR_SVC_CHANNEL_NAME)==0)console_clip_disconnect(c);
-    if(c->railMode&&strcmp(e->name,RAIL_SVC_CHANNEL_NAME)==0){console_rail_disconnect(c,(RailClientContext*)e->pInterface);return;}
     if(c->gfx&&strcmp(e->name,RDPGFX_DVC_CHANNEL_NAME)==0){console_gfx_disconnect(c,(RdpgfxClientContext*)e->pInterface);return;}
     if (strcmp(e->name,RDPGFX_DVC_CHANNEL_NAME)==0 && e->pInterface) {
         RdpgfxClientContext* gfx=e->pInterface;
@@ -356,7 +344,6 @@ static BOOL pre_connect(freerdp* i){
 static BOOL post_connect(freerdp* i){
     if(!vmms_peer(TRUE)||!gdi_init(i,PIXEL_FORMAT_BGRA32))return FALSE;
     i->context->update->BeginPaint=begin_paint;i->context->update->EndPaint=end_paint;i->context->update->DesktopResize=desktop_resize;
-    console_rail_register_window_orders((ConsoleContext*)i->context,i->context);
     register_pointer(i->context);return TRUE;
 }
 static void post_disconnect(freerdp* i){ConsoleContext* c=(ConsoleContext*)i->context;InterlockedExchange(&c->connected,FALSE);console_audio_disconnect(c);gdi_free(i);}
@@ -430,15 +417,12 @@ static BOOL local_product_id(char* result,size_t capacity){
     if(RegGetValueW(HKEY_LOCAL_MACHINE,L"SYSTEM\\CurrentControlSet\\Control\\Terminal Server",L"InstanceID",RRF_RT_REG_SZ,NULL,value,&bytes)!=ERROR_SUCCESS||bytes!=sizeof(value)||value[31]!=0||wcslen(value)!=31)return FALSE;
     return WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value,-1,result,(int)capacity,NULL,NULL)>0;
 }
-static void* create_connection(const char* id,UINT32 enhanced,UINT32 w,UINT32 h,UINT32 scale,UINT32 timeout,
-    BOOL railMode,const char* domain,const char* username,const char* password,const char* program,const char* arguments,
-    exhv_callback callback,void* user){
+void* EXHV_CALL exhv_create(const char* id,UINT32 enhanced,UINT32 w,UINT32 h,UINT32 scale,UINT32 timeout,exhv_callback callback,void* user){
     BOOL isEnhanced=(enhanced&EXHV_SESSION_ENHANCED)!=0;
     BOOL allowClipboard=isEnhanced&&(enhanced&EXHV_SESSION_NO_CLIPBOARD)==0;
     BOOL allowAudioOutput=isEnhanced&&(enhanced&EXHV_SESSION_NO_AUDIO_OUTPUT)==0;
     BOOL allowAudioInput=isEnhanced&&(enhanced&EXHV_SESSION_NO_AUDIO_INPUT)==0;
     UINT32 qualityMode=(enhanced&EXHV_SESSION_QUALITY_MASK)>>EXHV_SESSION_QUALITY_SHIFT;
-    if(railMode&&!isEnhanced)return NULL;
     if(!valid_guid(id)||(enhanced&~EXHV_SESSION_MASK)||qualityMode>2u||(!isEnhanced&&enhanced!=0u)||!dimensions(w,h)||scale<100||scale>500||!timeout||timeout>120000||!callback||!InitOnceExecuteOnce(&initializeOnce,initialize_library,NULL,NULL))return NULL;
     // The CLI client_context_new helper overwrites the process addin provider
     // on every call. Use the core allocator so concurrent console creation can
@@ -447,8 +431,8 @@ static void* create_connection(const char* id,UINT32 enhanced,UINT32 w,UINT32 h,
     instance->ContextSize=sizeof(ConsoleContext);instance->ContextNew=client_new;
     if(!freerdp_context_new(instance)){freerdp_free(instance);return NULL;}
     rdpContext* ctx=instance->context;ConsoleContext* c=(ConsoleContext*)ctx;
-    c->callback=callback;c->user=user;c->enhanced=isEnhanced;c->railMode=railMode;c->stop=CreateEventW(NULL,TRUE,FALSE,NULL);c->outputReady=CreateEventW(NULL,FALSE,FALSE,NULL);c->inputReady=CreateEventW(NULL,FALSE,FALSE,NULL);
-    InitializeCriticalSection(&c->outputGate);InitializeCriticalSection(&c->inputGate);InitializeCriticalSection(&c->clipGate);InitializeCriticalSection(&c->displayGate);InitializeCriticalSection(&c->railGate);console_audio_init(c);
+    c->callback=callback;c->user=user;c->enhanced=isEnhanced;c->frameWidth=w;c->frameHeight=h;c->stop=CreateEventW(NULL,TRUE,FALSE,NULL);c->outputReady=CreateEventW(NULL,FALSE,FALSE,NULL);c->inputReady=CreateEventW(NULL,FALSE,FALSE,NULL);
+    InitializeCriticalSection(&c->outputGate);InitializeCriticalSection(&c->inputGate);InitializeCriticalSection(&c->clipGate);InitializeCriticalSection(&c->displayGate);console_audio_init(c);
     if(!console_frames_init(c)){exhv_destroy(c);return NULL;}
     char pcb[80];snprintf(pcb,sizeof(pcb),"%s%s",id,isEnhanced?";EnhancedMode=1":"");rdpSettings* s=ctx->settings;BOOL ok=TRUE;
 #define SET_BOOL(k,v) ok=freerdp_settings_set_bool(s,FreeRDP_##k,v)&&ok
@@ -460,14 +444,7 @@ static void* create_connection(const char* id,UINT32 enhanced,UINT32 w,UINT32 h,
     char productId[128];if(local_product_id(productId,sizeof(productId)))SET_STR(ClientProductId,productId);else ok=FALSE;
     // VMMS is always local; never inherit a host application's HTTPS proxy.
     SET_INT(ProxyType,PROXY_TYPE_IGNORE);
-    BOOL hasGuestCreds=railMode&&username&&username[0];
-    SET_BOOL(NegotiateSecurityLayer,FALSE);SET_BOOL(NlaSecurity,TRUE);SET_BOOL(TlsSecurity,FALSE);SET_BOOL(RdpSecurity,FALSE);SET_BOOL(DisableCredentialsDelegation,!hasGuestCreds);
-    if(hasGuestCreds){
-        SET_BOOL(AutoLogonEnabled,TRUE);
-        if(domain&&domain[0])SET_STR(Domain,domain);
-        SET_STR(Username,username);
-        if(password&&password[0])SET_STR(Password,password);
-    }
+    SET_BOOL(NegotiateSecurityLayer,FALSE);SET_BOOL(NlaSecurity,TRUE);SET_BOOL(TlsSecurity,FALSE);SET_BOOL(RdpSecurity,FALSE);SET_BOOL(DisableCredentialsDelegation,TRUE);
     // VMMS uses HYBRID, not HYBRID_EX's additional Early User Authorization PDU.
     SET_BOOL(ExtSecurity,FALSE);
     SET_STR(AuthenticationServiceClass,"Microsoft Virtual Console Service");SET_BOOL(AutoReconnectionEnabled,FALSE);SET_BOOL(CertificateCallbackPreferPEM,TRUE);
@@ -492,21 +469,8 @@ static void* create_connection(const char* id,UINT32 enhanced,UINT32 w,UINT32 h,
     SET_INT(ConnectionType,CONNECTION_TYPE_LAN);
     SET_BOOL(RemoteFxCodec,TRUE);
     SET_BOOL(AllowDesktopComposition,isEnhanced);SET_BOOL(DisableFullWindowDrag,!isEnhanced);SET_BOOL(DisableMenuAnims,!isEnhanced);
-    SET_BOOL(DisableThemes,FALSE);SET_BOOL(DisableWallpaper,railMode);
-    SET_BOOL(DynamicResolutionUpdate,isEnhanced&&!railMode);SET_BOOL(RedirectClipboard,allowClipboard);SET_BOOL(LogonNotify,TRUE);SET_BOOL(AllowFontSmoothing,TRUE);
-    if(railMode){
-        instance->LogonErrorInfo=rail_logon_error;
-        SET_BOOL(RemoteApplicationMode,TRUE);
-        // Only our GFX backend delivers per-window surfaces. GDI needs classic RAIL.
-        SET_BOOL(HiDefRemoteApp,useD3D11Gfx);
-        SET_BOOL(RemoteAppLanguageBarSupported,FALSE);
-        SET_BOOL(Workarea,TRUE);
-        SET_STR(AlternateShell,"rdpinit.exe");
-        if(program&&program[0]){
-            SET_STR(RemoteApplicationProgram,program);
-            if(arguments&&arguments[0])SET_STR(RemoteApplicationCmdLine,arguments);
-        }
-    }
+    SET_BOOL(DisableThemes,FALSE);SET_BOOL(DisableWallpaper,FALSE);
+    SET_BOOL(DynamicResolutionUpdate,isEnhanced);SET_BOOL(RedirectClipboard,allowClipboard);SET_BOOL(LogonNotify,TRUE);SET_BOOL(AllowFontSmoothing,TRUE);
     // Match mstscax.dll client OS identification (Windows / Windows NT, RdpCoreTS Event 169).
     SET_INT(OsMajorType,OSMAJORTYPE_WINDOWS);SET_INT(OsMinorType,OSMINORTYPE_WINDOWS_NT);
     // Enable RDP8 bandwidth auto-detection for enhanced sessions so TermService detects real
@@ -521,11 +485,9 @@ static void* create_connection(const char* id,UINT32 enhanced,UINT32 w,UINT32 h,
     SET_BOOL(HasRelativeMouseEvent,isEnhanced);
     char systemPath[MAX_PATH+32];UINT length=GetSystemDirectoryA(systemPath,MAX_PATH);if(!length||length>=MAX_PATH)ok=FALSE;else{strcat(systemPath,"\\secur32.dll");SET_STR(SspiModule,systemPath);}
     const char* fbr[]={"exhv-fbr"};const char* gfx[]={"rdpgfx"};const char* disp[]={"disp"};const char* clip[]={"cliprdr"};
-    const char* rail[]={RAIL_SVC_CHANNEL_NAME};
     const char* snd[]={"rdpsnd","sys:exhv-audio","latency:200"};const char* mic[]={"audin","sys:exhv-audio"};
     ok=freerdp_client_add_dynamic_channel(s,1,fbr)&&freerdp_client_add_dynamic_channel(s,1,gfx)&&ok;
-    if(isEnhanced&&!railMode)ok=freerdp_client_add_dynamic_channel(s,1,disp)&&ok;
-    if(railMode)ok=freerdp_client_add_static_channel(s,1,rail)&&ok;
+    if(isEnhanced)ok=freerdp_client_add_dynamic_channel(s,1,disp)&&ok;
     if(allowClipboard)ok=freerdp_client_add_static_channel(s,1,clip)&&ok;
     if(allowAudioOutput)ok=freerdp_client_add_static_channel(s,3,snd)&&freerdp_client_add_dynamic_channel(s,3,snd)&&ok;
     if(allowAudioInput)ok=freerdp_client_add_dynamic_channel(s,2,mic)&&ok;
@@ -533,14 +495,6 @@ static void* create_connection(const char* id,UINT32 enhanced,UINT32 w,UINT32 h,
 #undef SET_INT
 #undef SET_STR
     if(!ok||!c->stop||!c->inputReady||!c->outputReady){exhv_destroy(c);return NULL;}return c;
-}
-void* EXHV_CALL exhv_create(const char* id,UINT32 enhanced,UINT32 w,UINT32 h,UINT32 scale,UINT32 timeout,exhv_callback callback,void* user){
-    return create_connection(id,enhanced,w,h,scale,timeout,FALSE,NULL,NULL,NULL,NULL,NULL,callback,user);
-}
-void* EXHV_CALL exhv_create_rail(const char* id,UINT32 enhanced,UINT32 w,UINT32 h,UINT32 scale,UINT32 timeout,
-    const char* domain,const char* username,const char* password,const char* program,const char* arguments,
-    exhv_callback callback,void* user){
-    return create_connection(id,enhanced,w,h,scale,timeout,TRUE,domain,username,password,program,arguments,callback,user);
 }
 UINT32 EXHV_CALL exhv_run(void* handle){ConsoleContext* c=handle;if(!c||InterlockedCompareExchange(&c->runStarted,1,0))return ERROR_INVALID_PARAMETER;rdpContext* ctx=&c->common.context;UINT32 result=0;
     if(WaitForSingleObject(c->stop,0)==WAIT_OBJECT_0)goto cleanup;
@@ -551,21 +505,25 @@ UINT32 EXHV_CALL exhv_run(void* handle){ConsoleContext* c=handle;if(!c||Interloc
     connection_ready(c);
     while(!freerdp_shall_disconnect_context(ctx)){
         HANDLE events[MAXIMUM_WAIT_OBJECTS];events[0]=c->stop;events[1]=c->inputReady;DWORD count=freerdp_get_event_handles(ctx,events+2,MAXIMUM_WAIT_OBJECTS-2);if(!count){result=ERROR_INVALID_HANDLE;break;}
-        DWORD r=WaitForMultipleObjects(count+2,events,FALSE,console_clip_wait_timeout(c,GetTickCount64()));if(r==WAIT_OBJECT_0)break;
+        UINT64 now=GetTickCount64();
+        DWORD clipWait=console_clip_wait_timeout(c,now);
+        DWORD gfxWait=console_gfx_wait_timeout(c,now);
+        DWORD wait=(clipWait==INFINITE)?gfxWait:(gfxWait==INFINITE||clipWait<gfxWait)?clipWait:gfxWait;
+        DWORD r=WaitForMultipleObjects(count+2,events,FALSE,wait);if(r==WAIT_OBJECT_0)break;
         if(r==WAIT_FAILED||!process_input(c)||!freerdp_check_event_handles(ctx)){result=freerdp_get_last_error(ctx);if(!result)result=ERROR_CONNECTION_ABORTED;break;}
     }
 cleanup:
     if(!result)result=freerdp_get_last_error(ctx);
     result=final_error(c,result);
-    SetEvent(c->stop);InterlockedExchange(&c->connected,FALSE);freerdp_abort_connect_context(ctx);freerdp_disconnect(ctx->instance);
+    InterlockedExchange(&c->stopFlag,1);SetEvent(c->stop);InterlockedExchange(&c->connected,FALSE);freerdp_abort_connect_context(ctx);freerdp_disconnect(ctx->instance);
     if(c->outputThread){WaitForSingleObject(c->outputThread,INFINITE);CloseHandle(c->outputThread);c->outputThread=NULL;}
     result=final_error(c,result);InterlockedExchange(&c->runFinished,TRUE);return result;
 }
-void EXHV_CALL exhv_stop(void* handle){ConsoleContext* c=handle;if(!c)return;InterlockedExchange(&c->callerStop,TRUE);SetEvent(c->stop);freerdp_abort_connect_context(&c->common.context);}
-void EXHV_CALL exhv_destroy(void* handle){ConsoleContext* c=handle;if(!c)return;exhv_stop(c);if(c->runStarted&&!c->runFinished)return;
+void EXHV_CALL exhv_stop(void* handle){ConsoleContext* c=handle;if(!c)return;InterlockedExchange(&c->callerStop,TRUE);InterlockedExchange(&c->stopFlag,1);SetEvent(c->stop);freerdp_abort_connect_context(&c->common.context);}
+void EXHV_CALL exhv_destroy(void* handle){ConsoleContext* c=handle;if(!c)return;exhv_stop(c);if(InterlockedCompareExchange(&c->runStarted,0,0)&&!InterlockedCompareExchange(&c->runFinished,0,0))return;
     for(unsigned i=0;i<INPUT_COUNT;i++)free(c->input[i].data);console_gfx_free(c);console_frames_free(c);free(c->pendingClipboard);console_clip_free(c);console_audio_free(c);
     if(c->stop)CloseHandle(c->stop);if(c->inputReady)CloseHandle(c->inputReady);if(c->outputReady)CloseHandle(c->outputReady);
-    DeleteCriticalSection(&c->inputGate);DeleteCriticalSection(&c->outputGate);DeleteCriticalSection(&c->clipGate);DeleteCriticalSection(&c->displayGate);DeleteCriticalSection(&c->railGate);if(c->audioInit){DeleteCriticalSection(&c->audioGate);c->audioInit=FALSE;}
+    DeleteCriticalSection(&c->inputGate);DeleteCriticalSection(&c->outputGate);DeleteCriticalSection(&c->clipGate);DeleteCriticalSection(&c->displayGate);if(c->audioInit){DeleteCriticalSection(&c->audioGate);c->audioInit=FALSE;}
     freerdp* instance=c->common.context.instance;freerdp_context_free(instance);freerdp_free(instance);
 }
 static void EXHV_CALL selftest_callback(UINT32 kind,const BYTE* data,UINT32 length,UINT32 a,UINT32 b,void* user){(void)kind;(void)data;(void)length;(void)a;(void)b;(void)user;}
@@ -691,7 +649,7 @@ UINT32 EXHV_CALL exhv_selftest(void){
     BOOL expectedH264=h264_available();
     BOOL expectedHevc=exhv_is_gfx_d3d11(actual)&&console_gfx_supports_hevc(actual);
     if(freerdp_settings_get_bool(settings,FreeRDP_GfxSmallCache)||
-        freerdp_settings_get_bool(settings,FreeRDP_GfxThinClient)||
+        freerdp_settings_get_bool(settings,FreeRDP_GfxThinClient)!=expectedH264||
         !freerdp_settings_get_bool(settings,FreeRDP_GfxProgressive)||!freerdp_settings_get_bool(settings,FreeRDP_GfxProgressiveV2)||
         !freerdp_settings_get_bool(settings,FreeRDP_GfxSendQoeAck)||freerdp_settings_get_bool(settings,FreeRDP_GfxSuspendFrameAck)||
         freerdp_settings_get_uint32(settings,FreeRDP_FrameAcknowledge)!=2u||
@@ -709,7 +667,42 @@ UINT32 EXHV_CALL exhv_selftest(void){
     if(!local_product_id(expectedProductId,sizeof(expectedProductId))||!configuredProductId||strcmp(expectedProductId,configuredProductId)!=0){exhv_destroy(actual);return 68;}
     // A full input queue explicitly refuses the next item; no accepted key-up
     // is silently overwritten or coalesced with pointer/resize messages.
-    InterlockedExchange(&actual->connected,TRUE);InterlockedExchange(&actual->displayReady,TRUE);key[2]=0;
+    InterlockedExchange(&actual->connected,TRUE);InterlockedExchange(&actual->displayReady,TRUE);
+    // Out-of-bounds mouse move/button-down must be rejected, while out-of-bounds button-UP
+    // releases across a shrink resize must still be accepted (process_input clamps x/y).
+    {
+        BYTE oobMove[8]={0},oobDown[8]={0},oobUp[8]={0};
+        put16(oobMove,1024);put16(oobMove+2,768);
+        put16(oobDown,1024);put16(oobDown+2,768);put16(oobDown+4,1|8);
+        put16(oobUp,1024);put16(oobUp+2,768);put16(oobUp+4,1);
+        if(exhv_send(actual,2,oobMove,8)||exhv_send(actual,2,oobDown,8)||!exhv_send(actual,2,oobUp,8)){exhv_destroy(actual);return 95;}
+        EnterCriticalSection(&actual->inputGate);
+        for(unsigned i=0;i<actual->count;i++){unsigned idx=(actual->head+i)%INPUT_COUNT;free(actual->input[idx].data);memset(&actual->input[idx],0,sizeof(actual->input[idx]));}
+        actual->head=actual->count=actual->inputBytes=0;
+        LeaveCriticalSection(&actual->inputGate);
+    }
+    // Toggling nativeCursor (kind 8) 0->1 must erase a baked software cursor from frames->front,
+    // and toggling 1->0 must immediately repaint it without waiting for a new host frame.
+    {
+        BYTE bg[4*4*4];for(unsigned i=0;i<sizeof(bg);i+=4){bg[i]=0x10;bg[i+1]=0x20;bg[i+2]=0x30;bg[i+3]=0xFF;}
+        BYTE curPx[4]={0xEE,0xDD,0xCC,0xFF};
+        BYTE ncOn[4]={1,0,0,0},ncOff[4]={0,0,0,0};
+        if(!console_cursor_set(actual,curPx,1,1,0,0)||!console_cursor_position(actual,1,1)||
+            !console_frame(actual,bg,4,4,16,FALSE)){exhv_destroy(actual);return 96;}
+        const exhv_frame* f0=console_frame_next(actual);
+        BOOL bakedOk=f0&&f0->pixels[(1*4+1)*4]==0xEE;
+        if(f0)exhv_frame_release((void*)f0);
+        if(!bakedOk||!exhv_send(actual,8,ncOn,4)){exhv_destroy(actual);return 96;}
+        const exhv_frame* f1=console_frame_next(actual);
+        BOOL erasedOk=f1&&f1->pixels[(1*4+1)*4]==0x10;
+        if(f1)exhv_frame_release((void*)f1);
+        if(!erasedOk||!exhv_send(actual,8,ncOff,4)){exhv_destroy(actual);return 97;}
+        const exhv_frame* f2=console_frame_next(actual);
+        BOOL paintedOk=f2&&f2->pixels[(1*4+1)*4]==0xEE;
+        if(f2)exhv_frame_release((void*)f2);
+        if(!paintedOk){exhv_destroy(actual);return 97;}
+    }
+    key[2]=0;
     for(unsigned i=0;i<INPUT_COUNT;i++){key[3]=(BYTE)(i&1);if(!exhv_send(actual,1,key,4)){exhv_destroy(actual);return 44;}}
     if(exhv_send(actual,1,key,4)||actual->count!=INPUT_COUNT){exhv_destroy(actual);return 45;}
     for(unsigned i=0;i<INPUT_COUNT;i++)if(actual->input[i].data[3]!=(i&1)){exhv_destroy(actual);return 46;}
@@ -772,46 +765,6 @@ UINT32 EXHV_CALL exhv_selftest(void){
     if(!freerdp_settings_get_bool(gfxFb->common.context.settings,FreeRDP_SoftwareGdi)||exhv_is_gfx_d3d11(gfxFb)||
         freerdp_settings_get_bool(gfxFb->common.context.settings,FreeRDP_GfxCodecHEVC)){exhv_destroy(gfxFb);return 86;}
     exhv_destroy(gfxFb);
-    InterlockedExchange(&gfxForceDisable,1);
-    ConsoleContext* railFb=exhv_create_rail("12345678-1234-1234-1234-123456789abc",EXHV_SESSION_ENHANCED,
-        1024,768,100,2000,NULL,NULL,NULL,"explorer.exe",NULL,selftest_callback,NULL);
-    InterlockedExchange(&gfxForceDisable,0);
-    if(!railFb)return 94;
-    // The CLI channel handler expects a different context. Exercise both routes
-    // through our bridge without running a connection or starting an application.
-    RailClientContext rail={0};
-    ChannelConnectedEventArgs attach={.name=RAIL_SVC_CHANNEL_NAME,.pInterface=&rail};
-    ChannelDisconnectedEventArgs detach={.name=RAIL_SVC_CHANNEL_NAME,.pInterface=&rail};
-    channel_connected(railFb,&attach);
-    BOOL railOk=railFb->rail==&rail&&rail.custom==railFb&&rail.ServerHandshakeEx&&
-        !freerdp_settings_get_bool(railFb->common.context.settings,FreeRDP_HiDefRemoteApp)&&
-        !freerdp_settings_get_bool(railFb->common.context.settings,FreeRDP_GfxCodecHEVC);
-    channel_disconnected(railFb,&detach);
-    railOk=railOk&&!railFb->rail&&!rail.custom;
-    if(rail_logon_failure(0,LOGON_MSG_SESSION_CONTINUE)||rail_logon_failure(0,LOGON_MSG_BUMP_OPTIONS)||
-       rail_logon_failure(LOGON_WARNING,0)||
-       rail_logon_failure(0,ERROR_CODE_ACCESS_DENIED)!=FREERDP_ERROR_CONNECT_ACCESS_DENIED||
-       rail_logon_failure(LOGON_FAILED_UPDATE_PASSWORD,0)!=FREERDP_ERROR_CONNECT_PASSWORD_MUST_CHANGE)
-       railOk=FALSE;
-    freerdp* railInstance=railFb->common.context.instance;
-    if(!railInstance->LogonErrorInfo||railInstance->LogonErrorInfo(railInstance,LOGON_FAILED_BAD_PASSWORD,0)>=0||
-       final_error(railFb,0)!=FREERDP_ERROR_CONNECT_LOGON_FAILURE)railOk=FALSE;
-    exhv_destroy(railFb);
-    if(!railOk)return 95;
-    ConsoleContext* railIdle=exhv_create_rail("12345678-1234-1234-1234-123456789abc",EXHV_SESSION_ENHANCED,
-        1024,768,100,2000,NULL,NULL,NULL,NULL,NULL,selftest_callback,NULL);
-    if(!railIdle)return 96;
-    rdpSettings* railIdleSettings=railIdle->common.context.settings;
-    BOOL railIdleOk=freerdp_settings_get_bool(railIdleSettings,FreeRDP_RemoteApplicationMode)&&
-        !freerdp_settings_get_string(railIdleSettings,FreeRDP_RemoteApplicationProgram)&&
-        freerdp_settings_get_bool(railIdleSettings,FreeRDP_HiDefRemoteApp)==exhv_is_gfx_d3d11(railIdle)&&
-        freerdp_settings_get_bool(railIdleSettings,FreeRDP_GfxThinClient)==expectedH264&&
-        freerdp_settings_get_bool(railIdleSettings,FreeRDP_GfxH264)==expectedH264&&
-        freerdp_settings_get_bool(railIdleSettings,FreeRDP_GfxAVC444)==expectedH264&&
-        freerdp_settings_get_bool(railIdleSettings,FreeRDP_GfxAVC444v2)==expectedH264&&
-        freerdp_settings_get_bool(railIdleSettings,FreeRDP_GfxCodecHEVC)==expectedHevc;
-    exhv_destroy(railIdle);
-    if(!railIdleOk)return 97;
     InterlockedExchange(&hevcForceDisable,1);
     ConsoleContext* hevcFb=exhv_create("12345678-1234-1234-1234-123456789abc",EXHV_SESSION_ENHANCED,1024,768,100,2000,selftest_callback,NULL);
     InterlockedExchange(&hevcForceDisable,0);

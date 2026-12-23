@@ -19,6 +19,57 @@ public sealed class DeviceAndBrowseTests
     private const string Root = "device-and-browse-root-token-value-123456";
 
     [TestMethod]
+    public async Task CameraUploadWaitsBeforeReadingThirdBody()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var multipart = new MultipartFormDataContent();
+        multipart.Add(new ByteArrayContent([1, 2, 3]), "file", "clip.mp4");
+        var bytes = await multipart.ReadAsByteArrayAsync(timeout.Token);
+        var root = TestStorage.CreatePath();
+        var temp = new StateTempDirectory(root, "tmp-camera");
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = Enumerable.Range(0, 3).Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+        var uploads = entered.Select(signal =>
+        {
+            var request = new Microsoft.AspNetCore.Http.DefaultHttpContext().Request;
+            request.ContentType = multipart.Headers.ContentType!.ToString();
+            request.Body = new PausedUpload(new MemoryStream(bytes), signal, resume.Task, timeout.Token);
+            return ConsoleDeviceEndpoints.UploadAsync(request, temp, Guid.NewGuid(), timeout.Token);
+        }).ToArray();
+        try
+        {
+            await Task.WhenAll(entered[0].Task, entered[1].Task).WaitAsync(timeout.Token);
+            Assert.IsFalse(entered[2].Task.IsCompleted);
+        }
+        finally
+        {
+            resume.TrySetResult();
+            try
+            {
+                foreach (var path in await Task.WhenAll(uploads))
+                    Assert.AreEqual(3L, new FileInfo(path).Length);
+            }
+            finally { TestStorage.Delete(root); }
+        }
+    }
+
+    [TestMethod]
+    public void NewOutputValidatesExistingParent()
+    {
+        string path = TestStorage.CreatePath();
+        Directory.CreateDirectory(path);
+        try
+        {
+            string output = Path.Combine(path, "new", "disk.vhdx");
+            Assert.AreEqual(output, LocalFilePaths.Normalize(output));
+            var resolver = new NetworkPathResolver("unc");
+            Assert.Throws<UnauthorizedAccessException>(() => LocalFilePaths.Normalize(output, resolver));
+            Assert.AreEqual(1, resolver.ResolvedHandles);
+        }
+        finally { TestStorage.Delete(path); }
+    }
+
+    [TestMethod]
     public async Task GrantHostRejectsDtdXmlWithoutExecutingCore()
     {
         await using var host = await SocketHost.Start(args: ["--toolsets", "host,vm"], root: Root);
@@ -31,6 +82,84 @@ public sealed class DeviceAndBrowseTests
 
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Contains("XML", body.GetProperty("error").GetString() ?? string.Empty);
+    }
+
+    [TestMethod]
+    public async Task GuestToolsEndpointsWorkWhenGuestMissingAndHonorReadOnly()
+    {
+        bool mounted = false;
+        ConsoleDeviceEndpoints.GuestToolsExecutor executor = (vm, action, _) =>
+        {
+            if (action == "mount") mounted = true;
+            else if (action == "eject") mounted = false;
+            return Task.FromResult(ExHyperV.Tools.ApiResponse<ConsoleGuestToolsStatus>.Ok(
+                new(Available: true, Mounted: mounted, IsoPath: @"C:\ProgramData\ExHyperV\Extensions\console\guest-tools.iso")));
+        };
+
+        var guestMissingProvider = new GuestMissingExtensionProvider();
+        await using var host = await SocketHost.Start(args: ["--toolsets", "console,host,vm,devices"], configure: services =>
+        {
+            services.AddSingleton<IConsoleSessionFactory>(new FakeConsole());
+            services.AddSingleton<IConsoleExtensionProvider>(guestMissingProvider);
+            services.AddSingleton(executor);
+        }, root: Root);
+        host.Http.DefaultRequestHeaders.Authorization = new("Bearer", Root);
+
+        var vmId = Guid.NewGuid();
+        using (var res = await host.Http.GetAsync($"vms/{vmId}/console/guest-tools"))
+        {
+            Assert.AreEqual(HttpStatusCode.OK, res.StatusCode, await res.Content.ReadAsStringAsync());
+            var json = await res.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.IsTrue(json.GetProperty("available").GetBoolean());
+            Assert.IsFalse(json.GetProperty("mounted").GetBoolean());
+            Assert.IsTrue(json.GetProperty("canChange").GetBoolean());
+            Assert.IsFalse(json.TryGetProperty("isoPath", out _));
+        }
+        using (var res = await host.Http.PostAsync($"vms/{vmId}/console/guest-tools/mount", null))
+        {
+            Assert.AreEqual(HttpStatusCode.OK, res.StatusCode, await res.Content.ReadAsStringAsync());
+            var json = await res.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.IsTrue(json.GetProperty("mounted").GetBoolean());
+        }
+        using (var res = await host.Http.PostAsync($"vms/{vmId}/console/guest-tools/eject", null))
+        {
+            Assert.AreEqual(HttpStatusCode.OK, res.StatusCode, await res.Content.ReadAsStringAsync());
+            var json = await res.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.IsFalse(json.GetProperty("mounted").GetBoolean());
+        }
+
+        await using var readOnlyHost = await SocketHost.Start(args: ["--toolsets", "console", "--read-only"], configure: services =>
+        {
+            services.AddSingleton<IConsoleSessionFactory>(new FakeConsole());
+            services.AddSingleton<IConsoleExtensionProvider>(guestMissingProvider);
+            services.AddSingleton(executor);
+        }, root: Root);
+        readOnlyHost.Http.DefaultRequestHeaders.Authorization = new("Bearer", Root);
+        using (var res = await readOnlyHost.Http.GetAsync($"vms/{vmId}/console/guest-tools"))
+        {
+            Assert.AreEqual(HttpStatusCode.OK, res.StatusCode);
+            var json = await res.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.IsTrue(json.GetProperty("available").GetBoolean());
+            Assert.IsFalse(json.GetProperty("canChange").GetBoolean());
+        }
+        using (var res = await readOnlyHost.Http.PostAsync($"vms/{vmId}/console/guest-tools/mount", null))
+            Assert.AreEqual(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    private sealed class GuestMissingExtensionProvider : IConsoleExtensionProvider
+    {
+        public string BackendId => ConsoleDirectory.ExtensionSlot;
+        public ExtensionAccess Inspect(Guid vm, SocketAuthorization viewer)
+        {
+            var ready = new ConsoleExtensionStage((int)ConsoleExtensionStateCode.Ready);
+            var missing = new ConsoleExtensionStage((int)ConsoleExtensionStateCode.Missing);
+            var snap = new ConsoleExtensionSnapshot(1, ready, ready, missing, missing,
+                ConsoleTransportKind.Unknown, 0, ConsoleCapabilities.Video | ConsoleCapabilities.Input,
+                ConsoleCapabilities.Video | ConsoleCapabilities.Input, new(true, true, 1), [], null, null);
+            return new(snap, [], null, null, CancellationToken.None);
+        }
+        public IConsoleConnection Connect(ConsoleConnectionOptions options, ExtensionAccess access) =>
+            throw new NotSupportedException();
     }
 
     [TestMethod]
@@ -54,6 +183,10 @@ public sealed class DeviceAndBrowseTests
             host.Http.Timeout = TimeSpan.FromMinutes(2);
 
             var vmId = Guid.NewGuid();
+
+            var temp = new StateTempDirectory(host.App.Services.GetRequiredService<LaunchOptions>().StateDirectory, "tmp-camera", false);
+            var other = temp.CreateNewFile($"{Guid.NewGuid():N}_other.mp4");
+            other.Stream.Dispose();
 
             // 1. Multipart upload > 128 MiB default FormOptions limit (130 MiB <= 512 MiB cap)
             const long uploadBytes = 130L * 1024 * 1024;
@@ -88,6 +221,8 @@ public sealed class DeviceAndBrowseTests
             }
             string stateDir = host.App.Services.GetRequiredService<LaunchOptions>().StateDirectory;
             string tmpCamDir = Path.Combine(stateDir, "tmp-camera");
+            Assert.IsTrue(File.Exists(other.FullPath));
+            temp.TryDelete(other.FullPath);
             Assert.IsFalse(Directory.Exists(tmpCamDir) && Directory.EnumerateFiles(tmpCamDir).Any());
 
             // 3. Invalid extension / missing file / >512 MiB checks

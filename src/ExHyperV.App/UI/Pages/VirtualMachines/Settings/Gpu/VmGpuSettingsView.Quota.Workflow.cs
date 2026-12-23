@@ -118,6 +118,8 @@ public sealed partial class VmGpuSettingsView
         standaloneQuotaCts = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
         var ct = standaloneQuotaCts.Token;
         standaloneQuotaRunning = true;
+        standaloneQuotaViewActive = true;
+        standaloneQuotaWaitingForDecision = false;
 
         string adapterKey = ResolveGpuQuotaAdapterKey(gpu);
         string stepPowerTitle = ExHyperV.Properties.Resources.Task_Gpu_Power;
@@ -205,7 +207,7 @@ public sealed partial class VmGpuSettingsView
                     Background = isActive ? activeBg : defaultBg,
                     BorderBrush = isActive ? AccentBorderBrush(0.35) : defaultStroke,
                     BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(6),
+                    CornerRadius = new CornerRadius(4),
                     Opacity = isPending ? 0.62 : 1.0,
                     Child = mainRow
                 });
@@ -224,6 +226,8 @@ public sealed partial class VmGpuSettingsView
             {
                 standaloneQuotaCts?.Cancel();
                 standaloneQuotaRunning = false;
+                standaloneQuotaViewActive = false;
+                standaloneQuotaWaitingForDecision = false;
                 activeQuotaAssignment = null;
                 activeQuotaSubpageDraft = null;
                 ShowOverview();
@@ -266,31 +270,44 @@ public sealed partial class VmGpuSettingsView
                 };
                 offBtn.Click += (_, _) => powerDecision.TrySetResult(true);
                 headerActions = DeviceWorkbench.Actions(backBtn, offBtn);
+                standaloneQuotaWaitingForDecision = true;
                 RenderStandaloneSteps();
+                RefreshActions();
 
-                bool accepted = await powerDecision.Task;
+                bool accepted;
+                try { accepted = await powerDecision.Task; }
+                finally { standaloneQuotaWaitingForDecision = false; }
+
                 if (!accepted || ct.IsCancellationRequested)
                 {
-                    ShowOverview();
+                    activeQuotaAssignment = null;
+                    activeQuotaSubpageDraft = null;
+                    ShowOverview(force: true);
                     return;
                 }
 
                 headerActions = CreateBackButton();
                 RenderStandaloneSteps();
-                var offResult = await Task.Run(() => backend.Lifecycle.ExecuteControlActionAsync(VmId, VmPowerAction.TurnOff), ct);
-                if (!offResult.Success)
+                RefreshActions();
+
+                var recheck = await backend.Settings.ReadConfigurationStateAsync(VmId).WaitAsync(ct);
+                if (!recheck.HasData || !recheck.Data!.IsPoweredOff)
                 {
-                    stepStatuses[0] = GpuDeploymentStepStatus.Failed;
-                    RenderStandaloneSteps();
-                    Notice(CoreMessageResolver.PresentError(offResult), InfoBarSeverity.Error);
-                    return;
-                }
-                for (int i = 0; i < 30; i++)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    var poll = await backend.Settings.ReadConfigurationStateAsync(VmId).WaitAsync(ct);
-                    if (poll.HasData && poll.Data!.IsPoweredOff) break;
-                    await Task.Delay(350, ct);
+                    var offResult = await Task.Run(() => backend.Lifecycle.ExecuteControlActionAsync(VmId, VmPowerAction.TurnOff), ct);
+                    if (!offResult.Success)
+                    {
+                        stepStatuses[0] = GpuDeploymentStepStatus.Failed;
+                        RenderStandaloneSteps();
+                        Notice(CoreMessageResolver.PresentError(offResult), InfoBarSeverity.Error);
+                        return;
+                    }
+                    for (int i = 0; i < 30; i++)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var poll = await backend.Settings.ReadConfigurationStateAsync(VmId).WaitAsync(ct);
+                        if (poll.HasData && poll.Data!.IsPoweredOff) break;
+                        await Task.Delay(350, ct);
+                    }
                 }
             }
 
@@ -329,13 +346,20 @@ public sealed partial class VmGpuSettingsView
                 var (partBody, partActions) = BuildStandaloneQuotaPartitionPicker(scan.Partitions, partDecision);
                 inlineDecision = partBody;
                 headerActions = partActions;
+                standaloneQuotaWaitingForDecision = true;
                 RenderStandaloneSteps();
+                RefreshActions();
 
-                var chosen = await partDecision.Task;
+                DiskPartitionInfo? chosen;
+                try { chosen = await partDecision.Task; }
+                finally { standaloneQuotaWaitingForDecision = false; }
+
                 inlineDecision = null;
                 if (chosen == null || ct.IsCancellationRequested)
                 {
-                    ShowOverview();
+                    activeQuotaAssignment = null;
+                    activeQuotaSubpageDraft = null;
+                    ShowOverview(force: true);
                     return;
                 }
                 selectedPartitionSelector = chosen.PartitionGuid != Guid.Empty
@@ -347,6 +371,7 @@ public sealed partial class VmGpuSettingsView
             stepStatuses[2] = GpuDeploymentStepStatus.Running;
             headerActions = CreateBackButton();
             RenderStandaloneSteps();
+            RefreshActions();
 
             // Step 3: Execute standalone apply or remove via Core extension coordinator
             BackendResult<GpuQuotaExecutionResult> resp;
@@ -399,12 +424,12 @@ public sealed partial class VmGpuSettingsView
 
                 InvalidateAssignments();
                 try { await RefreshAssignmentsAsync(); }
-                catch (Exception ex) { Notice(L10n.Format("Gpu_RefreshFailed", CoreMessageResolver.ResolveException(ex)), InfoBarSeverity.Warning); }
+                catch (Exception ex) { Notice(L10n.Get("Gpu_RefreshFailed"), InfoBarSeverity.Error, CoreMessageResolver.ResolveException(ex)); }
                 NotifyChanged();
                 activeQuotaAssignment = null;
                 activeQuotaSubpageDraft = null;
-                ShowOverview();
-                Notice(L10n.Get(action == "remove" ? "GpuQuota_RemovedToast" : "GpuQuota_AppliedToast"), InfoBarSeverity.Success);
+                ShowOverview(force: true);
+                Notice(L10n.Format(action == "remove" ? "GpuQuota_RemovedToast" : "GpuQuota_AppliedToast", NoticeVmName), InfoBarSeverity.Success);
                 return;
             }
 
@@ -455,11 +480,17 @@ public sealed partial class VmGpuSettingsView
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            if (!closing && !IsStopped) ShowOverview();
+            if (!closing && !IsStopped)
+            {
+                activeQuotaAssignment = null;
+                activeQuotaSubpageDraft = null;
+                ShowOverview(force: true);
+            }
         }
         finally
         {
             standaloneQuotaRunning = false;
+            standaloneQuotaWaitingForDecision = false;
         }
     }
 
@@ -593,8 +624,8 @@ public sealed partial class VmGpuSettingsView
                     Background = defaultBg,
                     BorderBrush = defaultStroke,
                     BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(14, 10, 14, 10),
+                    CornerRadius = new CornerRadius(4),
+                    Padding = new Thickness(12, 8, 12, 8),
                     Child = rowGrid
                 };
 
@@ -625,7 +656,7 @@ public sealed partial class VmGpuSettingsView
             Background = ThemeHelper.TryBrush("LayerOnMicaBaseAltFillColorDefaultBrush", Color.FromArgb(10, 255, 255, 255)),
             BorderBrush = ThemeHelper.TryBrush("CardStrokeColorDefaultBrush", Color.FromArgb(20, 255, 255, 255)),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(4),
             Padding = new Thickness(12),
             Child = list
         };

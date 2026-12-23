@@ -18,7 +18,6 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Dashboard;
 
 public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHost
 {
-    private enum NoticeOrigin { Dashboard, Settings }
     private CancellationTokenSource? cancellation;
     private readonly HashSet<CancellationTokenSource> activeSources = [];
     private bool stopped;
@@ -223,7 +222,6 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
             && action is VmPowerAction.TurnOff or VmPowerAction.Restart);
     private bool stateVerified;
     private bool transientServiceBanner;
-    private NoticeOrigin activeNoticeOrigin;
     private VmInfoCache? cache;
     private VmQueryRow? displayedConfiguration;
     public Task PendingWork { get; private set; } = Task.CompletedTask;
@@ -297,8 +295,6 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
         InitializeNavigation();
         InitializeOverview();
         InitializeGpuCharts();
-        DashboardNoticeBanner.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => SyncNoticeBannerClearance());
-        DashboardNoticeBanner.SizeChanged += (_, _) => SyncNoticeBannerClearance();
         Loaded += (_, _) =>
         {
             CancelGraceStopTimer();
@@ -369,7 +365,7 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
     {
         if (stopped) return false;
         int version = ++selectionVersion;
-        int pageIndex = PageTabs.SelectedIndex;
+        int pageIndex = Math.Max(0, Array.IndexOf(topTabKeys, activeTopKey));
         int sectionIndex = SettingsNavigation.SelectedIndex;
         string deviceSub = activeDeviceSubKey;
         string advSub = activeAdvancedSubKey;
@@ -395,7 +391,7 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
             {
                 activeTopKey = "overview";
                 overviewHiddenSinceTimestamp = 0;
-                PageTabs.Select(0);
+                SelectTab(0);
             }
         }
         return true;
@@ -438,6 +434,7 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
         HideSuccessToast();
         SetPageTabsTrailingAction(null);
         DashboardNoticeBanner.Hide();
+        SettingsNoticeSource.Hide();
         OverviewPane.Visibility = Visibility.Visible;
         LoadingBar.Visibility = Visibility.Visible;
         PowerButton.Visibility = Visibility.Collapsed;
@@ -631,8 +628,7 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
                     if (transientServiceBanner)
                     {
                         transientServiceBanner = false;
-                        if (DashboardNoticeBanner.IsOpen)
-                            DashboardNoticeBanner.Hide();
+                        DashboardNoticeBanner.Clear(NoticePriority.Warning);
                     }
                     ShowIdentity(sample, live: true, queryElapsed: queryElapsed);
                     if (stateVerified && state == VmState.Running)
@@ -674,7 +670,7 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
                             }
                         }
                     }
-                    else if (stateVerified && state is (VmState.PoweredOff or VmState.Saved or VmState.Suspended))
+                    else if (stateVerified && state is (VmState.PoweredOff or VmState.Saved or VmState.FastSaved or VmState.Suspended or VmState.Hibernated))
                     {
                         gpuWarmupRetries = 0;
                         InvalidateTelemetryHistory(id);
@@ -814,9 +810,10 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
         stateVerified = false;
         PowerButton.Visibility = PowerMenu.Visibility = Visibility.Collapsed;
         LoadingBar.Visibility = Visibility.Collapsed;
+        string removedName = current.Name;
         VmRemoved?.Invoke(id);
         if (!stopped && current?.Id == id)
-            ShowError(L10n.Get("Dash_VmRemoved"));
+            ShowError(L10n.Format("Dash_VmRemoved", removedName), InfoBarSeverity.Warning);
     }
 
     internal void ClearRemovedVm(Guid vmId)
@@ -855,7 +852,7 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
                 ClearOverviewMetricsOnStart();
                 ClearDashboardErrorBanner();
             }
-            else if (status.Value is VmState.PoweredOff or VmState.Saved or VmState.Suspended && current != null)
+            else if (status.Value is VmState.PoweredOff or VmState.Saved or VmState.FastSaved or VmState.Suspended or VmState.Hibernated && current != null)
             {
                 InvalidateTelemetryHistory(current.Id);
             }
@@ -907,7 +904,16 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
             if (stopped || !IsLoaded || current?.Id != id || !result.HasData) return;
             if (result.Data!.VirtualMachines.FirstOrDefault() is not { } row) return;
 
-            cache?.UpdateDetailsIfUnchanged(id, expectedRev, row);
+            if (cache?.UpdateDetailsIfUnchanged(id, expectedRev, row) == false) return;
+            if (displayedConfiguration is { } previous &&
+                (!FieldEqual(previous, row, VmProcessorFields.Count) ||
+                 !FieldEqual(previous, row, VmProcessorFields.ExposeVirtualizationExtensions) ||
+                 !FieldEqual(previous, row, VmProcessorFields.SmtMode) ||
+                 !FieldEqual(previous, row, VmMemoryFields.Startup) ||
+                 !FieldEqual(previous, row, VmMemoryFields.DynamicMemoryEnabled) ||
+                 !FieldEqual(previous, row, VmMemoryFields.Minimum) ||
+                 !FieldEqual(previous, row, VmMemoryFields.Maximum)))
+                cache?.Settings.InvalidateCompute(id);
             if (ConfigurationHasChanged(displayedConfiguration, row))
             {
                 ShowConfiguration(row, preserveLiveIdentity: true);
@@ -1067,6 +1073,13 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
         if (!running) ClearPreviewSignal();
     }
 
+    public async Task TriggerPowerActionAsync(VmListItem vm, VmState? originalState, VmPowerAction? requestedAction = null)
+    {
+        if (current == null || current.Id != vm.Id || IsPowerPending) return;
+        PowerWork = ChangePowerAsync(current, originalState ?? state, requestedAction);
+        await PowerWork;
+    }
+
     private async void OnPowerClick(object sender, RoutedEventArgs args) => await UiEvent.RunAsync(async () =>
     {
         if (current == null || IsPowerPending) return;
@@ -1147,7 +1160,7 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
                     if (escalated)
                     {
                         await RestoreAffinityAfterStartAsync(backend.Settings, vm.Id);
-                        if (CurrentVmOperation()) ShowSuccessToast(L10n.Get("Dash_Power_RestartEscalated"));
+                        if (CurrentVmOperation()) ShowError(L10n.Format("Dash_Power_RestartEscalated", vm.Name), InfoBarSeverity.Warning);
                     }
                     else if (CurrentVmOperation())
                     {
@@ -1264,14 +1277,15 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
             var result = await Task.Run(() => settings.ApplySavedAffinityAfterStartAsync(vmId));
             if (current?.Id == vmId && result is CpuAffinityService.StartupApplyStatus.Exhausted
                 or CpuAffinityService.StartupApplyStatus.InvalidConfiguration or CpuAffinityService.StartupApplyStatus.ReselectionRequired)
-                ShowError(L10n.Format("Dash_AffinityRestoreFailed", result));
+                ShowError(L10n.Format("Dash_AffinityRestoreFailed", current.Name), InfoBarSeverity.Warning, result.ToString());
         }
         catch (BackendOperationException exception)
         {
             if (exception.Result.ErrorKind == BackendErrorKind.OutcomeUnknown)
                 VmCpuAffinitySettingsView.MarkUnknownOperation(vmId);
-            if (current?.Id == vmId) ShowError(L10n.Format("Dash_AffinityRestoreError", CoreMessageResolver.ResolveError(exception.Result)));
+            if (current?.Id == vmId) ShowError(L10n.Format("Dash_AffinityRestoreFailed", current.Name), InfoBarSeverity.Warning, CoreMessageResolver.ResolveError(exception.Result));
         }
+        finally { cache?.Settings.Invalidate(vmId, VmSettingsCache.Affinity); }
     }
 
     private void ApplyLocalization()
@@ -1297,21 +1311,14 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
     }
 
     bool IDashboardFeedbackHost.HasSettingsError =>
-        DashboardNoticeBanner.IsOpen
-        && DashboardNoticeBanner.Severity == InfoBarSeverity.Error
-        && activeNoticeOrigin == NoticeOrigin.Settings;
+        SettingsNoticeSource.IsOpen && SettingsNoticeSource.Severity == InfoBarSeverity.Error;
 
     void IDashboardFeedbackHost.ShowSuccessToast(string? text) => ShowSuccessToast(text);
     void IDashboardFeedbackHost.HideSuccessToast() => HideSuccessToast();
-    void IDashboardFeedbackHost.ShowSettingsNotice(string? text, InfoBarSeverity severity, Button? actionButton) =>
-        ((IDashboardFeedbackHost)this).ShowSettingsNotice(text, severity, actionButton, null);
-
-    void IDashboardFeedbackHost.ShowSettingsNotice(string? text, InfoBarSeverity severity, Button? actionButton, string? detail)
+    void IDashboardFeedbackHost.ShowSettingsNotice(string? text, InfoBarSeverity severity, string? detail)
     {
         HideSuccessToast();
-        transientServiceBanner = false;
-        activeNoticeOrigin = NoticeOrigin.Settings;
-        DashboardNoticeBanner.Show(text, severity, actionButton, detail);
+        SettingsNoticeSource.Show(text, severity, detail);
     }
 
     void IDashboardFeedbackHost.ClearSettingsNotice() => ClearSettingsNotice();
@@ -1323,61 +1330,27 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
         PageTabsTrailingHost.Visibility = content != null ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void ClearSettingsNotice()
-    {
-        if (activeNoticeOrigin == NoticeOrigin.Settings && DashboardNoticeBanner.IsOpen)
-            DashboardNoticeBanner.Hide();
-    }
+    private void ClearSettingsNotice() => SettingsNoticeSource.Hide();
 
-    private void ShowSuccessToast(string? text)
-    {
-        if (DashboardNoticeBanner.IsOpen)
-        {
-            if (DashboardNoticeBanner.Severity == InfoBarSeverity.Error) return;
-            transientServiceBanner = false;
-            DashboardNoticeBanner.Hide();
-        }
-        DashboardNoticeBanner.ShowSuccess(text);
-    }
-
-    private void HideSuccessToast() => DashboardNoticeBanner.HideSuccess();
+    private void ShowSuccessToast(string? text) => SettingsNoticeSource.ShowSuccess(text);
+    private void HideSuccessToast() => SettingsNoticeSource.HideSuccess();
 
     private void ShowError(string? message, InfoBarSeverity severity = InfoBarSeverity.Error, string? detail = null)
     {
         HideSuccessToast();
-        activeNoticeOrigin = NoticeOrigin.Dashboard;
         if (severity != InfoBarSeverity.Warning) transientServiceBanner = false;
         DashboardNoticeBanner.Show(message, severity, detail: detail);
     }
 
-    private void ShowError(AppPresentedError presented, InfoBarSeverity severity = InfoBarSeverity.Error) =>
-        ShowError(presented.Summary, severity, presented.Detail);
+    private void ShowError(AppPresentedError presented, InfoBarSeverity? severity = null) =>
+        ShowError(presented.Summary, severity ?? NoticePolicy.Failure(presented), presented.Detail);
 
-    private void ClearDashboardErrorBanner()
-    {
-        if (activeNoticeOrigin == NoticeOrigin.Dashboard
-            && DashboardNoticeBanner.IsOpen
-            && DashboardNoticeBanner.Severity == InfoBarSeverity.Error)
-        {
-            DashboardNoticeBanner.Hide();
-        }
-    }
+    private void ClearDashboardErrorBanner() => DashboardNoticeBanner.Clear(NoticePriority.Error);
 
-    private void SyncNoticeBannerClearance()
-    {
-        bool edgeToEdgeCanvas = SettingsHost.Content is Settings.VmCheckpointSettingsView;
-        double bottom = !edgeToEdgeCanvas && DashboardNoticeBanner.Visibility == Visibility.Visible && DashboardNoticeBanner.ActualHeight > 0
-            ? Math.Ceiling(DashboardNoticeBanner.ActualHeight) + 12
-            : 0;
-        var settingsMargin = new Thickness(0, 0, 0, bottom);
-        if (SettingsHost.Margin != settingsMargin) SettingsHost.Margin = settingsMargin;
-        if (OverviewPane.Margin != default) OverviewPane.Margin = default;
-    }
+    private void OnErrorClosed(object? sender, EventArgs args) => transientServiceBanner = false;
 
-    private void OnErrorClosed(object? sender, EventArgs args)
+    private void OnSettingsNoticeClosed(object? sender, EventArgs args)
     {
-        transientServiceBanner = false;
-        if (activeNoticeOrigin == NoticeOrigin.Settings)
-            activeSubView?.Feedback.ClearSettingsNotice();
+        if (!SettingsNoticeSource.IsOpen) activeSubView?.Feedback.ClearSettingsNotice();
     }
 }

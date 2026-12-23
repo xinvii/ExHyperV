@@ -1,18 +1,23 @@
-
 using ExHyperV.App.UI.Shared.Appearance;
+using Microsoft.UI;
 using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml;
-using Microsoft.UI;
+using Microsoft.UI.Xaml.Media.Animation;
+using Windows.Foundation;
 using Windows.UI;
+using Windows.UI.ViewManagement;
 
 namespace ExHyperV.App.UI.Shared.Controls;
 
-/// <summary>分段胶囊选择器，对齐设计工作台的 isa-pill-track 视觉风格。</summary>
 internal sealed partial class SettingsSegmentedPill : UserControl
 {
+    private const double ColumnSpacing = 4;
+    private const double ThumbAnimationMilliseconds = 167;
+    private static readonly UISettings SystemUiSettings = new();
+
     private readonly Border track = new()
     {
         CornerRadius = new CornerRadius(6),
@@ -20,8 +25,21 @@ internal sealed partial class SettingsSegmentedPill : UserControl
         BorderThickness = new Thickness(1),
         Height = 38
     };
-    private readonly Grid buttonsGrid = new() { ColumnSpacing = 4 };
+    private readonly Grid buttonsGrid = new() { ColumnSpacing = ColumnSpacing };
+    private readonly Border thumb = new()
+    {
+        CornerRadius = new CornerRadius(4),
+        BorderThickness = new Thickness(0),
+        HorizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment = VerticalAlignment.Stretch,
+        Visibility = Visibility.Collapsed,
+        IsHitTestVisible = false,
+        RenderTransformOrigin = new Point(0, 0),
+        RenderTransform = new CompositeTransform()
+    };
     private readonly List<PillItem> items = [];
+    private Storyboard? thumbStoryboard;
+    private bool thumbInitialized;
     private object? selectedValue;
     private bool controlEnabled = true;
 
@@ -42,12 +60,36 @@ internal sealed partial class SettingsSegmentedPill : UserControl
         Content = track;
         IsTabStop = true;
         UseSystemFocusVisuals = true;
+        buttonsGrid.SizeChanged += (_, _) => UpdateThumb(animate: false);
         ApplyThemeBrushes();
         ActualThemeChanged += (_, _) => ApplyThemeBrushes();
-        Loaded += (_, _) => UpdateVisualStates();
-        IsEnabledChanged += (_, _) => UpdateVisualStates();
+        Loaded += (_, _) =>
+        {
+            if (Application.Current is App { Appearance: { } appearance })
+            {
+                appearance.Changed -= OnAppearanceChanged;
+                appearance.Changed += OnAppearanceChanged;
+            }
+            ApplyThemeBrushes();
+            UpdateThumb(animate: false);
+        };
+        Unloaded += (_, _) =>
+        {
+            if (Application.Current is App { Appearance: { } appearance })
+                appearance.Changed -= OnAppearanceChanged;
+            thumbStoryboard?.Stop();
+            thumbStoryboard = null;
+        };
+        IsEnabledChanged += (_, _) =>
+        {
+            UpdateVisualStates();
+            UpdateThumb(animate: false);
+        };
         KeyDown += OnPillKeyDown;
     }
+
+    private void OnAppearanceChanged(object? sender, EventArgs e) =>
+        DispatcherQueue.TryEnqueue(ApplyThemeBrushes);
 
     private void OnPillKeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -66,6 +108,7 @@ internal sealed partial class SettingsSegmentedPill : UserControl
             if (!items[idx].Enabled || Equals(selectedValue, items[idx].Value)) continue;
             selectedValue = items[idx].Value;
             UpdateVisualStates();
+            UpdateThumb(animate: true);
             SelectionChanged?.Invoke(selectedValue);
             e.Handled = true;
             return;
@@ -77,6 +120,7 @@ internal sealed partial class SettingsSegmentedPill : UserControl
         controlEnabled = enabled;
         IsEnabled = enabled;
         UpdateVisualStates();
+        UpdateThumb(animate: false);
     }
 
     public object? SelectedValue
@@ -84,9 +128,21 @@ internal sealed partial class SettingsSegmentedPill : UserControl
         get => selectedValue;
         set
         {
+            if (Equals(selectedValue, value)) return;
             selectedValue = value;
             UpdateVisualStates();
+            UpdateThumb(animate: false);
         }
+    }
+
+    internal bool IsOptionSelected(Border optionRoot)
+    {
+        foreach (var item in items)
+        {
+            if (ReferenceEquals(item.Root, optionRoot))
+                return Equals(item.Value, selectedValue);
+        }
+        return false;
     }
 
     public void SetOptions(IEnumerable<SettingOption> options)
@@ -94,13 +150,22 @@ internal sealed partial class SettingsSegmentedPill : UserControl
         items.Clear();
         buttonsGrid.Children.Clear();
         buttonsGrid.ColumnDefinitions.Clear();
+        thumbStoryboard?.Stop();
+        thumbStoryboard = null;
+        thumb.Visibility = Visibility.Collapsed;
+        thumb.Width = 0;
+        ((CompositeTransform)thumb.RenderTransform).TranslateX = 0;
+        thumbInitialized = false;
 
         var list = options.ToList();
         for (int i = 0; i < list.Count; i++)
+            buttonsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumnSpan(thumb, Math.Max(1, list.Count));
+        buttonsGrid.Children.Add(thumb);
+
+        for (int i = 0; i < list.Count; i++)
         {
             var opt = list[i];
-            buttonsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
             var label = new TextBlock
             {
                 Text = opt.Label,
@@ -123,6 +188,7 @@ internal sealed partial class SettingsSegmentedPill : UserControl
             };
 
             var item = new PillItem { Root = pill, Text = label, Value = opt.Value, Enabled = opt.Enabled };
+            pill.SizeChanged += (_, _) => UpdateThumb(animate: false);
             pill.PointerEntered += (_, _) =>
             {
                 item.IsHovered = true;
@@ -140,6 +206,7 @@ internal sealed partial class SettingsSegmentedPill : UserControl
                 if (Equals(selectedValue, item.Value)) return;
                 selectedValue = item.Value;
                 UpdateVisualStates();
+                UpdateThumb(animate: true);
                 SelectionChanged?.Invoke(selectedValue);
             };
 
@@ -148,6 +215,7 @@ internal sealed partial class SettingsSegmentedPill : UserControl
             items.Add(item);
         }
         UpdateVisualStates();
+        UpdateThumb(animate: false);
     }
 
     private void ApplyThemeBrushes()
@@ -160,50 +228,93 @@ internal sealed partial class SettingsSegmentedPill : UserControl
 
     private void UpdateVisualStates()
     {
-        bool isLight = ActualTheme == ElementTheme.Light;
-        var accentBg = ThemeHelper.ThemeBrush(this, "VmHeaderCheckedBrush");
-        var accentHoverBg = accentBg is SolidColorBrush scb
-            ? new SolidColorBrush(Color.FromArgb(scb.Color.A,
-                (byte)Math.Min(255, scb.Color.R + 12),
-                (byte)Math.Min(255, scb.Color.G + 12),
-                (byte)Math.Min(255, scb.Color.B + 12)))
-            : accentBg;
-        var activeFg = ThemeHelper.ThemeBrush(this, "VmHeaderForegroundBrush");
+        bool activeControl = controlEnabled && IsEnabled;
         var primaryFg = ThemeHelper.ThemeBrush(this, "TextFillColorPrimaryBrush");
         var secondaryFg = ThemeHelper.ThemeBrush(this, "TextFillColorSecondaryBrush");
         var disabledFg = ThemeHelper.ThemeBrush(this, "TextFillColorDisabledBrush");
-
+        var activeFg = ThemeHelper.ThemeBrush(this, "VmHeaderForegroundBrush");
+        var hoverBg = ThemeHelper.ThemeBrush(this, "SubtleFillColorSecondaryBrush");
         var transparent = new SolidColorBrush(Colors.Transparent);
-        var hoverBg = new SolidColorBrush(isLight ? Color.FromArgb(14, 0, 0, 0) : Color.FromArgb(14, 255, 255, 255));
-        var disabledActiveBg = new SolidColorBrush(isLight ? Color.FromArgb(18, 0, 0, 0) : Color.FromArgb(18, 255, 255, 255));
-        var disabledActiveBorder = new SolidColorBrush(isLight ? Color.FromArgb(16, 0, 0, 0) : Color.FromArgb(16, 255, 255, 255));
+
+        var activeThumbBrush = ThemeHelper.ThemeBrush(this, "VmHeaderCheckedBrush");
+        var selectedItem = selectedValue is null ? null : items.FirstOrDefault(i => Equals(i.Value, selectedValue));
+        bool thumbActive = activeControl && (selectedItem?.Enabled ?? true);
+        thumb.Background = thumbActive ? activeThumbBrush : ThemeHelper.ThemeBrush(this, "ControlFillColorDisabledBrush");
+        thumb.BorderBrush = thumbActive ? transparent : ThemeHelper.ThemeBrush(this, "ControlStrokeColorDefaultBrush");
+        thumb.BorderThickness = thumbActive ? new Thickness(0) : new Thickness(1);
+        thumb.Opacity = thumbActive ? 1.0 : 0.55;
 
         foreach (var item in items)
         {
-            bool effectiveEnabled = controlEnabled && IsEnabled && item.Enabled;
+            bool effectiveEnabled = activeControl && item.Enabled;
             bool active = Equals(item.Value, selectedValue);
-
-            if (!effectiveEnabled)
-            {
-                item.Root.Background = active ? disabledActiveBg : transparent;
-                item.Root.BorderBrush = active ? disabledActiveBorder : transparent;
-                item.Text.Foreground = active ? secondaryFg : disabledFg;
-                item.Text.FontWeight = FontWeights.Normal;
-            }
-            else if (active)
-            {
-                item.Root.Background = item.IsHovered ? accentHoverBg : accentBg;
-                item.Root.BorderBrush = item.IsHovered ? accentHoverBg : accentBg;
-                item.Text.Foreground = activeFg;
-                item.Text.FontWeight = FontWeights.SemiBold;
-            }
-            else
-            {
-                item.Root.Background = item.IsHovered ? hoverBg : transparent;
-                item.Root.BorderBrush = transparent;
-                item.Text.Foreground = item.IsHovered ? primaryFg : secondaryFg;
-                item.Text.FontWeight = FontWeights.Normal;
-            }
+            item.Root.Background = effectiveEnabled && !active && item.IsHovered ? hoverBg : transparent;
+            item.Root.BorderBrush = transparent;
+            item.Text.Foreground = !effectiveEnabled
+                ? (active ? secondaryFg : disabledFg)
+                : active ? activeFg
+                : item.IsHovered ? primaryFg : secondaryFg;
+            item.Text.FontWeight = FontWeights.Normal;
         }
+    }
+
+    private void UpdateThumb(bool animate)
+    {
+        int index = selectedValue is null ? -1 : items.FindIndex(item => Equals(item.Value, selectedValue));
+        if (!IsLoaded || index < 0 || items.Count == 0 || buttonsGrid.ActualWidth <= 0)
+        {
+            if (index < 0)
+            {
+                thumbStoryboard?.Stop();
+                thumbStoryboard = null;
+                thumb.Visibility = Visibility.Collapsed;
+                thumbInitialized = false;
+            }
+            return;
+        }
+
+        var targetRoot = items[index].Root;
+        double targetWidth = targetRoot.ActualWidth;
+        if (targetWidth <= 0) return;
+
+        thumb.Visibility = Visibility.Visible;
+        Grid.SetColumnSpan(thumb, Math.Max(1, items.Count));
+        double targetX = targetRoot.TransformToVisual(buttonsGrid).TransformPoint(new Point(0, 0)).X;
+        thumb.Width = targetWidth;
+
+        var transform = (CompositeTransform)thumb.RenderTransform;
+        bool shouldAnimate = animate && thumbInitialized && SystemUiSettings.AnimationsEnabled;
+        if (!shouldAnimate)
+        {
+            thumbStoryboard?.Stop();
+            thumbStoryboard = null;
+            transform.TranslateX = targetX;
+            thumbInitialized = true;
+            return;
+        }
+
+        double fromX = transform.TranslateX;
+        if (Math.Abs(fromX - targetX) < 0.25)
+        {
+            thumbStoryboard?.Stop();
+            thumbStoryboard = null;
+            transform.TranslateX = targetX;
+            return;
+        }
+
+        thumbStoryboard?.Stop();
+        transform.TranslateX = targetX;
+        var animation = new DoubleAnimation
+        {
+            From = fromX,
+            To = targetX,
+            Duration = TimeSpan.FromMilliseconds(ThumbAnimationMilliseconds),
+            FillBehavior = FillBehavior.Stop,
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(animation, thumb);
+        Storyboard.SetTargetProperty(animation, "(UIElement.RenderTransform).(CompositeTransform.TranslateX)");
+        thumbStoryboard = new Storyboard { Children = { animation } };
+        thumbStoryboard.Begin();
     }
 }

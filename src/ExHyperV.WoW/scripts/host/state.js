@@ -1,5 +1,5 @@
 import { t, tf, tk } from '../i18n.js';
-import { formatNoticePayload } from '../notice-modal.js';
+import { formatNoticePayload, noticeSeverity } from '../notice-modal.js';
 import { VM_PATH_PRESETS as UNIFIED_VM_PATH_PRESETS } from '../vm-storage-defaults.js';
 
 export const hostRuntime = {
@@ -956,12 +956,12 @@ export const hostState = {
   cpuVirtOk: true,
   gpuPvOk: true,
   iommuOk: true,
-  isWindowsServer: false,
+  iovState: 'Disabled',
+  iovPending: false,
+  iovError: null,
   runningScheduler: 'Core',
   nativeNvmeSupported: true,
-  pendingProductSwitch: null,
-  canApplyProductSwitch: true,
-  productSwitchReadError: null,
+  hardwareGpuSchedulingSupported: true,
   policyBusy: false,
   isLive: false,
   liveVms: [],
@@ -979,9 +979,11 @@ export const hostState = {
     macMin: '00-15-5D-01-00-00',
     macMax: '00-15-5D-01-FF-FF',
     pciePolicyUnlocked: false,
-    serverProductTypeSpoof: false,
+    iovEnabled: false,
     nativeNvme: false,
-    openHclFirmware: false
+    openHclFirmware: false,
+    multiPlaneOverlay: true,
+    hardwareGpuScheduling: true
   },
   draft: null,
 
@@ -1015,12 +1017,10 @@ export const DEMO_HOST_SNAPSHOT = {
   cpuVirtOk: true,
   gpuPvOk: true,
   iommuOk: true,
-  isWindowsServer: false,
+  iovState: 'Disabled',
   runningScheduler: 'Core',
   nativeNvmeSupported: true,
-  pendingProductSwitch: null,
-  canApplyProductSwitch: true,
-  productSwitchReadError: null
+  hardwareGpuSchedulingSupported: true,
 };
 
 export function resolveHostWindowTheme() {
@@ -1067,81 +1067,6 @@ export function sanitizeEnvDiagnosticText(text) {
   return raw.replaceAll('\uFF1B', '\uFF0C').replaceAll(';', ',').replaceAll('\u00B7', ',');
 }
 
-export function resolveEffectiveServerProductSwitch() {
-  const pendingSw = hostState.pendingProductSwitch;
-  const isPendingConfirmed = Boolean(pendingSw && (pendingSw.isConfirmed ?? pendingSw.IsConfirmed));
-  const pendingTarget = String(pendingSw?.targetType ?? pendingSw?.TargetType ?? '').trim();
-  if (isPendingConfirmed && pendingTarget) {
-    return pendingTarget.toLowerCase() === 'servernt';
-  }
-  return hostState.draft.serverProductTypeSpoof;
-}
-
-export function openHostProductSwitchConfirmDialog(toServer) {
-  if (typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.body) {
-    return Promise.resolve(false);
-  }
-  return new Promise((resolve) => {
-    document.getElementById('hostConfirmDialogBackdrop')?.remove();
-    const backdrop = document.createElement('div');
-    backdrop.id = 'hostConfirmDialogBackdrop';
-    backdrop.className = 'winui-dialog-backdrop vm-delete-backdrop';
-    const syncTheme = () => {
-      backdrop.setAttribute('data-theme', resolveHostWindowTheme());
-    };
-    syncTheme();
-
-    let themeObserver = null;
-    if (typeof MutationObserver === 'function') {
-      const hostWin = document.querySelector?.('.winui-window[data-theme]') || document.getElementById?.('winuiWindow');
-      themeObserver = new MutationObserver(syncTheme);
-      if (hostWin) themeObserver.observe(hostWin, { attributes: true, attributeFilter: ['data-theme'] });
-      if (document.documentElement && document.documentElement !== hostWin) {
-        themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-      }
-    }
-
-    const titleText = t('确认切换系统产品类型');
-    const bodyText = toServer
-      ? t('此操作将修改离线 SYSTEM 注册表配置单元，在重启后将系统标识切换为 ServerNT。部分未兼容服务器版本的驱动可能导致引导失败，恢复备份会保存在 LocalAppData 中。确定继续吗？')
-      : t('此操作将准备在下次重启后把系统产品标识恢复为 WinNT。恢复备份保存在 LocalAppData 中。确定继续吗？');
-
-    backdrop.innerHTML = `
-      <div class="cp-confirm-dialog vm-delete-dialog" role="dialog" aria-modal="true" aria-labelledby="hostConfirmDialogTitle" style="max-width:440px;padding:20px;">
-        <div class="cp-confirm-title" id="hostConfirmDialogTitle">${esc(titleText)}</div>
-        <div class="cp-confirm-body"><p>${esc(bodyText)}</p></div>
-        <div class="cp-confirm-actions">
-          <button type="button" class="cp-confirm-btn is-danger" id="hostConfirmOkBtn">${esc(t('确定'))}</button>
-          <button type="button" class="cp-confirm-btn" id="hostConfirmCancelBtn">${esc(t('取消'))}</button>
-        </div>
-      </div>
-    `;
-
-    let settled = false;
-    const finish = (confirmed) => {
-      if (settled) return;
-      settled = true;
-      themeObserver?.disconnect();
-      themeObserver = null;
-      document.removeEventListener('keydown', onKeyDown, true);
-      backdrop.remove();
-      resolve(Boolean(confirmed));
-    };
-    const onKeyDown = (ev) => {
-      if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        finish(false);
-      }
-    };
-    document.addEventListener('keydown', onKeyDown, true);
-    backdrop.querySelector('#hostConfirmOkBtn')?.addEventListener('click', () => finish(true));
-    backdrop.querySelector('#hostConfirmCancelBtn')?.addEventListener('click', () => finish(false));
-    document.body.appendChild(backdrop);
-    (/** @type {HTMLElement} */ (backdrop.querySelector('#hostConfirmCancelBtn')))?.focus?.();
-  });
-}
-
 const HOST_POLICY_MUTATION_ACTIONS = new Set([
   'scheduler',
   'defaultUnifiedVmPath',
@@ -1152,8 +1077,37 @@ const HOST_POLICY_MUTATION_ACTIONS = new Set([
   'pciePolicyUnlocked',
   'nativeNvme',
   'openHclFirmware',
-  'serverProductTypeSpoof'
+  'iovEnabled',
+  'multiPlaneOverlay',
+  'hardwareGpuScheduling'
 ]);
+
+export function toggleIov() {
+  if (hostState.policyBusy || hostState.iovError ||
+      !['Disabled', 'EnabledViaRegistry', 'EnabledViaBcd'].includes(hostState.iovState)) return;
+  const enabled = hostState.iovState === 'Disabled';
+  const applied = () => { hostState.iovPending = enabled; };
+  dispatchHostMutation('iovEnabled', { enabled }, () => {
+    hostState.draft.iovEnabled = hostState.saved.iovEnabled = enabled;
+    hostState.iovState = enabled ? 'EnabledViaBcd' : 'Disabled';
+    applied();
+  }, { severity: 'info', text: t('修改后需重启宿主机生效') }, applied);
+}
+
+export function saveScheduler(next) {
+  if (hostState.saved.scheduler?.toLowerCase() === next.toLowerCase()) return;
+  const running = SCHEDULER_OPTIONS.find(o => o.value.toLowerCase() === hostState.runningScheduler?.toLowerCase());
+  const notice = running?.value === next ? null : {
+    severity: 'success',
+    text: running ? t('调度器类型已更改，请重启宿主机生效') : t('已保存调度器设置')
+  };
+  const apply = () => {
+    hostState.draft.scheduler = next;
+    hostState.saved.scheduler = next;
+  };
+  hostState.notice = null;
+  dispatchHostMutation('scheduler', { type: next }, apply, notice, apply);
+}
 
 export function dispatchHostMutation(action, payload, applyDemoFallback, successNotice, onLiveSuccess = null) {
   const isPolicyAction = HOST_POLICY_MUTATION_ACTIONS.has(action);
@@ -1166,7 +1120,7 @@ export function dispatchHostMutation(action, payload, applyDemoFallback, success
     Promise.resolve(hostRuntime.hostActionHandler(action, payload))
       .then((handled) => {
         if (handled === false) {
-          if (hostState.isLive) hostState.notice = { severity: 'info', text: t('此设置仅供查看') };
+          if (hostState.isLive) hostState.notice = { severity: 'info', text: t('此设置只能查看') };
           else applyDemoFallback?.();
         } else {
           onLiveSuccess?.();
@@ -1176,7 +1130,7 @@ export function dispatchHostMutation(action, payload, applyDemoFallback, success
       .catch((err) => {
         const formatted = formatNoticePayload(err, t('宿主机操作失败'));
         hostState.notice = {
-          severity: 'error',
+          severity: noticeSeverity(err, 'error'),
           text: formatted.summary,
           detail: formatted.detail
         };

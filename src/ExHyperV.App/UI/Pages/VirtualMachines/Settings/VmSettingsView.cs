@@ -27,6 +27,7 @@ public abstract partial class VmSettingsView : UserControl
     private IDashboardFeedbackHost? feedbackHost;
     private UIElement? headerTrailingAction;
     private FloatingNoticeBanner? standaloneNotice;
+    private readonly ContentControl recoveryHost = new() { HorizontalAlignment = HorizontalAlignment.Right, IsTabStop = false };
     private Task running = Task.CompletedTask;
     private readonly List<Task> backgroundReads = [];
     private int operationVersion;
@@ -40,10 +41,29 @@ public abstract partial class VmSettingsView : UserControl
     protected virtual bool CanRevalidateOnFocus => CanRevalidate;
     protected virtual bool HasPendingEdits => false;
     protected virtual TimeSpan? PeriodicRevalidateInterval => CanRevalidate ? TimeSpan.FromSeconds(15) : null;
-    protected bool IsSilentLoading { get; private set; }
+    private int? silentVersion;
+    protected bool IsSilentLoading => silentVersion == operationVersion;
     private Task? stopping;
     private readonly List<string> stopFailures = [];
-    private VmProcessorService.HostCapabilities? hostCapabilities;
+    private bool forceFormRead;
+    protected int FormVersion => operationVersion;
+    protected bool CanApplyForm(int version) => !IsStopped && version == operationVersion &&
+        (!IsSilentLoading || (!IsBusy && !HasPendingEdits && !HasFocusedInputOrPopup(this)));
+
+    private protected Task<T> ReadFormAsync<T>(SettingsDomain<T> domain) =>
+        SettingsCache.LoadAsync(VmId, domain, CancellationToken, forceRefresh: IsSilentLoading && forceFormRead);
+
+    protected virtual bool FormNeedsRefresh => false;
+
+    protected void InvalidateCompute() => SettingsCache.InvalidateCompute(VmId);
+
+    protected void CheckEditBaseline(bool unchanged)
+    {
+        if (unchanged) return;
+        InvalidateCompute();
+        throw new ArgumentException(L10n.Get("Err_SettingsChangedDuringEdit"));
+    }
+
     private bool changedDuringOperation;
     private bool loaded;
     private bool stopped;
@@ -58,6 +78,10 @@ public abstract partial class VmSettingsView : UserControl
     protected VmSettingsView(Guid vmId)
     {
         VmId = vmId;
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        layout.Children.Add(recoveryHost);
+        Grid.SetRow(body, 1);
         layout.Children.Add(body);
 
         Content = layout;
@@ -102,7 +126,7 @@ public abstract partial class VmSettingsView : UserControl
     protected virtual void OnPowerStateChanged(VmState resolvedPower, bool isActiveView)
     {
         if (!loaded || stopped) return;
-        if (isActiveView && !IsBusy)
+        if (isActiveView && !IsBusy && !HasPendingEdits)
         {
             powerStateStale = false;
             _ = RunAsync(LoadAsync);
@@ -215,6 +239,8 @@ public abstract partial class VmSettingsView : UserControl
     internal virtual void TrySilentRevalidate(bool fromFocus)
     {
         if (stopped || !loaded || IsBusy || HasActiveSettingsWrite) return;
+        if (fromFocus && silentRevalidators.Count == 0 && lastRevalidateTimestamp != 0 &&
+            Stopwatch.GetElapsedTime(lastRevalidateTimestamp) < TimeSpan.FromSeconds(5) && !FormNeedsRefresh) return;
         if (!fromFocus)
         {
             if (PeriodicRevalidateInterval is not { } interval || !CanRevalidate) return;
@@ -235,19 +261,20 @@ public abstract partial class VmSettingsView : UserControl
             return;
         }
 
-        if (fromFocus && CanRevalidateOnFocus)
+        if (silentVersion == null && (fromFocus ? CanRevalidateOnFocus : FormNeedsRefresh))
         {
             lastRevalidateTimestamp = Stopwatch.GetTimestamp();
-            TrackBackground(SilentReloadFormAsync(operationVersion));
+            TrackBackground(SilentReloadFormAsync(operationVersion, fromFocus));
         }
     }
 
-    private async Task SilentReloadFormAsync(int expectedVersion)
+    private async Task SilentReloadFormAsync(int expectedVersion, bool force)
     {
         if (stopped || expectedVersion != operationVersion || IsBusy || HasActiveSettingsWrite ||
             HasPendingEdits || HasFocusedInputOrPopup(this))
             return;
-        IsSilentLoading = true;
+        forceFormRead = force;
+        silentVersion = expectedVersion;
         try
         {
             await LoadAsync();
@@ -259,7 +286,8 @@ public abstract partial class VmSettingsView : UserControl
         }
         finally
         {
-            IsSilentLoading = false;
+            forceFormRead = false;
+            silentVersion = null;
         }
     }
 
@@ -321,6 +349,8 @@ public abstract partial class VmSettingsView : UserControl
     }
 
     public Guid VmId { get; }
+    internal string? VmDisplayName { get; set; }
+    protected string NoticeVmName => string.IsNullOrWhiteSpace(VmDisplayName) ? VmId.ToString() : VmDisplayName;
     internal bool HandlesScrolling { get; private set; }
     internal IEnumerable<string> SectionTitles => sections.Select(section => section.Title);
     internal event Action<bool>? BusyChanged;
@@ -432,6 +462,7 @@ public abstract partial class VmSettingsView : UserControl
         body.IsEnabled = false;
         BusyChanged?.Invoke(true);
         HideAppliedToast();
+        recoveryHost.Content = null;
         standaloneNotice?.Hide();
         feedbackHost?.HideSuccessToast();
         feedbackHost?.ClearSettingsNotice();
@@ -464,15 +495,18 @@ public abstract partial class VmSettingsView : UserControl
         }
     }
 
+    protected void ShowRecoveryWarning(string text, Func<Task> refresh) =>
+        ShowError(text, L10n.Get("Action_RefreshStatus"), refresh, null, InfoBarSeverity.Warning);
+
     protected void ShowError(string? text) => ShowError(text, null, null, null);
 
     internal void ShowError(AppPresentedError presented, string? actionLabel = null, Func<Task>? onAction = null) =>
-        ShowError(presented.Summary, actionLabel, onAction, presented.Detail);
+        ShowError(presented.Summary, actionLabel, onAction, presented.Detail, NoticePolicy.Failure(presented));
 
     protected void ShowError(string? text, string? actionLabel, Func<Task>? onAction) =>
         ShowError(text, actionLabel, onAction, null);
 
-    protected void ShowError(string? text, string? actionLabel, Func<Task>? onAction, string? detail)
+    protected void ShowError(string? text, string? actionLabel, Func<Task>? onAction, string? detail, InfoBarSeverity severity = InfoBarSeverity.Error)
     {
         string summary = string.IsNullOrWhiteSpace(text) ? L10n.Get("Err_NoValidData") : text;
         string fullDetail = string.IsNullOrWhiteSpace(detail) ? summary : detail;
@@ -483,14 +517,14 @@ public abstract partial class VmSettingsView : UserControl
         }
         AppDiagnostics.Write("UI", "SettingsErrorShown", $"view={GetType().Name} hasAction={onAction != null}", TraceEventType.Warning);
         HideAppliedToast();
-        var button = CreateInfoBarActionButton(actionLabel, onAction);
+        recoveryHost.Content = CreateRecoveryButton(actionLabel, onAction);
         if (feedbackHost != null)
-            feedbackHost.ShowSettingsNotice(summary, InfoBarSeverity.Error, button, fullDetail);
+            feedbackHost.ShowSettingsNotice(summary, severity, fullDetail);
         else
-            EnsureStandaloneNotice().Show(summary, InfoBarSeverity.Error, button, fullDetail);
+            EnsureStandaloneNotice().Show(summary, severity, fullDetail);
     }
 
-    private Button? CreateInfoBarActionButton(string? label, Func<Task>? onAction)
+    private Button? CreateRecoveryButton(string? label, Func<Task>? onAction)
     {
         if (string.IsNullOrWhiteSpace(label) || onAction == null) return null;
         var button = new Button { Content = label, Padding = new Thickness(10, 4, 10, 4), FontSize = 12.5 };
@@ -509,6 +543,7 @@ public abstract partial class VmSettingsView : UserControl
     protected void ClearOperationFeedback()
     {
         HideAppliedToast();
+        recoveryHost.Content = null;
         standaloneNotice?.Hide();
         feedbackHost?.ClearSettingsNotice();
     }
@@ -538,6 +573,7 @@ public abstract partial class VmSettingsView : UserControl
         if (standaloneNotice == null)
         {
             standaloneNotice = new FloatingNoticeBanner();
+            Grid.SetRow(standaloneNotice, 1);
             layout.Children.Add(standaloneNotice);
         }
         return standaloneNotice;
@@ -595,15 +631,8 @@ public abstract partial class VmSettingsView : UserControl
         return (state.Generation, state.State, state.IsRunning, state.Version);
     }
 
-    protected async Task<VmProcessorService.HostCapabilities> ReadHostCapabilitiesAsync()
-    {
-        // Hardware capabilities only guide this page's editors. Core revalidates writes
-        // against the current host; reopening the page also reads a fresh snapshot.
-        if (hostCapabilities != null) return hostCapabilities;
-        var result = await AppBackend.Current.Settings.GetHostCapabilitiesAsync().WaitAsync(CancellationToken);
-        if (!result.HasData) throw new InvalidOperationException(CoreMessageResolver.ResolveError(result));
-        return hostCapabilities = result.Data!;
-    }
+    protected Task<VmProcessorService.HostCapabilities> ReadHostCapabilitiesAsync() =>
+        HostInventory.GetCapabilitiesAsync(CancellationToken);
 
     protected static Brush Brush(string key) => ThemeHelper.ResourceBrush(key);
 
@@ -679,8 +708,8 @@ public abstract partial class VmSettingsView : UserControl
         row.Background = Brush("CardBackgroundFillColorDefaultBrush");
         row.BorderBrush = Brush("CardStrokeColorDefaultBrush");
         row.BorderThickness = new Thickness(1);
-        row.CornerRadius = new CornerRadius(8);
-        row.Padding = padding ?? new Thickness(17);
+        row.CornerRadius = new CornerRadius(4);
+        row.Padding = padding ?? new Thickness(16, 12, 16, 12);
         row.MinHeight = minHeight;
         row.RowSpacing = rowSpacing;
     }
@@ -688,8 +717,9 @@ public abstract partial class VmSettingsView : UserControl
     internal static Grid EnergyFieldRow(string title, string? help, SettingFieldEditor field)
     {
         var row = new Grid();
-        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var content = new Grid { RowSpacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var header = new Grid { ColumnSpacing = 8 };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -707,15 +737,16 @@ public abstract partial class VmSettingsView : UserControl
         }
         Grid.SetRow(header, 0);
         Grid.SetRow(field, 1);
-        row.Children.Add(header);
-        row.Children.Add(field);
+        content.Children.Add(header);
+        content.Children.Add(field);
+        row.Children.Add(content);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(field, title);
         return row;
     }
 
     protected static Border FieldCard(string title, IEnumerable<Grid> editors, UIElement? footer = null)
     {
-        var content = new StackPanel { Spacing = 12 };
+        var content = new StackPanel { Spacing = 8 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(content, title);
         var grid = new SettingsFieldPanel();
         foreach (var editor in editors) grid.Children.Add(editor);
@@ -725,7 +756,7 @@ public abstract partial class VmSettingsView : UserControl
         {
             Background = Brush("CardBackgroundFillColorDefaultBrush"),
             BorderBrush = Brush("CardStrokeColorDefaultBrush"), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8), Padding = new Thickness(16), Margin = new Thickness(0, 0, 0, 16), Child = content
+            CornerRadius = new CornerRadius(4), Padding = new Thickness(16, 16, 16, 16), Margin = new Thickness(0, 0, 0, 16), Child = content
         };
     }
 
@@ -742,7 +773,7 @@ public abstract partial class VmSettingsView : UserControl
         {
             Background = Brush("CardBackgroundFillColorDefaultBrush"),
             BorderBrush = Brush("CardStrokeColorDefaultBrush"), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 0, 24), Child = content
+            CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 0, 16), Child = content
         };
     }
 
@@ -770,9 +801,9 @@ public abstract partial class VmSettingsView : UserControl
             Background = Brush("CardBackgroundFillColorDefaultBrush"),
             BorderBrush = Brush("CardStrokeColorDefaultBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(17, 14, 17, 14),
-            MinHeight = 68,
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(16, 12, 16, 12),
+            MinHeight = 64,
             Child = row
         };
         SettingsFieldPanel.SetSpan2(card, span2);

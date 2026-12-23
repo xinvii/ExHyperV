@@ -166,7 +166,7 @@ public sealed partial class VirtualMachinesPage : Page
 
     private void ShowNotice(string message, InfoBarSeverity severity) => ListNoticeBanner.Show(message, severity);
 
-    private void ShowNotice(AppPresentedError presented, InfoBarSeverity severity = InfoBarSeverity.Error) =>
+    private void ShowNotice(AppPresentedError presented, InfoBarSeverity? severity = null) =>
         ListNoticeBanner.Show(presented, severity);
 
     private void SyncRightPaneVisibility()
@@ -412,6 +412,11 @@ public sealed partial class VirtualMachinesPage : Page
     {
         e.Handled = true;
         if (sender is not FrameworkElement { DataContext: VmItemSidebarEntry entry } el) return;
+        if (AddVmView.Visibility == Visibility.Visible)
+        {
+            if (AddVmView.IsCreating) return;
+            CloseAddVmView();
+        }
         ViewModel.Selected = entry.Vm;
 
         var flyout = ContextMenuHelper.CreateMenu();
@@ -444,10 +449,13 @@ public sealed partial class VirtualMachinesPage : Page
         powerItem.Click += async (_, _) => await UiEvent.RunAsync(async () =>
         {
             if (!actionablePower) return;
-            var action = vmState == VmState.Running ? VmPowerAction.Stop : VmPowerAction.Start;
-            var powerResult = await AppBackend.Current.Lifecycle.ExecuteControlActionAsync(entry.Vm.Id, action);
+            if (Dashboard.SelectedVm?.Id != entry.Vm.Id)
+            {
+                ViewModel.Selected = entry.Vm;
+                if (!await Dashboard.SelectAsync(entry.Vm) || Dashboard.SelectedVm?.Id != entry.Vm.Id) return;
+            }
+            await Dashboard.TriggerPowerActionAsync(entry.Vm, vmState);
             await ViewModel.RefreshCommand.ExecuteAsync(null);
-            if (!powerResult.Success) ShowNotice(CoreMessageResolver.PresentError(powerResult));
         }, ShowNotice);
         flyout.Items.Add(powerItem);
 
@@ -500,7 +508,7 @@ public sealed partial class VirtualMachinesPage : Page
         flyout.Items.Add(new MenuFlyoutSeparator());
 
         var folderItem = new MenuFlyoutItem { Text = L10n.Get("VmList_OpenFolder"), Icon = new FontIcon { Glyph = "\uE838" } };
-        folderItem.Click += async (_, _) => await UiEvent.RunAsync(() => OpenVmFolderAsync(entry.Vm.Id), ShowNotice);
+        folderItem.Click += async (_, _) => await UiEvent.RunAsync(() => OpenVmFolderAsync(entry.Vm.Id, entry.Vm.Name), ShowNotice);
         flyout.Items.Add(folderItem);
 
         flyout.Items.Add(new MenuFlyoutSeparator());
@@ -770,13 +778,13 @@ public sealed partial class VirtualMachinesPage : Page
         }
     }
 
-    private static async Task OpenVmFolderAsync(Guid vmId)
+    private static async Task OpenVmFolderAsync(Guid vmId, string name)
     {
         await using var query = AppBackend.Current.Query.CreateScope();
         var res = await query.QueryAsync(new VmQueryRequest((VmQueryField[])[VmIdentityFields.ConfigurationFilePath], (Guid[])[vmId]));
         var cfgPath = res.HasData ? res.Data!.VirtualMachines.FirstOrDefault()?.Get(VmIdentityFields.ConfigurationFilePath).Value : null;
         if (string.IsNullOrWhiteSpace(cfgPath))
-            throw new InvalidOperationException(L10n.Get("VmList_NoConfigPath"));
+            throw new InvalidOperationException(L10n.Format("VmList_NoConfigPath", name));
         await FileShell.RevealInExplorerAsync(cfgPath, L10n.Format("Dev_OpenFolderFailed", cfgPath));
     }
 
@@ -784,11 +792,14 @@ public sealed partial class VirtualMachinesPage : Page
     {
         if (stopped) return;
         bool initiatedByUser = deletingVmIds.Contains(vmId);
+        // Capture the identity before the dashboard and list drop their references.
+        string? name = Dashboard.SelectedVm?.Id == vmId ? Dashboard.SelectedVm.Name
+            : ViewModel.Items.FirstOrDefault(item => item.Id == vmId)?.Name;
         bool removed = HandleVmUnregistered(vmId, initiatedByUser);
         if (!initiatedByUser)
         {
             if (removed)
-                ShowNotice(L10n.Get("Dash_VmRemoved"), InfoBarSeverity.Warning);
+                ShowNotice(L10n.Format("Dash_VmRemoved", string.IsNullOrWhiteSpace(name) ? vmId.ToString() : name), InfoBarSeverity.Warning);
             if (!ViewModel.RefreshCommand.IsRunning)
                 _ = UiEvent.RunAsync(async () =>
                 {
@@ -804,6 +815,8 @@ public sealed partial class VirtualMachinesPage : Page
         if (stopped) return false;
         if (initiatedByUser)
             ViewModel.MarkUnregistered(vmId);
+        if (AddVmView.Visibility == Visibility.Visible && AddVmView.InstallationVm == vmId)
+            CloseAddVmView();
         if (Dashboard.SelectedVm?.Id == vmId)
             Dashboard.ClearRemovedVm(vmId);
         bool removed = ViewModel.RemoveVm(vmId);
@@ -965,8 +978,9 @@ public sealed partial class VirtualMachinesPage : Page
             var cleanupPresented = string.IsNullOrWhiteSpace(result.CleanupError)
                 ? null
                 : CoreMessageResolver.PresentRaw(result.CleanupError);
-            string main = mainPresented?.Summary ?? L10n.Get("VmList_DeleteFailed");
-            string summary = cleanupPresented == null ? main : $"{main}\n{cleanupPresented.Summary}";
+            string main = L10n.Format("VmList_DeleteFailed", vm.Name);
+            string summary = result.RegistrationState == VmRegistrationState.Unregistered
+                ? L10n.Format("VmList_RemovedCleanup", vm.Name) : main;
             string detail = cleanupPresented == null
                 ? (mainPresented?.Detail ?? main)
                 : $"{mainPresented?.Detail ?? main}\n{cleanupPresented.Detail}";

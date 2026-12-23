@@ -211,6 +211,16 @@ public sealed partial class ConsoleWindow
                     }
                     frames?.NotifyStalledReadCompleted();
                 });
+            },
+            onDeferredPresentReady: () =>
+            {
+                if (closingToken.IsCancellationRequested) return;
+                renderWorker?.Enqueue(() =>
+                {
+                    if (closingToken.IsCancellationRequested || closing || !CanDisplay) return;
+                    if (created != null && ReferenceEquals(gpuRenderer, created) && created.TryFlushPendingPresent())
+                        RecordPresentedFrame();
+                });
             });
         return created;
     }
@@ -525,7 +535,9 @@ public sealed partial class ConsoleWindow
         if (connectRequestedAt != 0)
         {
             var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(connectRequestedAt);
-            AppDiagnostics.Write("Console", "FirstFrameDisplayed", $"vmId={vm.Id:D} elapsedMs={elapsed.TotalMilliseconds:F0} path={renderPath}");
+            uint codecMask = connection is FreeRdpConsoleConnection frdp ? frdp.GfxCodecMask : 0u;
+            string codecDetail = codecMask != 0 ? $" codecs=0x{codecMask:X2}" : string.Empty;
+            AppDiagnostics.Write("Console", "FirstFrameDisplayed", $"vmId={vm.Id:D} elapsedMs={elapsed.TotalMilliseconds:F0} path={renderPath}{codecDetail}");
             connectRequestedAt = 0;
         }
         UpdateCursor();
@@ -810,7 +822,9 @@ public sealed partial class ConsoleWindow
         AppDiagnostics.Write("Resize", "SendResize", $"target={targetW}x{targetH} scale={targetScale} freezeActive={resizeFreezeActive}");
         if (connection?.Video?.Resize(targetW, targetH, targetScale) == true)
         {
+            bool scaleChanged = appliedGuestScale != targetScale;
             appliedGuestScale = targetScale;
+            if (scaleChanged) UpdateCursor();
             return;
         }
         if (useFreeze && token == resizeFreezeToken) ClearResizeFreeze();
@@ -984,7 +998,7 @@ public sealed partial class ConsoleWindow
         }
     }
 
-    private void ShowSwitchFreeze(WriteableBitmap? bitmapImage)
+    private void ShowSwitchFreeze(WriteableBitmap bitmapImage)
     {
         if (closing || SwitchFreezeHost == null || SwitchFreeze == null) return;
         if (switchFadeStoryboard != null)
@@ -1014,8 +1028,7 @@ public sealed partial class ConsoleWindow
     private void OnSwitchSpinnerTick()
     {
         switchSpinnerTimer.Stop();
-        bool loadingApps = IsAppSession && appCatalogBusy;
-        if (closing || !switchFreezeActive || (!loadingApps && view is not (View.Connecting or View.WaitingForFrame)) ||
+        if (closing || !switchFreezeActive || view is not (View.Connecting or View.WaitingForFrame) ||
             SwitchOverlay == null || SwitchSpinner == null) return;
         SwitchConnectingText.Text = L10n.Get("Console_Connecting");
         if (switchOverlayFadeStoryboard != null)
@@ -1052,7 +1065,7 @@ public sealed partial class ConsoleWindow
             ClearSwitchFreeze();
             return;
         }
-        // Commit the first desktop frame or launcher layout underneath the frozen picture.
+        // Commit the first desktop frame underneath the frozen picture.
         long fadeToken = switchFreezeToken;
         if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
@@ -1245,7 +1258,11 @@ public sealed partial class ConsoleWindow
         if (liveSize == (guestW, guestH) && appliedGuestScale == scale) return;
         userResizePending = false;
         if (connection.Video.Resize(guestW, guestH, scale))
+        {
+            bool scaleChanged = appliedGuestScale != scale;
             appliedGuestScale = scale;
+            if (scaleChanged) UpdateCursor();
+        }
     }
 
     private void StretchSwapChainForClientSize(int clientWidthPx, int clientHeightPx)
@@ -1371,6 +1388,14 @@ public sealed partial class ConsoleWindow
     }
 
     private double CurrentGuestCursorScale() => UsesGuestDesktopScale ? appliedGuestScale / 100.0 : 1.0;
+
+    // The guest cursor is drawn at the guest scale, so a new scale has to redraw it.
+    private void ApplyGuestScale(uint scale)
+    {
+        bool changed = appliedGuestScale != scale;
+        appliedGuestScale = scale;
+        if (changed) UpdateCursor();
+    }
 
     private void UpdateCursorShape()
     {

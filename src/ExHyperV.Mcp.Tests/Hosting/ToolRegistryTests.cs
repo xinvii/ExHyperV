@@ -9,6 +9,20 @@ namespace ExHyperV.Mcp.Tests.Hosting;
 public sealed class ToolRegistryTests
 {
     [TestMethod]
+    [DataRow("list VMs", "vm_inspect")]
+    [DataRow("列出虚拟机", "vm_inspect")]
+    [DataRow("查看虚拟机的内存配置", "vm_memory_get")]
+    [DataRow("set startup memory", "vm_set_memory")]
+    [DataRow("设置动态内存", "vm_memory_set")]
+    [DataRow("configure dynamic memory", "vm_memory_set")]
+    [DataRow("list snapshots", "vm_checkpoint_list")]
+    [DataRow("原始快照节点", "vm_checkpoints")]
+    [DataRow("GetVmMemorySettingsAsync", null)]
+    [DataRow("vm_memory_set", null)]
+    public void TaskPreferencesDistinguishSimpleAndAdvancedOperations(string query, string? expected)
+        => Assert.AreEqual(expected, CapabilityIntent.Preferred(query));
+
+    [TestMethod]
     public void DiscoveryAndToolSelectionDoNotBuildSchemasBeforeFirstUse()
     {
         foreach (string[] args in new string[][] {
@@ -39,12 +53,12 @@ public sealed class ToolRegistryTests
             Assert.AreEqual(access == "manage", policy.HasTool("vm_set_memory"));
             var before = plan.Where(t => t.IsCreated).Select(t => t.Name).ToArray();
             CollectionAssert.AreEqual(plan.Where(t => names.Contains(t.Name)).Select(t => t.Name).ToArray(), before);
-            var memory = plan.Single(t => t.Name == "vm_memory_get");
-            Assert.IsFalse(memory.IsCreated);
-            var copies = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => memory.Tool)));
-            Assert.IsTrue(copies.All(tool => ReferenceEquals(tool, memory.Tool)));
+            var deferred = plan.Single(t => t.Name == "vm_query_fields");
+            Assert.IsFalse(deferred.IsCreated);
+            var copies = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => deferred.Tool)));
+            Assert.IsTrue(copies.All(tool => ReferenceEquals(tool, deferred.Tool)));
             Assert.AreEqual(before.Length + 1, plan.Count(t => t.IsCreated));
-            Assert.AreSame(memory.Tool, options.Targets.Single(t => t.ProtocolTool.Name == memory.Name));
+            Assert.AreSame(deferred.Tool, options.Targets.Single(t => t.ProtocolTool.Name == deferred.Name));
             foreach (var item in plan)
             {
                 Assert.AreEqual(item.ReadOnly, item.Tool.ProtocolTool.Annotations?.ReadOnlyHint == true, item.Name);
@@ -90,7 +104,7 @@ public sealed class ToolRegistryTests
                 count++;
             }
         }
-        Assert.IsGreaterThanOrEqualTo(26, count);
+        Assert.IsGreaterThanOrEqualTo(25, count);
         foreach (string name in new[] { "GetVmProcessorAsync", "ExecuteControlActionAsync" })
         {
             var overloads = catalog.Members.Values.OfType<MethodInfo>().Where(m => m.Name == name).ToArray();
@@ -114,7 +128,10 @@ public sealed class ToolRegistryTests
             Assert.IsTrue(names.Contains("capability_search") && names.Contains("capability_query"));
             Assert.AreEqual(access == "manage", names.Contains("capability_execute"));
             Assert.IsFalse(names.Contains("vm_memory_set"));
-            Assert.IsLessThanOrEqualTo(11, names.Count);
+            Assert.AreEqual(access == "read" ? 12 : 13, names.Count);
+            Assert.IsTrue(names.IsSupersetOf(["vm_memory_get", "vm_processor_get", "vm_query",
+                "host_system_info", "vm_checkpoint_list", "capability_cleanup"]));
+            Assert.IsFalse(names.Any(ToolRegistry.IsCleanup));
             var expected = McpLaunchOptions.Parse(access == "read" ? ["--profile", "full", "--access", "read", "--loading", "all"] : ["--access", "manage", "--loading", "all", "--profile", "full"]);
             CollectionAssert.AreEqual(expected.Targets.Select(t => t.ProtocolTool.Name).ToArray(),
                 options.Targets.Select(t => t.ProtocolTool.Name).ToArray());
@@ -173,7 +190,7 @@ public sealed class ToolRegistryTests
         var all = Names("full");
         var desktop = Names("computer-use");
         var management = Names("vm-manage");
-        Assert.IsTrue(all.SetEquals(desktop.Union(management)));
+        Assert.IsTrue(all.SetEquals(desktop.Union(management).Append("console_record")));
         Assert.IsTrue(all.Except(management).ToHashSet().SetEquals(all.Where(n => n.StartsWith("console_", StringComparison.Ordinal))));
         CollectionAssert.AreEquivalent(new[] { "server_info", "server_requests", "host_hyperv_status",
             "vm_query", "vm_query_fields", "vm_power", "vm_checkpoint_apply", "vm_checkpoint_create",
@@ -202,7 +219,7 @@ public sealed class ToolRegistryTests
     {
         var defaults = McpLaunchOptions.Parse([]);
         Assert.AreEqual(("full", "read", "auto"), (defaults.Profile, defaults.Access, defaults.Loading));
-        foreach (var (profile, count) in new[] { ("full",105), ("vm-manage",80), ("computer-use",41) })
+        foreach (var (profile, count) in new[] { ("full", 119), ("vm-manage", 93), ("computer-use", 41) })
         {
             var scope = McpLaunchOptions.Parse(["--profile", profile, "--access", "manage", "--loading", "all"]).Definitions;
             Assert.AreEqual(count, scope.Count);
@@ -210,7 +227,7 @@ public sealed class ToolRegistryTests
             foreach (string loading in new[] { "auto", "all" })
             {
                 var options = McpLaunchOptions.Parse(["--loading", loading, "--access", access, "--profile", profile]);
-                var expected = scope.Where(t => access == "manage" || t.ReadOnly || ToolRegistry.IsCleanup(t.Name)).Select(t => t.Name).ToArray();
+                var expected = scope.Where(t => access == "manage" || t.Name == "vm_network_adapters" || t.ReadOnly || ToolRegistry.IsCleanup(t.Name)).Select(t => t.Name).ToArray();
                 CollectionAssert.AreEquivalent(expected, options.Definitions.Select(t => t.Name).ToArray());
                 var names = options.Surface.Select(t => t.ProtocolTool.Name).ToArray();
                 if (loading == "all") CollectionAssert.AreEquivalent(expected, names);
@@ -238,7 +255,7 @@ public sealed class ToolRegistryTests
             var initial = McpLaunchOptions.Parse(args);
             Assert.IsTrue(initial.ReadOnly);
             Assert.AreEqual("read", initial.Access);
-            Assert.AreEqual(10, ToolRegistry.Create(initial).Count);
+            Assert.AreEqual(12, ToolRegistry.Create(initial).Count);
         }
         var custom = ToolRegistry.Create(McpLaunchOptions.Parse(["--access", "manage", "--loading", "all", "--tools", "vm_power,vm_query"]));
         CollectionAssert.AreEquivalent(new[] { "vm_power", "vm_query", "server_requests" }, custom.Select(t => t.ProtocolTool.Name).ToArray());
@@ -338,9 +355,7 @@ public sealed class ToolRegistryTests
         Assert.IsFalse(consoleOnly.Any(tool => tool.ProtocolTool.Name is "vm_power" or "host_gpus" or "vm_iso_mount_files" or "vm_kvp_read" or "vm_checkpoint_create"));
 
         var readOnlyConsole = ToolRegistry.Create(McpLaunchOptions.Parse(["--access", "read", "--loading", "all", "--toolsets", "console"]));
-        foreach (string allowed in new[] { "console_sessions", "console_trace", "console_screenshot", "console_ocr", "console_wait", "console_clipboard_get", "console_audio_capture", "console_serial_read", "console_serial_wait" })
-            Assert.IsTrue(readOnlyConsole.Any(tool => tool.ProtocolTool.Name == allowed), allowed);
-        foreach (string blocked in new[] { "console_connect", "console_disconnect", "console_reconnect", "console_rollback", "console_batch", "console_capture_scroll", "console_click_text", "console_resize", "console_mouse", "console_key", "console_type", "console_clipboard_set", "console_audio_send", "console_serial_connect", "console_serial_disconnect", "console_serial_send" })
+        foreach (string blocked in expectedConsole)
             Assert.IsFalse(readOnlyConsole.Any(tool => tool.ProtocolTool.Name == blocked), blocked);
 
         var vmOnly = ToolRegistry.Create(McpLaunchOptions.Parse(["--access", "manage", "--loading", "all", "--toolsets", "vm"]));
@@ -508,6 +523,13 @@ public sealed class ToolRegistryTests
         {
             string name = tool.ProtocolTool.Name;
             bool isReadOnly = tool.ProtocolTool.Annotations?.ReadOnlyHint == true;
+            if (name == "vm_network_adapters")
+            {
+                var read = readOnlyTools.Single(t => t.ProtocolTool.Name == name).ProtocolTool;
+                Assert.IsTrue(read.Annotations?.ReadOnlyHint);
+                Assert.IsFalse(read.InputSchema.GetProperty("properties").TryGetProperty("macSpoofingAllowed", out _));
+                continue;
+            }
             if (!isReadOnly && !IndependentReadOnlyCleanupWhitelist.Contains(name))
                 Assert.IsFalse(readOnlyNames.Contains(name), $"Non-read-only tool {name} leaked into --access read.");
         }
@@ -535,7 +557,6 @@ public sealed class ToolRegistryTests
         var byName = allTools.ToDictionary(t => t.ProtocolTool.Name, StringComparer.Ordinal);
 
         Assert.AreEqual(true, byName["vm_kvp_remove"].ProtocolTool.Annotations?.DestructiveHint);
-        Assert.AreEqual(true, byName["gpu_deployment_linux_bundle"].ProtocolTool.Annotations?.OpenWorldHint);
         Assert.AreEqual(false, byName["console_connect"].ProtocolTool.Annotations?.DestructiveHint);
 
         foreach (var tool in allTools)

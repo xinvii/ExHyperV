@@ -13,7 +13,11 @@ internal static class HostReadApiCases
     internal static bool Supports(string api) => api is "HyperVHostService.GetVmmsStatus()" or "HyperVHostService.IsHypervisorPresent()"
         or "HyperVHostService.IsHyperVWmiNamespaceAvailable()"
         or "HostNvmeService.IsNativeNvmeEnabled()" or "HostOpenHclService.IsFirmwareLoadFromFileEnabled()"
-        or "HostProductTypeService.IsServerSystem()" or "HostProcessorPlatformService.GetManufacturersAsync()"
+        or "HostGpuService.IsMultiPlaneOverlayEnabled()" or "HostGpuService.IsHardwareGpuSchedulingEnabled()"
+        or "HostProductTypeService.GetIovState()" or "HostProductTypeService.SetIovEnabled()"
+        or "HostProductTypeService.IsServerSystem()" or "HostProductTypeService.ReadEditionId()"
+        or "HostProductTypeService.IsGenuineServerSystem()" or "HostProductTypeService.IsServerSwitchApplicable()"
+        or "HostProcessorPlatformService.GetManufacturersAsync()"
         or "HostDiskService.GetHostOpticalDrivesAsync()" or "HyperVHostService.IsIommuEnabled()"
         or "HyperVHostService.IsVirtualizationEnabled()";
 
@@ -21,12 +25,43 @@ internal static class HostReadApiCases
     {
         switch (api)
         {
+            case "HostProductTypeService.GetIovState()":
+            case "HostProductTypeService.SetIovEnabled()":
+            {
+                var state = context.Call(HostProductTypeService.GetIovState);
+                context.Require(state.HasData && Enum.IsDefined(state.Data), state.Error);
+                if (api == "HostProductTypeService.SetIovEnabled()")
+                {
+                    if (state.Data != HostIovState.NativeServer)
+                        throw new ApiCheckSkippedException("客户端写入仅在隔离虚拟机内验证");
+                    var result = context.Call(() => HostProductTypeService.SetIovEnabled(true));
+                    context.Require(result.Success, result.Error);
+                    context.Equal(HostIovState.NativeServer, context.Call(HostProductTypeService.GetIovState).Data, "服务器状态保持不变");
+                }
+                break;
+            }
             case "HostNvmeService.IsNativeNvmeEnabled()":
             {
                 bool value = ReadRegistry(@"SYSTEM\CurrentControlSet\Policies\Microsoft\FeatureManagement\Overrides", "1176759950") is int number && number == 1;
                 var response = context.Call(HostNvmeService.IsNativeNvmeEnabled);
                 context.Require(response.HasData, "读取覆盖值成功：" + response.Error);
                 context.Equal(value, response.Data, "NVMe 配置与原始注册表值对照");
+                break;
+            }
+            case "HostGpuService.IsMultiPlaneOverlayEnabled()":
+            {
+                bool value = !(ReadRegistry(@"SOFTWARE\Microsoft\Windows\Dwm", "OverlayTestMode") is int number && number == 5);
+                var response = context.Call(HostGpuService.IsMultiPlaneOverlayEnabled);
+                context.Require(response.HasData, "读取多平面叠加配置成功：" + response.Error);
+                context.Equal(value, response.Data, "多平面叠加配置与原始注册表值对照");
+                break;
+            }
+            case "HostGpuService.IsHardwareGpuSchedulingEnabled()":
+            {
+                bool value = ReadRegistry(@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode") is int number && number == 2;
+                var response = context.Call(HostGpuService.IsHardwareGpuSchedulingEnabled);
+                context.Require(response.HasData, "读取硬件加速 GPU 计划配置成功：" + response.Error);
+                context.Equal(value, response.Data, "硬件加速 GPU 计划配置与原始注册表值对照");
                 break;
             }
             case "HostOpenHclService.IsFirmwareLoadFromFileEnabled()":
@@ -40,6 +75,32 @@ internal static class HostReadApiCases
                 var value = ReadRegistry(@"SYSTEM\CurrentControlSet\Control\ProductOptions", "ProductType") as string;
                 if (value is null) throw new ApiCheckSkippedException("系统产品类型缺少独立基准。");
                 context.Equal(!value.Equals("WinNT", StringComparison.OrdinalIgnoreCase), context.Call(HostProductTypeService.IsServerSystem), "系统产品类型 " + value);
+                break;
+            }
+            case "HostProductTypeService.ReadEditionId()":
+            {
+                string expected = (ReadRegistry(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID") as string)?.Trim() ?? string.Empty;
+                context.Equal(expected, context.Call(HostProductTypeService.ReadEditionId), "64 位注册表真实 EditionID 对照");
+                break;
+            }
+            case "HostProductTypeService.IsGenuineServerSystem()":
+            {
+                string edition = (ReadRegistry(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID") as string)?.Trim() ?? string.Empty;
+                bool expected = edition.StartsWith("Server", StringComparison.OrdinalIgnoreCase) && !edition.Equals("ServerRdsh", StringComparison.OrdinalIgnoreCase);
+                context.Equal(expected, context.Call(HostProductTypeService.IsGenuineServerSystem), "原生 Windows Server 判定：" + edition);
+                break;
+            }
+            case "HostProductTypeService.IsServerSwitchApplicable()":
+            {
+                string edition = (ReadRegistry(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID") as string)?.Trim() ?? string.Empty;
+                bool genuineServer = edition.StartsWith("Server", StringComparison.OrdinalIgnoreCase) && !edition.Equals("ServerRdsh", StringComparison.OrdinalIgnoreCase);
+                bool excluded = string.IsNullOrWhiteSpace(edition) || genuineServer
+                    || edition.StartsWith("Core", StringComparison.OrdinalIgnoreCase)
+                    || edition.Equals("Professional", StringComparison.OrdinalIgnoreCase)
+                    || edition.Equals("ProfessionalN", StringComparison.OrdinalIgnoreCase)
+                    || edition.Equals("Enterprise", StringComparison.OrdinalIgnoreCase)
+                    || edition.Equals("EnterpriseN", StringComparison.OrdinalIgnoreCase);
+                context.Equal(!excluded, context.Call(HostProductTypeService.IsServerSwitchApplicable), "系统服务器标识切换适用性：" + edition);
                 break;
             }
             case "HostProcessorPlatformService.GetManufacturersAsync()":

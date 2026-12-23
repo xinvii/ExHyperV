@@ -663,9 +663,9 @@ public static async Task<ConsoleDisconnectInfo> ObserveConsoleAsync(
 
 <!-- api-reference:start -->
 
-<!-- source-sha256: 70c4520338293a048a5f8e7b3a2d56824f61ff2db2dce4e928c8a2587888e7f8 -->
+<!-- source-sha256: 4e580281e9de5c0a432b820cb33a2e00d8fb0b4297e298858394e6d7ee916014 -->
 
-程序集：`ExHyperV.Core.dll`，版本：`2.0.0-Alpha`。
+程序集：`ExHyperV.Core.dll`，版本：`2.0.0-Beta1216`。
 
 本参考收录公开及受保护的自有成员，包括生成属性、命令和 record 主构造器。继承成员、record 编译器基础方法、隐式默认构造器及资源文案访问器不重复列出。`DEBUG` 专用成员不属于发布接口。
 
@@ -832,12 +832,9 @@ public static async Task<ConsoleDisconnectInfo> ObserveConsoleAsync(
 | [` GpuDeploymentStepStatus `](#api-499dc8bdf05041ca) | ` ExHyperV.Models ` | 单个 GPU 部署步骤的执行状态。 |
 | [` GpuDriverFallbackAction `](#api-ef78e8b1f703128b) | ` ExHyperV.Models ` | 无法直接写入离线驱动或无法精确识别所需驱动时的回退动作。 |
 | [` GpuDriverFallbackSelection `](#api-1b34235597c26248) | ` ExHyperV.Models ` | 当分区无法直接写入或无法精确识别所需驱动时，提交跳过驱动或全量同步驱动的回退决定。 |
-| [` GpuLinuxBundleSelection `](#api-326a75b5df0c00c6) | ` ExHyperV.Models ` | 为 Linux 系统分区选择在线获取或本地 .zip GPU-PV 部署包。 |
-| [` GpuLinuxBundleSource `](#api-8b901521391226ef) | ` ExHyperV.Models ` | Linux GPU-PV 部署包获取方式。 |
 | [` GpuPartitionSelection `](#api-bb8b2e9014baee53) | ` ExHyperV.Models ` | 通过 PartitionId 从当前候选列表中选择分区。 |
 | [` GpuRecoveryOperation `](#api-f73dbd0a3968b7df) | ` ExHyperV.Models ` | 部署发起的一个原生操作及核实结果；原生引用只用于诊断。 |
 | [` GpuRecoveryResource `](#api-04b306b383532708) | ` ExHyperV.Models ` | 本次部署需要恢复的一个临时资源，不包含驱动文件回滚。 |
-| [` LinuxGpuPvBundleInfo `](#api-61c57998e1e6b170) | ` ExHyperV.Models ` | 已校验的 Linux GPU-PV 部署包摘要信息。 |
 | [` OperatingSystemType `](#api-f9be4f964cd193ac) | ` ExHyperV.Models ` | 扫描磁盘分区得到的系统或分区用途分类。 |
 | [` VmGpuAssignment `](#api-51ff6610dbb72a26) | ` ExHyperV.Models ` | 虚拟机已分配 GPU 的可变查询模型。 |
 | [` GpuDeploymentSession `](#api-daf38b34353e49be) | ` ExHyperV.Services ` | 管理一次进程内 GPU 部署；Core 推进各步骤，并在需要确认时暂停，等待带版本标识的明确决定。 |
@@ -1126,7 +1123,9 @@ public static async Task<ConsoleDisconnectInfo> ObserveConsoleAsync(
 | 类型 | 命名空间 | 简介 |
 | --- | --- | --- |
 | [` PcieDeviceInfo `](#api-f5ca6ddfa1385521) | ` ExHyperV.Models ` | 具有 DDA 位置路径的 PCIe 设备及其当前归属。 |
+| [` PcieHardwareRestriction `](#api-834ec9516f3d0ca1) | ` ExHyperV.Models ` | PCIe 设备无法通过 Hyper-V 硬件直通门禁的硬性限制原因。 |
 | [` PcieIncludedDevice `](#api-0a8f2281664b8d74) | ` ExHyperV.Models ` | 宿主机当前在位观测到的复合 PCIe 非 PCI 硬件子设备摘要。 |
+| [` PcieResetQuirk `](#api-d096451d33b48a57) | ` ExHyperV.Models ` | PCIe 设备的已知硬件复位缺陷类别，仅用于非拦截提示。 |
 | [` ControllerDisk `](#api-300a4de29fad713b) | ` ExHyperV.Services ` | PCIe 存储控制器名下的物理磁盘，用于直通前确认能否脱机。 |
 | [` HostPcieService `](#api-35590b81f811c4b0) | ` ExHyperV.Services ` | 读取宿主 PCIe/DDA 分配状态并执行设备转移。 |
 | [` PcieHostInfo `](#api-8c62d8d2a672175b) | ` ExHyperV.Services ` | 宿主 PCIe 设备归属和可分配虚拟机的同次查询结果。 |
@@ -1135,8 +1134,8 @@ public static async Task<ConsoleDisconnectInfo> ObserveConsoleAsync(
 
 | 类型 | 命名空间 | 简介 |
 | --- | --- | --- |
-| [` HyperVSchedulerType `](#api-e49e9732156bd92c) | ` ExHyperV.Models ` | Hyper-V 调度器模式；Unknown 表示未识别的结果。 |
-| [` HyperVSchedulerService `](#api-631237297addc003) | ` ExHyperV.Services ` | 分别读取宿主当前运行的调度器和引导配置，并设置后续启动的调度器选择。 |
+| [` HyperVSchedulerType `](#api-e49e9732156bd92c) | ` ExHyperV.Models ` | Hyper-V 调度器运行态与引导配置枚举，覆盖全部 6 种确定状态。 |
+| [` HyperVSchedulerService `](#api-631237297addc003) | ` ExHyperV.Services ` | 分别读取宿主当前运行的调度器实际状态和引导配置，并设置后续启动的调度器选择。 |
 
 **电源**
 
@@ -1195,6 +1194,7 @@ public static async Task<ConsoleDisconnectInfo> ObserveConsoleAsync(
 
 | 类型 | 命名空间 | 简介 |
 | --- | --- | --- |
+| [` HostIovState `](#api-5b2136bfbdf74d50) | ` ExHyperV.Services ` | 宿主机 IOV 启动配置，不代表硬件支持或本次启动已生效。 |
 | [` HostProductTypePendingSwitch `](#api-5e4d7f06de4c8c7b) | ` ExHyperV.Services ` | 此前产品类型切换的挂起记录。 |
 | [` HostProductTypeService `](#api-b3bf26b1b466b9c0) | ` ExHyperV.Services ` | 读取和实验性修改宿主 Windows 产品类型，通过 SYSTEM hive 替换安排重启后生效。 |
 | [` HostProductTypeSwitchResult `](#api-9f55bd406a2d2ac3) | ` ExHyperV.Services ` | 产品类型切换结果；即使失败也保留恢复材料和未卸载注册表键。 |
@@ -2298,7 +2298,6 @@ true 继续确认的步骤；false 取消部署。
 | --- | --- |
 | [` Confirmation = 0 `](#api-7db0f9d1f503457d) | 使用 GpuConfirmation 接受或拒绝。 |
 | [` DriverFallback = 2 `](#api-6ae6562adc948908) | 使用 GpuDriverFallbackSelection 提交跳过驱动。 |
-| [` LinuxBundle = 3 `](#api-1818bf77e8c2a97a) | 使用 GpuLinuxBundleSelection 提交在线或本地部署包选择。 |
 | [` Partition = 1 `](#api-20f31cbd82caa987) | 使用 GpuPartitionSelection 提交分区 ID，或提交 GpuDriverFallbackSelection。 |
 
 #### 详细说明
@@ -2328,16 +2327,6 @@ DriverFallback = 2
 ```
 
 使用 GpuDriverFallbackSelection 提交跳过驱动。
-
-<a id="api-1818bf77e8c2a97a"></a>
-
-##### LinuxBundle（枚举值）
-
-```csharp
-LinuxBundle = 3
-```
-
-使用 GpuLinuxBundleSelection 提交在线或本地部署包选择。
 
 <a id="api-20f31cbd82caa987"></a>
 
@@ -2371,7 +2360,6 @@ GPU 部署暂停时需要用户处理的具体事项。
 | --- | --- |
 | [` DriverFallback = 2 `](#api-c6c1cc6ce5ea5f32) | 无法直接向分区写入驱动（如启用 BitLocker 或非系统分区），选择跳过驱动。 |
 | [` PowerOff = 0 `](#api-0484eb23f552e201) | 确认强制关闭虚拟机（TurnOff）。 |
-| [` SelectLinuxBundle = 3 `](#api-fbf2ba0265d0ae45) | 为 Linux 来宾选择在线获取或本地 .zip GPU-PV 部署包。 |
 | [` SelectPartition = 1 `](#api-8f7d20f374dc3012) | 选择目标系统分区，或选择跳过驱动。 |
 
 #### 详细说明
@@ -2401,16 +2389,6 @@ PowerOff = 0
 ```
 
 确认强制关闭虚拟机（TurnOff）。
-
-<a id="api-fbf2ba0265d0ae45"></a>
-
-##### SelectLinuxBundle（枚举值）
-
-```csharp
-SelectLinuxBundle = 3
-```
-
-为 Linux 来宾选择在线获取或本地 .zip GPU-PV 部署包。
 
 <a id="api-8f7d20f374dc3012"></a>
 
@@ -3199,16 +3177,12 @@ public Guid VmId { get; init; }
 | [` public string? AddedAdapterId { get; init; } `](#api-9c68cb08f048daa9) | 本次原生回执返回且已核对属于目标 VM 的最后一个 GPU 适配器身份；未确认时为 null。 |
 | [` public IReadOnlyList<string> AddedAdapterIds { get; init; } = Array.Empty<string>() `](#api-7da2cde5acf338d3) | 本次部署批量新增且已确认属于目标 VM 的全部 GPU 适配器标识。 |
 | [` public IReadOnlyList<GpuDeploymentAction> AllowedActions { get; init; } `](#api-a30b434db3c93a67) | 当前状态允许的调用动作。 |
-| [` public string? BundleError { get; init; } `](#api-5c1304e23e278d6d) | 下载或校验 Linux 部署包失败但可重选恢复时的错误信息；无错误时为 null。 |
 | [` public string? CleanupError { get; init; } `](#api-58374e828624fe3d) | 清理失败说明；没有清理错误时为 null。 |
 | [` public string? Error { get; init; } `](#api-2a031d092e685776) | 部署错误说明；无错误时为 null。 |
-| [` public string? GuestSetupCommand { get; init; } `](#api-64f4435ca15f5526) | Linux 驱动光盘挂载完成后需在来宾虚拟机中执行的单行安装命令。 |
 | [` public bool HasAddedAdapter { get; init; } `](#api-3b95afd42de013fb) | 本次部署是否新增并识别到至少一个适配器。 |
 | [` public bool HasPendingCleanup { get; init; } `](#api-5db4fba4b5816944) | 是否有已识别且尚待清理的适配器；false 时仍应检查 State 和 CleanupError。 |
 | [` public bool IsDriverSkipped { get; init; } `](#api-30699f5036b255e7) | 本次部署是否因用户选择而跳过了驱动安装。 |
 | [` public string? LastLog { get; init; } `](#api-d51e4de7fc4a52ae) | 最近一条步骤日志；尚无日志时为 null。 |
-| [` public string? LinuxDriverVersion { get; init; } `](#api-410d6705e3cdaa7b) | 本次为 Linux 来宾合成光盘时记录的宿主 GPU 驱动版本。 |
-| [` public string? LinuxIsoPath { get; init; } `](#api-14fe40f27089c2e9) | 本次部署生成并挂载到虚拟机的 GPUPV 光盘 ISO 路径。 |
 | [` public bool OutcomeUnknown { get; init; } `](#api-293632a781a3d836) | 底层操作结果尚未确认；此状态不允许重试清理。 |
 | [` public string? PendingCleanupAdapterId { get; init; } `](#api-5d5aecaca834bbb0) | 已确认归属且待清理的第一个适配器标识；清理时机由 AllowedActions 指示。 |
 | [` public IReadOnlyList<string> PendingCleanupAdapterIds { get; init; } = Array.Empty<string>() `](#api-0c151f0ef3385700) | 已确认归属且待清理的全部适配器标识。 |
@@ -3217,7 +3191,6 @@ public Guid VmId { get; init; }
 | [` public long Revision { get; init; } `](#api-da1d46719893e43e) | 同一会话中递增的状态修订号。 |
 | [` public Guid SessionId { get; init; } `](#api-bea533855f89f637) | 部署会话的稳定标识。 |
 | [` public GpuDeploymentState State { get; init; } `](#api-1987d6fea8c8ad21) | 部署当前状态。 |
-| [` public int? StepProgressPercent { get; init; } `](#api-0073ac85b5fbd226) | 当前步骤执行百分比（0–100），用于下载驱动与合成驱动进度展示；无百分比进度时为 null。 |
 | [` public IReadOnlyList<GpuDeploymentStep> Steps { get; init; } `](#api-091d68578048fd7c) | 当前各步骤的状态列表。 |
 
 #### 详细说明
@@ -3299,16 +3272,6 @@ public IReadOnlyList<GpuDeploymentAction> AllowedActions { get; init; }
 
 当前状态允许的调用动作。
 
-<a id="api-5c1304e23e278d6d"></a>
-
-##### 部署包错误（属性）
-
-```csharp
-public string? BundleError { get; init; }
-```
-
-下载或校验 Linux 部署包失败但可重选恢复时的错误信息；无错误时为 null。
-
 <a id="api-58374e828624fe3d"></a>
 
 ##### 清理错误（record 属性）
@@ -3328,16 +3291,6 @@ public string? Error { get; init; }
 ```
 
 部署错误说明；无错误时为 null。
-
-<a id="api-64f4435ca15f5526"></a>
-
-##### 来宾安装命令（属性）
-
-```csharp
-public string? GuestSetupCommand { get; init; }
-```
-
-Linux 驱动光盘挂载完成后需在来宾虚拟机中执行的单行安装命令。
 
 <a id="api-3b95afd42de013fb"></a>
 
@@ -3378,26 +3331,6 @@ public string? LastLog { get; init; }
 ```
 
 最近一条步骤日志；尚无日志时为 null。
-
-<a id="api-410d6705e3cdaa7b"></a>
-
-##### Linux 驱动版本（属性）
-
-```csharp
-public string? LinuxDriverVersion { get; init; }
-```
-
-本次为 Linux 来宾合成光盘时记录的宿主 GPU 驱动版本。
-
-<a id="api-14fe40f27089c2e9"></a>
-
-##### Linux 光盘路径（属性）
-
-```csharp
-public string? LinuxIsoPath { get; init; }
-```
-
-本次部署生成并挂载到虚拟机的 GPUPV 光盘 ISO 路径。
 
 <a id="api-293632a781a3d836"></a>
 
@@ -3478,16 +3411,6 @@ public GpuDeploymentState State { get; init; }
 ```
 
 部署当前状态。
-
-<a id="api-0073ac85b5fbd226"></a>
-
-##### 步骤进度百分比（属性）
-
-```csharp
-public int? StepProgressPercent { get; init; }
-```
-
-当前步骤执行百分比（0–100），用于下载驱动与合成驱动进度展示；无百分比进度时为 null。
 
 <a id="api-091d68578048fd7c"></a>
 
@@ -3729,13 +3652,9 @@ GPU 部署流程中的步骤类别。
 | 成员 | 说明 |
 | --- | --- |
 | [` Assign = 2 `](#api-141329c91b53c21f) | 新增虚拟 GPU 分区适配器。 |
-| [` DownloadBundle = 5 `](#api-c407ac3b94e8c6da) | 从发布渠道下载最新 Linux 部署包。 |
-| [` Driver = 3 `](#api-1dcdb18560bd523b) | 选择系统分区，或在 Windows 分区注入来宾 GPU 驱动。 |
-| [` MountIso = 7 `](#api-5452829f912f0a43) | 将生成的 GPUPV 光盘挂载到目标虚拟机光驱。 |
+| [` Driver = 3 `](#api-1dcdb18560bd523b) | 选择系统分区，并在 Windows 分区注入来宾 GPU 驱动。 |
 | [` Optimization = 1 `](#api-66a3170a736ca7ef) | 放宽宿主限制并调整 GPU 所需的缓存和 MMIO 设置。 |
 | [` PowerCheck = 0 `](#api-d17eb32c160bde76) | 检查并按用户决定处理虚拟机电源状态。 |
-| [` SelectBundle = 4 `](#api-4d7e5d0ecdff42fc) | 选择 Linux 部署包来源（在线获取或本地文件）。 |
-| [` SynthesizeBundle = 6 `](#api-d374a0c0ce2d4b86) | 校验部署包、提取宿主 GPU 运行库并构建 GPUPV 纯 UDF 光盘镜像。 |
 
 #### 详细说明
 
@@ -3755,16 +3674,6 @@ Assign = 2
 
 新增虚拟 GPU 分区适配器。
 
-<a id="api-c407ac3b94e8c6da"></a>
-
-##### DownloadBundle（枚举值）
-
-```csharp
-DownloadBundle = 5
-```
-
-从发布渠道下载最新 Linux 部署包。
-
 <a id="api-1dcdb18560bd523b"></a>
 
 ##### Driver（枚举值）
@@ -3773,17 +3682,7 @@ DownloadBundle = 5
 Driver = 3
 ```
 
-选择系统分区，或在 Windows 分区注入来宾 GPU 驱动。
-
-<a id="api-5452829f912f0a43"></a>
-
-##### MountIso（枚举值）
-
-```csharp
-MountIso = 7
-```
-
-将生成的 GPUPV 光盘挂载到目标虚拟机光驱。
+选择系统分区，并在 Windows 分区注入来宾 GPU 驱动。
 
 <a id="api-66a3170a736ca7ef"></a>
 
@@ -3804,26 +3703,6 @@ PowerCheck = 0
 ```
 
 检查并按用户决定处理虚拟机电源状态。
-
-<a id="api-4d7e5d0ecdff42fc"></a>
-
-##### SelectBundle（枚举值）
-
-```csharp
-SelectBundle = 4
-```
-
-选择 Linux 部署包来源（在线获取或本地文件）。
-
-<a id="api-d374a0c0ce2d4b86"></a>
-
-##### SynthesizeBundle（枚举值）
-
-```csharp
-SynthesizeBundle = 6
-```
-
-校验部署包、提取宿主 GPU 运行库并构建 GPUPV 纯 UDF 光盘镜像。
 
 <a id="api-499dc8bdf05041ca"></a>
 
@@ -4065,139 +3944,6 @@ public GpuDriverFallbackAction Action { get; init; }
 ```
 
 要执行的替代动作。
-
-<a id="api-326a75b5df0c00c6"></a>
-
-### `GpuLinuxBundleSelection` record 类
-
-为 Linux 系统分区选择在线获取或本地 .zip GPU-PV 部署包。
-
-| 项目 | 内容 |
-| --- | --- |
-| 类型 | record 类 |
-| 命名空间 | ` ExHyperV.Models ` |
-| 程序集 | `ExHyperV.Core.dll` |
-| 功能归属 | 管理层面 / 虚拟机 / GPU |
-| 源文件 | ` Management/VirtualMachines/Gpu/Deployment/GpuDeploymentModels.cs ` |
-
-#### 成员概览
-
-**构造函数**
-
-| 成员 | 说明 |
-| --- | --- |
-| [` public GpuLinuxBundleSelection(Guid RequestId, GpuLinuxBundleSource Source, string? LocalBundlePath = null) `](#api-d0cddd67a678f3f3) |  |
-
-**属性**
-
-| 成员 | 说明 |
-| --- | --- |
-| [` public string? LocalBundlePath { get; init; } `](#api-90b3ca8abb9eb840) | 当 Source 为 LocalFile 时必须提供的本地 .zip 部署包路径；Online 时为 null。 |
-| [` public GpuLinuxBundleSource Source { get; init; } `](#api-591416774501b6b0) | 部署包来源。 |
-
-#### 详细说明
-
-```csharp
-public sealed record GpuLinuxBundleSelection(
-    Guid RequestId,
-    GpuLinuxBundleSource Source,
-    string? LocalBundlePath = null) : GpuDeploymentDecision(RequestId)
-```
-
-| 参数 | 说明 |
-| --- | --- |
-| `RequestId` | 当前 PendingDecision.Id；过期或不匹配的 ID 会被拒绝。 |
-| `Source` | 部署包来源。 |
-| `LocalBundlePath` | 当 Source 为 LocalFile 时必须提供的本地 .zip 部署包路径；Online 时为 null。 |
-
-#### 构造函数说明
-
-<a id="api-d0cddd67a678f3f3"></a>
-
-##### 创建 Linux 部署包选择（主构造器）
-
-```csharp
-public GpuLinuxBundleSelection(Guid RequestId, GpuLinuxBundleSource Source, string? LocalBundlePath = null);
-```
-
-| 参数 | 说明 |
-| --- | --- |
-| `RequestId` | 当前 PendingDecision.Id；过期或不匹配的 ID 会被拒绝。 |
-| `Source` | 部署包来源。 |
-| `LocalBundlePath` | 当 Source 为 LocalFile 时必须提供的本地 .zip 部署包路径；Online 时为 null。 |
-
-#### 属性说明
-
-<a id="api-90b3ca8abb9eb840"></a>
-
-##### 本地部署包路径（record 属性）
-
-```csharp
-public string? LocalBundlePath { get; init; }
-```
-
-当 Source 为 LocalFile 时必须提供的本地 .zip 部署包路径；Online 时为 null。
-
-<a id="api-591416774501b6b0"></a>
-
-##### 部署包来源（record 属性）
-
-```csharp
-public GpuLinuxBundleSource Source { get; init; }
-```
-
-部署包来源。
-
-<a id="api-8b901521391226ef"></a>
-
-### `GpuLinuxBundleSource` 枚举
-
-Linux GPU-PV 部署包获取方式。
-
-| 项目 | 内容 |
-| --- | --- |
-| 类型 | 枚举 |
-| 命名空间 | ` ExHyperV.Models ` |
-| 程序集 | `ExHyperV.Core.dll` |
-| 功能归属 | 管理层面 / 虚拟机 / GPU |
-| 源文件 | ` Management/VirtualMachines/Gpu/Deployment/GpuDeploymentModels.cs ` |
-
-#### 成员概览
-
-**枚举值**
-
-| 成员 | 说明 |
-| --- | --- |
-| [` LocalFile = 1 `](#api-c28d87cb72ae37e9) | 使用本地磁盘上已有的 linuxpv .zip 部署包。 |
-| [` Online = 0 `](#api-753554f992b220c5) | 自动下载并校验最新官方部署包。 |
-
-#### 详细说明
-
-```csharp
-public enum GpuLinuxBundleSource
-```
-
-#### 枚举值说明
-
-<a id="api-c28d87cb72ae37e9"></a>
-
-##### LocalFile（枚举值）
-
-```csharp
-LocalFile = 1
-```
-
-使用本地磁盘上已有的 linuxpv .zip 部署包。
-
-<a id="api-753554f992b220c5"></a>
-
-##### Online（枚举值）
-
-```csharp
-Online = 0
-```
-
-自动下载并校验最新官方部署包。
 
 <a id="api-bb8b2e9014baee53"></a>
 
@@ -5826,7 +5572,7 @@ public int PartitionNumber { get; init; }
 
 ### `HyperVSchedulerType` 枚举
 
-Hyper-V 调度器模式；Unknown 表示未识别的结果。
+Hyper-V 调度器运行态与引导配置枚举，覆盖全部 6 种确定状态。
 
 | 项目 | 内容 |
 | --- | --- |
@@ -5842,10 +5588,12 @@ Hyper-V 调度器模式；Unknown 表示未识别的结果。
 
 | 成员 | 说明 |
 | --- | --- |
-| [` Classic = 0 `](#api-9133103580bb75c9) | Classic 传统调度器，由监控程序调度来宾虚拟处理器。 |
-| [` Core = 1 `](#api-a7100dbb7521998f) | Core 核心调度器，按物理核心的 SMT 拓扑协调同一虚拟机的虚拟处理器。 |
-| [` Root = 2 `](#api-ecd3aef65bbe1fd4) | Root 根分区调度器，由根分区的 Windows 调度器安排处理器工作。 |
-| [` Unknown = 3 `](#api-df1090429812e0ae) | 无法确定调度器类型。 |
+| [` Classic = 0 `](#api-9133103580bb75c9) | Classic 经典调度器：Hypervisor 正在运行，按单逻辑处理器独立调度。 |
+| [` Core = 1 `](#api-a7100dbb7521998f) | Core 核心调度器：Hypervisor 正在运行，按物理核心成对协调同核超线程。 |
+| [` LaunchFailed = 4 `](#api-c9d556b1b5af4c3e) | 启动失败：Hypervisor 未启动，且本次开机发生过启动失败（事件 41）。 |
+| [` NotRunning = 3 `](#api-c2ced8e4a2ac24a2) | 未运行：Hypervisor 未启动，且本次开机未发生启动失败。 |
+| [` Root = 2 `](#api-ecd3aef65bbe1fd4) | Root 根调度器：Hypervisor 正在运行，交由根分区 Windows 内核调度器排程。 |
+| [` Unreadable = 5 `](#api-9753b52becf3a067) | 无法读取：运行态仅限 Windows Build 17134–19045 Hypervisor 运行中但系统事件日志缺失或不可读；配置态表示引导配置读取失败。 |
 
 #### 详细说明
 
@@ -5863,7 +5611,7 @@ public enum HyperVSchedulerType
 Classic = 0
 ```
 
-Classic 传统调度器，由监控程序调度来宾虚拟处理器。
+Classic 经典调度器：Hypervisor 正在运行，按单逻辑处理器独立调度。
 
 <a id="api-a7100dbb7521998f"></a>
 
@@ -5873,7 +5621,27 @@ Classic 传统调度器，由监控程序调度来宾虚拟处理器。
 Core = 1
 ```
 
-Core 核心调度器，按物理核心的 SMT 拓扑协调同一虚拟机的虚拟处理器。
+Core 核心调度器：Hypervisor 正在运行，按物理核心成对协调同核超线程。
+
+<a id="api-c9d556b1b5af4c3e"></a>
+
+##### LaunchFailed（枚举值）
+
+```csharp
+LaunchFailed = 4
+```
+
+启动失败：Hypervisor 未启动，且本次开机发生过启动失败（事件 41）。
+
+<a id="api-c2ced8e4a2ac24a2"></a>
+
+##### NotRunning（枚举值）
+
+```csharp
+NotRunning = 3
+```
+
+未运行：Hypervisor 未启动，且本次开机未发生启动失败。
 
 <a id="api-ecd3aef65bbe1fd4"></a>
 
@@ -5883,17 +5651,17 @@ Core 核心调度器，按物理核心的 SMT 拓扑协调同一虚拟机的虚�
 Root = 2
 ```
 
-Root 根分区调度器，由根分区的 Windows 调度器安排处理器工作。
+Root 根调度器：Hypervisor 正在运行，交由根分区 Windows 内核调度器排程。
 
-<a id="api-df1090429812e0ae"></a>
+<a id="api-9753b52becf3a067"></a>
 
-##### Unknown（枚举值）
+##### Unreadable（枚举值）
 
 ```csharp
-Unknown = 3
+Unreadable = 5
 ```
 
-无法确定调度器类型。
+无法读取：运行态仅限 Windows Build 17134–19045 Hypervisor 运行中但系统事件日志缺失或不可读；配置态表示引导配置读取失败。
 
 <a id="api-0b7bca920fae2662"></a>
 
@@ -6040,141 +5808,6 @@ SmallToLarge = 0
 ```
 
 按小到大顺序填充分布域。
-
-<a id="api-61c57998e1e6b170"></a>
-
-### `LinuxGpuPvBundleInfo` record 类
-
-已校验的 Linux GPU-PV 部署包摘要信息。
-
-| 项目 | 内容 |
-| --- | --- |
-| 类型 | record 类 |
-| 命名空间 | ` ExHyperV.Models ` |
-| 程序集 | `ExHyperV.Core.dll` |
-| 功能归属 | 管理层面 / 虚拟机 / GPU |
-| 源文件 | ` Management/VirtualMachines/Gpu/Deployment/Linux/LinuxGpuPvModels.cs ` |
-
-#### 成员概览
-
-**构造函数**
-
-| 成员 | 说明 |
-| --- | --- |
-| [` public LinuxGpuPvBundleInfo(string FilePath, string FileName, string Version, string Architecture, int KernelCount, long FileSizeBytes) `](#api-d21cb43162334d5a) |  |
-
-**属性**
-
-| 成员 | 说明 |
-| --- | --- |
-| [` public string Architecture { get; init; } `](#api-08d0c2ac81157ca1) | 部署包目标 CPU 架构（x86\_64 或 aarch64）。 |
-| [` public string FileName { get; init; } `](#api-573c6bdc72055a8e) | 部署包文件名。 |
-| [` public string FilePath { get; init; } `](#api-e6938f7304094d0a) | 部署包 ZIP 文件的完整路径。 |
-| [` public long FileSizeBytes { get; init; } `](#api-a15743d5501dd7a0) | 部署包 ZIP 文件大小，单位为字节。 |
-| [` public int KernelCount { get; init; } `](#api-b40170fcd380947e) | 包内包含的预编译 dxgkrnl 模块数量。 |
-| [` public string Version { get; init; } `](#api-5b88cb9dbccf6949) | 部署包声明的发行版本。 |
-
-#### 详细说明
-
-```csharp
-public sealed record LinuxGpuPvBundleInfo(
-    string FilePath,
-    string FileName,
-    string Version,
-    string Architecture,
-    int KernelCount,
-    long FileSizeBytes)
-```
-
-| 参数 | 说明 |
-| --- | --- |
-| `FilePath` | 部署包 ZIP 文件的完整路径。 |
-| `FileName` | 部署包文件名。 |
-| `Version` | 部署包声明的发行版本。 |
-| `Architecture` | 部署包目标 CPU 架构（x86_64 或 aarch64）。 |
-| `KernelCount` | 包内包含的预编译 dxgkrnl 模块数量。 |
-| `FileSizeBytes` | 部署包 ZIP 文件大小，单位为字节。 |
-
-#### 构造函数说明
-
-<a id="api-d21cb43162334d5a"></a>
-
-##### 创建 Linux 部署包摘要（主构造器）
-
-```csharp
-public LinuxGpuPvBundleInfo(string FilePath, string FileName, string Version, string Architecture, int KernelCount, long FileSizeBytes);
-```
-
-| 参数 | 说明 |
-| --- | --- |
-| `FilePath` | 部署包 ZIP 文件的完整路径。 |
-| `FileName` | 部署包文件名。 |
-| `Version` | 部署包声明的发行版本。 |
-| `Architecture` | 部署包目标 CPU 架构（x86_64 或 aarch64）。 |
-| `KernelCount` | 包内包含的预编译 dxgkrnl 模块数量。 |
-| `FileSizeBytes` | 部署包 ZIP 文件大小，单位为字节。 |
-
-#### 属性说明
-
-<a id="api-08d0c2ac81157ca1"></a>
-
-##### 目标架构（record 属性）
-
-```csharp
-public string Architecture { get; init; }
-```
-
-部署包目标 CPU 架构（x86_64 或 aarch64）。
-
-<a id="api-573c6bdc72055a8e"></a>
-
-##### 文件名（record 属性）
-
-```csharp
-public string FileName { get; init; }
-```
-
-部署包文件名。
-
-<a id="api-e6938f7304094d0a"></a>
-
-##### 文件路径（record 属性）
-
-```csharp
-public string FilePath { get; init; }
-```
-
-部署包 ZIP 文件的完整路径。
-
-<a id="api-a15743d5501dd7a0"></a>
-
-##### 文件大小（record 属性）
-
-```csharp
-public long FileSizeBytes { get; init; }
-```
-
-部署包 ZIP 文件大小，单位为字节。
-
-<a id="api-b40170fcd380947e"></a>
-
-##### 预编译内核数量（record 属性）
-
-```csharp
-public int KernelCount { get; init; }
-```
-
-包内包含的预编译 dxgkrnl 模块数量。
-
-<a id="api-5b88cb9dbccf6949"></a>
-
-##### 发行版本（record 属性）
-
-```csharp
-public string Version { get; init; }
-```
-
-部署包声明的发行版本。
 
 <a id="api-331bc806004b3c0a"></a>
 
@@ -6630,9 +6263,12 @@ public override int GetHashCode();
 | [` public string ClassType { get; init; } = string.Empty `](#api-8cf16802c6bcef3c) | Windows 驱动提供的 PnP 设备类别，用于设备类型判断。 |
 | [` public string DisplayClassType { get; init; } = string.Empty `](#api-eb1caba95827d988) | 用于显示的设备类别文本，与 ClassType 保持简洁对应。 |
 | [` public string FriendlyName { get; init; } = string.Empty `](#api-125d55e58d165a64) | PCIe 设备的友好名称。 |
+| [` public IReadOnlyList<PcieHardwareRestriction> HardwareRestrictions { get; init; } = [] `](#api-3162ecfe7371b5bc) | 设备不满足的 Hyper-V PCIe 直通硬性硬件限制集合；为空表示当前已检测项全部通过。 |
 | [` public IReadOnlyList<PcieIncludedDevice> IncludedDevices { get; init; } = [] `](#api-b10abe6db4ed9958) | 宿主机当前在位观测到的主要非 PCI 硬件子设备，已过滤软件节点与外设边界，设备卸除或分配后不可观测时为空。 |
 | [` public string InstanceId { get; init; } = string.Empty `](#api-2996d719dac0c695) | PCIe 设备的 PnP 实例标识，用于核对设备身份。 |
+| [` public bool OnPostPath { get; init; } `](#api-0155dc4e08f35ead) | 显示设备是否位于宿主机主显示输出引导路径（DEVPKEY\_PciDevice\_OnPostPath）。 |
 | [` public string Path { get; init; } = string.Empty `](#api-5777150ec481d057) | DDA 分配使用的 PCIe 位置路径。 |
+| [` public PcieResetQuirk ResetQuirk { get; init; } `](#api-783d901e73f85906) | 设备命中的已知硬件复位缺陷类别，用于选择器非拦截提示。 |
 | [` public string Vendor { get; init; } = string.Empty `](#api-5d9fa510299579b6) | PCIe 设备制造商名称。 |
 
 #### 详细说明
@@ -6702,6 +6338,22 @@ PCIe 设备的友好名称。
 | --- | --- |
 | 详细含义 | PCIe 设备的友好名称。 |
 
+<a id="api-3162ecfe7371b5bc"></a>
+
+##### 硬件限制（属性）
+
+```csharp
+public IReadOnlyList<PcieHardwareRestriction> HardwareRestrictions { get; init; } = [];
+```
+
+设备不满足的 Hyper-V PCIe 直通硬性硬件限制集合；为空表示当前已检测项全部通过。
+
+**字段说明**
+
+| 项目 | 说明 |
+| --- | --- |
+| 详细含义 | 设备不满足的 Hyper-V PCIe 直通硬性硬件限制集合；为空表示当前已检测项全部通过。 |
+
 <a id="api-b10abe6db4ed9958"></a>
 
 ##### 包含设备（属性）
@@ -6734,6 +6386,22 @@ PCIe 设备的 PnP 实例标识，用于核对设备身份。
 | --- | --- |
 | 详细含义 | PCIe 设备的 PnP 实例标识，用于核对设备身份。 |
 
+<a id="api-0155dc4e08f35ead"></a>
+
+##### 主显示输出路径（属性）
+
+```csharp
+public bool OnPostPath { get; init; }
+```
+
+显示设备是否位于宿主机主显示输出引导路径（DEVPKEY_PciDevice_OnPostPath）。
+
+**字段说明**
+
+| 项目 | 说明 |
+| --- | --- |
+| 详细含义 | 显示设备是否位于宿主机主显示输出引导路径。 |
+
 <a id="api-5777150ec481d057"></a>
 
 ##### 路径（属性）
@@ -6750,6 +6418,22 @@ DDA 分配使用的 PCIe 位置路径。操作时与同次查询的 InstanceId �
 | --- | --- |
 | 详细含义 | DDA 分配使用的 PCIe 位置路径。操作时与同次查询的 InstanceId 一起传入，以匹配位置上的设备。 |
 
+<a id="api-783d901e73f85906"></a>
+
+##### 已知硬件复位缺陷（属性）
+
+```csharp
+public PcieResetQuirk ResetQuirk { get; init; }
+```
+
+设备命中的已知硬件复位缺陷类别，用于选择器非拦截提示。
+
+**字段说明**
+
+| 项目 | 说明 |
+| --- | --- |
+| 详细含义 | 设备命中的已知硬件复位缺陷类别。 |
+
 <a id="api-5d9fa510299579b6"></a>
 
 ##### 厂商（属性）
@@ -6765,6 +6449,112 @@ PCIe 设备制造商名称。
 | 项目 | 说明 |
 | --- | --- |
 | 详细含义 | PCIe 设备制造商名称。 |
+
+<a id="api-834ec9516f3d0ca1"></a>
+
+### `PcieHardwareRestriction` 枚举
+
+PCIe 设备无法通过 Hyper-V 硬件直通门禁的硬性限制原因。
+
+| 项目 | 内容 |
+| --- | --- |
+| 类型 | 枚举 |
+| 命名空间 | ` ExHyperV.Models ` |
+| 程序集 | `ExHyperV.Core.dll` |
+| 功能归属 | 管理层面 / 宿主 / PCIe |
+| 源文件 | ` Management/Host/Pcie/PcieDeviceInfo.cs ` |
+
+#### 成员概览
+
+**枚举值**
+
+| 成员 | 说明 |
+| --- | --- |
+| [` HostIovUnsupported = 5 `](#api-97ed83bf47664552) | 宿主机未开启硬件 IOMMU（Intel VT-d / AMD-Vi）。 |
+| [` NoMessageSignaledInterrupt = 4 `](#api-620e47c559d3384a) | 设备仅支持传统线中断（INTx），不支持 MSI 或 MSI-X 消息中断。 |
+| [` NoNativePciExpressControl = 1 `](#api-7a7ea19857069800) | 所属 PCIe 根总线未获得 ACPI 原生控制权。 |
+| [` NotDisableable = 7 `](#api-7796b479a7021ab5) | 宿主机系统不允许停用该设备，不能从宿主机卸下。 |
+| [` NotPciExpress = 3 `](#api-3e7d5a9450a20ac7) | 设备为传统 PCI 或非标准 PCIe 端点，缺少标准 PCIe 能力结构。 |
+| [` PcipDriverMissing = 6 `](#api-25910c2273a3ed44) | 宿主机缺少直通驱动 pcip.sys 或服务注册。 |
+| [` RequiresReservedMemoryRegion = 2 `](#api-9bf3f13e3e791a23) | 设备依赖主板固件划定的保留内存（RMRR）。 |
+
+#### 详细说明
+
+```csharp
+public enum PcieHardwareRestriction
+```
+
+#### 枚举值说明
+
+<a id="api-97ed83bf47664552"></a>
+
+##### HostIovUnsupported（枚举值）
+
+```csharp
+HostIovUnsupported = 5
+```
+
+宿主机未开启硬件 IOMMU（Intel VT-d / AMD-Vi）。
+
+<a id="api-620e47c559d3384a"></a>
+
+##### NoMessageSignaledInterrupt（枚举值）
+
+```csharp
+NoMessageSignaledInterrupt = 4
+```
+
+设备仅支持传统线中断（INTx），不支持 MSI 或 MSI-X 消息中断。
+
+<a id="api-7a7ea19857069800"></a>
+
+##### NoNativePciExpressControl（枚举值）
+
+```csharp
+NoNativePciExpressControl = 1
+```
+
+所属 PCIe 根总线未获得 ACPI 原生控制权。
+
+<a id="api-7796b479a7021ab5"></a>
+
+##### NotDisableable（枚举值）
+
+```csharp
+NotDisableable = 7
+```
+
+宿主机系统不允许停用该设备，不能从宿主机卸下。
+
+<a id="api-3e7d5a9450a20ac7"></a>
+
+##### NotPciExpress（枚举值）
+
+```csharp
+NotPciExpress = 3
+```
+
+设备为传统 PCI 或非标准 PCIe 端点，缺少标准 PCIe 能力结构。
+
+<a id="api-25910c2273a3ed44"></a>
+
+##### PcipDriverMissing（枚举值）
+
+```csharp
+PcipDriverMissing = 6
+```
+
+宿主机缺少直通驱动 pcip.sys 或服务注册。
+
+<a id="api-9bf3f13e3e791a23"></a>
+
+##### RequiresReservedMemoryRegion（枚举值）
+
+```csharp
+RequiresReservedMemoryRegion = 2
+```
+
+设备依赖主板固件划定的保留内存（RMRR）。
 
 <a id="api-0a8f2281664b8d74"></a>
 
@@ -6829,6 +6619,68 @@ public string Name { get; init; } = string.Empty;
 | 项目 | 说明 |
 | --- | --- |
 | 详细含义 | 子设备的显示名称。 |
+
+<a id="api-d096451d33b48a57"></a>
+
+### `PcieResetQuirk` 枚举
+
+PCIe 设备的已知硬件复位缺陷类别，仅用于非拦截提示。
+
+| 项目 | 内容 |
+| --- | --- |
+| 类型 | 枚举 |
+| 命名空间 | ` ExHyperV.Models ` |
+| 程序集 | `ExHyperV.Core.dll` |
+| 功能归属 | 管理层面 / 宿主 / PCIe |
+| 源文件 | ` Management/Host/Pcie/PcieDeviceInfo.cs ` |
+
+#### 成员概览
+
+**枚举值**
+
+| 成员 | 说明 |
+| --- | --- |
+| [` AmdResetBug = 1 `](#api-cdb7ffe16dcab3ce) | AMD Polaris / Vega / Navi 1x 已知 Reset Bug。 |
+| [` BrokenReset = 2 `](#api-a085faea0fcb4a62) | 已知假 FLR 或 SBR 后掉线缺陷。 |
+| [` None = 0 `](#api-cc2f752c146b51b0) | 无已知硬件复位缺陷。 |
+
+#### 详细说明
+
+```csharp
+public enum PcieResetQuirk
+```
+
+#### 枚举值说明
+
+<a id="api-cdb7ffe16dcab3ce"></a>
+
+##### AmdResetBug（枚举值）
+
+```csharp
+AmdResetBug = 1
+```
+
+AMD Polaris / Vega / Navi 1x 已知 Reset Bug。
+
+<a id="api-a085faea0fcb4a62"></a>
+
+##### BrokenReset（枚举值）
+
+```csharp
+BrokenReset = 2
+```
+
+已知假 FLR 或 SBR 后掉线缺陷。
+
+<a id="api-cc2f752c146b51b0"></a>
+
+##### None（枚举值）
+
+```csharp
+None = 0
+```
+
+无已知硬件复位缺陷。
 
 <a id="api-9943890d17e165f0"></a>
 
@@ -11599,6 +11451,7 @@ Hyper-V 配置版本字符串，未填充时为 0.0。
 | [` public bool? EnableGpaPinning { get; set; } `](#api-18088a3375d5a0fc) | 实验性。 |
 | [` public bool? EnableHotHint { get; set; } `](#api-d4750de9d4893c87) | 实验性。 |
 | [` public bool? EnablePrivateCompressionStore { get; set; } `](#api-01c5aefe50932ed4) | 实验性。 |
+| [` public bool HasAssignedDeviceOrGpu { get; } `](#api-0d2796bd60e3ce95) | 虚拟机当前是否已分配 PCIe 直通设备或 GPU 分区；为 true 且启用动态内存时，最小内存须等于启动内存。 |
 | [` public ulong? MaxMemoryBlocksPerNumaNode { get; set; } `](#api-5bad0bbc763db8ab) | 实验性。 |
 | [` public long Maximum { get; set; } `](#api-c4e18b2e657d1418) | 动态内存最大值，单位为 MiB。 |
 | [` public byte? MemoryAccessTrackingPolicy { get; set; } `](#api-296adc74f1e302b9) | 实验性。 |
@@ -11837,6 +11690,16 @@ public bool? EnablePrivateCompressionStore { get; set; }
 | 适用条件 | 实验性。使用条件见 `ExHyperV.Services.VmMemoryFields.EnablePrivateCompressionStore`。 |
 | 缺测与错误 | 读取为 null 表示未取得；写入 null 保留原值。 |
 | 修改对应 | 读写，输入：newSettings.EnablePrivateCompressionStore，提交方式：明确选择字段。将 nameof(VmMemorySettings.EnablePrivateCompressionStore) 加入 changedProperties。具体规范化和必要联动见 `ExHyperV.Services.VmMemoryFields.EnablePrivateCompressionStore`。 |
+
+<a id="api-0d2796bd60e3ce95"></a>
+
+##### 已分配直通设备或 GPU 分区（属性）
+
+```csharp
+public bool HasAssignedDeviceOrGpu { get; }
+```
+
+虚拟机当前是否已分配 PCIe 直通设备或 GPU 分区；为 true 且启用动态内存时，最小内存须等于启动内存。
 
 <a id="api-5bad0bbc763db8ab"></a>
 
@@ -20760,7 +20623,7 @@ PCIe 存储控制器名下的物理磁盘，用于直通前确认能否脱机。
 | 命名空间 | ` ExHyperV.Services ` |
 | 程序集 | `ExHyperV.Core.dll` |
 | 功能归属 | 管理层面 / 宿主 / PCIe |
-| 源文件 | ` Management/Host/Pcie/HostPcieService.cs ` |
+| 源文件 | ` Management/Host/Pcie/PcieControllerDiskOperation.cs ` |
 
 #### 成员概览
 
@@ -20775,6 +20638,7 @@ PCIe 存储控制器名下的物理磁盘，用于直通前确认能否脱机。
 | 成员 | 说明 |
 | --- | --- |
 | [` public string FriendlyName { get; init; } `](#api-f4bc8369699b3649) | 磁盘显示名称。 |
+| [` public bool HasSpecialFiles { get; init; } `](#api-0a8e610a75934b32) | 是否承载宿主机分页文件、休眠文件或崩溃转储文件。 |
 | [` public bool IsBoot { get; init; } `](#api-c3d81943ccee9f57) | 是否为启动磁盘。 |
 | [` public bool IsOffline { get; init; } `](#api-0bdc6ac27aff2f3c) | 是否已经脱机。 |
 | [` public bool IsSystem { get; init; } `](#api-3fb60c52a213641b) | 是否包含系统分区。 |
@@ -20823,6 +20687,16 @@ public string FriendlyName { get; init; }
 ```
 
 磁盘显示名称。
+
+<a id="api-0a8e610a75934b32"></a>
+
+##### 系统特殊文件标记（属性）
+
+```csharp
+public bool HasSpecialFiles { get; init; }
+```
+
+是否承载宿主机分页文件、休眠文件或崩溃转储文件。
 
 <a id="api-c3d81943ccee9f57"></a>
 
@@ -21559,7 +21433,7 @@ VmStopped = 2
 | 命名空间 | ` ExHyperV.Services ` |
 | 程序集 | `ExHyperV.Core.dll` |
 | 功能归属 | 管理层面 / 虚拟机 / GPU |
-| 源文件 | ` Management/VirtualMachines/Gpu/Deployment/GpuDeploymentSession.Linux.cs ` |
+| 源文件 | ` Management/VirtualMachines/Gpu/Deployment/GpuDeploymentSession.cs ` |
 
 #### 成员概览
 
@@ -21741,11 +21615,11 @@ public async Task<GpuDeploymentSnapshot> SubmitDecisionAsync(GpuDeploymentDecisi
 
 返回：执行至下一次等待或结束后的状态。
 
-调用约定：选择非加密 Windows 分区后会直接执行离线驱动写入，选择 Linux 分区后会进入运行库包选择并合成挂载 UDF ISO，确认 PowerOff 会直接 TurnOff，提交 SkipDriver 会跳过驱动安装。
+调用约定：选择非加密 Windows 分区后会直接执行离线驱动写入，确认 PowerOff 会直接 TurnOff，提交 SkipDriver 会跳过驱动安装。
 
 - 异常 `ArgumentNullException`：decision 为 null。
 - 异常 `InvalidOperationException`：没有待确认事项，或请求 ID、输入种类与当前事项不匹配。
-- 异常 `ArgumentException`：分区不在当前列表、分区不受支持（非 Windows/Linux 系统分区）或已开启 BitLocker，或 Linux 本地包路径无效。
+- 异常 `ArgumentException`：分区不在当前列表、分区不受支持（非 Windows 系统分区）或已开启 BitLocker。
 
 <a id="api-300d874d3462e4b3"></a>
 
@@ -23844,7 +23718,12 @@ public string RawName { get; init; }
 | [` public static ApiResponse<bool> GetAssignmentRestrictionsRelaxed() `](#api-f98b9400716fd8af) | 读取宿主是否已放宽 GPU 分配限制。 |
 | [` public static async Task<ApiResponse<IReadOnlyList<HostGpuInfo>>> GetHostGpusAsync() `](#api-e3d65bd68b3e9065) | 读取当前在位的 PCI/ACPI 显示适配器，并关联 Hyper-V 可分区资源。 |
 | [` public static bool IsGpuPartitioningVersionSupported(int? buildNumber = null) `](#api-9d62ac5622edf619) | 按应用规则检查 Windows 构建号是否达到 GPU 分区功能的版本门槛。 |
+| [` public static ApiResponse<bool> IsHardwareGpuSchedulingEnabled() `](#api-cab116fa238b5505) | 读取宿主机硬件加速 GPU 计划（HAGS）的启用配置。 |
+| [` public static bool IsHardwareGpuSchedulingSupported(int? buildNumber = null) `](#api-4c1bbfc65cbdc37d) | 判断宿主机硬件加速 GPU 计划（HAGS）开关是否满足 Windows build ≥ 19041 的版本条件。 |
+| [` public static ApiResponse<bool> IsMultiPlaneOverlayEnabled() `](#api-3d2ccfe035f06e9f) | 读取宿主机多平面叠加（MPO）的启用配置。 |
 | [` public static ApiResponse SetAssignmentRestrictionsRelaxed(bool relaxed) `](#api-b627bf14aaea7eda) | 设置是否放宽宿主 GPU 分配限制。 |
+| [` public static ApiResponse SetHardwareGpuSchedulingEnabled(bool enabled) `](#api-244bf0c4b6347bc7) | 设置宿主机硬件加速 GPU 计划（HAGS）开关，供重启宿主机后生效。 |
+| [` public static ApiResponse SetMultiPlaneOverlayEnabled(bool enabled) `](#api-f4e0fd08fc2cd071) | 设置宿主机多平面叠加（MPO）开关，供重启宿主机后生效。 |
 
 #### 详细说明
 
@@ -23902,6 +23781,58 @@ public static bool IsGpuPartitioningVersionSupported(int? buildNumber = null);
 
 返回：构建号至少为 17134 时为 true。
 
+<a id="api-cab116fa238b5505"></a>
+
+##### 读取硬件加速 GPU 计划状态（方法）
+
+```csharp
+public static ApiResponse<bool> IsHardwareGpuSchedulingEnabled();
+```
+
+功能归属：管理层面 / 宿主 / GPU。
+
+读取宿主机硬件加速 GPU 计划（HAGS）的启用配置。
+
+返回：成功时 HwSchMode 为 DWORD 2 返回 true，不存在或其他值返回 false；读取异常返回失败。
+
+调用约定：修改此开关要求 Windows build ≥ 19041，通过 `HostGpuService.SetHardwareGpuSchedulingEnabled(bool)` 提交并于重启宿主机后生效。
+
+<a id="api-4c1bbfc65cbdc37d"></a>
+
+##### 检查硬件加速 GPU 计划版本条件（方法）
+
+```csharp
+public static bool IsHardwareGpuSchedulingSupported(int? buildNumber = null);
+```
+
+功能归属：管理层面 / 宿主 / GPU。
+
+判断宿主机硬件加速 GPU 计划（HAGS）开关是否满足 Windows build ≥ 19041 的版本条件。
+
+| 参数 | 说明 |
+| --- | --- |
+| `buildNumber` | 待判断的 Windows 构建号；null 使用当前系统构建号。 |
+
+返回：构建号至少为 19041 时为 true。
+
+调用约定：此结果只检查构建号；物理 GPU 驱动是否支持硬件调度由 Windows 决定。
+
+<a id="api-3d2ccfe035f06e9f"></a>
+
+##### 读取多平面叠加状态（方法）
+
+```csharp
+public static ApiResponse<bool> IsMultiPlaneOverlayEnabled();
+```
+
+功能归属：管理层面 / 宿主 / GPU。
+
+读取宿主机多平面叠加（MPO）的启用配置。
+
+返回：成功时 OverlayTestMode 为 DWORD 5 返回 false，缺失或其他值返回 true；读取异常返回失败。
+
+调用约定：通过 `HostGpuService.SetMultiPlaneOverlayEnabled(bool)` 修改配置，重启宿主机后生效。
+
 <a id="api-b627bf14aaea7eda"></a>
 
 ##### 设置 GPU 分配限制（方法）
@@ -23921,6 +23852,132 @@ public static ApiResponse SetAssignmentRestrictionsRelaxed(bool relaxed);
 返回：两个策略值均完成修改时成功；否则返回失败原因。
 
 调用约定：写入或删除可能部分完成；第二个值失败时不撤销第一个值。false 表示恢复默认，不恢复此前自定义的值。通过 `HostGpuService.GetAssignmentRestrictionsRelaxed` 读取是否已放宽限制。
+
+<a id="api-244bf0c4b6347bc7"></a>
+
+##### 设置硬件加速 GPU 计划状态（方法）
+
+```csharp
+public static ApiResponse SetHardwareGpuSchedulingEnabled(bool enabled);
+```
+
+功能归属：管理层面 / 宿主 / GPU。
+
+设置宿主机硬件加速 GPU 计划（HAGS）开关，供重启宿主机后生效。
+
+| 参数 | 说明 |
+| --- | --- |
+| `enabled` | true 写入 HwSchMode = 2 启用硬件调度；false 写入 HwSchMode = 1 关闭硬件调度。 |
+
+返回：配置写入结果；修改后需重启宿主机生效。
+
+调用约定：可用条件为 Windows build ≥ 19041；Core 在访问注册表前执行检查。不满足时抛出 PlatformNotSupportedException；注册表操作失败通过响应返回。关闭后退回软件调度，可降低 GPU 分区虚拟机关机或重置时触发调度死锁的风险，但无法彻底消除内核锁序缺陷，重启宿主机后生效。
+
+- 异常 `PlatformNotSupportedException`：当前系统构建号不满足硬件加速 GPU 计划的版本门槛。
+
+<a id="api-f4e0fd08fc2cd071"></a>
+
+##### 设置多平面叠加状态（方法）
+
+```csharp
+public static ApiResponse SetMultiPlaneOverlayEnabled(bool enabled);
+```
+
+功能归属：管理层面 / 宿主 / GPU。
+
+设置宿主机多平面叠加（MPO）开关，供重启宿主机后生效。
+
+| 参数 | 说明 |
+| --- | --- |
+| `enabled` | true 删除 OverlayTestMode 覆盖值以恢复系统默认启用；false 写入 DWORD 5 以关闭多平面叠加。 |
+
+返回：配置写入结果；修改后需重启宿主机生效。
+
+调用约定：这是宿主机全局显示配置。关闭后可规避与宿主机显示器共用同一张 GPU 分区时的桌面冻结问题，重启宿主机后生效。
+
+<a id="api-5b2136bfbdf74d50"></a>
+
+### `HostIovState` 枚举
+
+宿主机 IOV 启动配置，不代表硬件支持或本次启动已生效。
+
+| 项目 | 内容 |
+| --- | --- |
+| 类型 | 枚举 |
+| 命名空间 | ` ExHyperV.Services ` |
+| 程序集 | `ExHyperV.Core.dll` |
+| 功能归属 | 管理层面 / 宿主 / 系统产品类型 |
+| 源文件 | ` Management/Host/ProductType/HostProductTypeService.Iov.cs ` |
+
+#### 成员概览
+
+**枚举值**
+
+| 成员 | 说明 |
+| --- | --- |
+| [` Disabled = 4 `](#api-12ace54cb98b9eb3) | 未开启。 |
+| [` EnabledViaBcd = 3 `](#api-13237aa7869c3aed) | 已通过启动项开启。 |
+| [` EnabledViaRegistry = 2 `](#api-9b8389246c281cff) | 已通过注册表开启。 |
+| [` NativeServer = 1 `](#api-9ecf1e732e363e80) | 服务器系统原生支持。 |
+| [` Unsupported = 0 `](#api-20b752bc7b94c3a6) | 当前平台不支持。 |
+
+#### 详细说明
+
+```csharp
+public enum HostIovState
+```
+
+#### 枚举值说明
+
+<a id="api-12ace54cb98b9eb3"></a>
+
+##### 未开启（枚举值）
+
+```csharp
+Disabled = 4
+```
+
+未开启。
+
+<a id="api-13237aa7869c3aed"></a>
+
+##### 通过启动项开启（枚举值）
+
+```csharp
+EnabledViaBcd = 3
+```
+
+已通过启动项开启。
+
+<a id="api-9b8389246c281cff"></a>
+
+##### 通过注册表开启（枚举值）
+
+```csharp
+EnabledViaRegistry = 2
+```
+
+已通过注册表开启。
+
+<a id="api-9ecf1e732e363e80"></a>
+
+##### 原生服务器（枚举值）
+
+```csharp
+NativeServer = 1
+```
+
+服务器系统原生支持。
+
+<a id="api-20b752bc7b94c3a6"></a>
+
+##### 系统不支持（枚举值）
+
+```csharp
+Unsupported = 0
+```
+
+当前平台不支持。
 
 <a id="api-90a99e60c4861486"></a>
 
@@ -24657,7 +24714,7 @@ public string TargetType { get; init; }
 | 命名空间 | ` ExHyperV.Services ` |
 | 程序集 | `ExHyperV.Core.dll` |
 | 功能归属 | 管理层面 / 宿主 / 系统产品类型 |
-| 源文件 | ` Management/Host/ProductType/HostProductTypeService.cs ` |
+| 源文件 | ` Management/Host/ProductType/HostProductTypeService.Iov.cs ` |
 
 #### 成员概览
 
@@ -24667,13 +24724,18 @@ public string TargetType { get; init; }
 | --- | --- |
 | [` public static HostProductTypeSwitchResult ApplySwitch(bool toServer) `](#api-b6b86ecb2adae1f9) | 准备并提交实验性 SYSTEM hive 产品类型替换，不重启宿主。 |
 | [` public static bool CanApplySwitch(HostProductTypePendingSwitch? pending) `](#api-6a0f2cd3f00229e6) | 仅根据已经成功读取的挂起信息判断是否允许尝试提交；执行仍会重新检查并获取跨进程锁。 |
+| [` public static ApiResponse<HostIovState> GetIovState() `](#api-e586a02ba3c1b275) | 读取宿主机 IOV 启动配置，不检查硬件能力。 |
 | [` public static ApiResponse<HostProductTypePendingSwitch> GetPendingSwitch() `](#api-46651c2ef821b281) | 读取此前提交的挂起标记，并检查遗留恢复文件是否仍被占用。 |
+| [` public static bool IsGenuineServerSystem() `](#api-a0f58da8c14de8b6) | 判断宿主是否为原生 Windows Server（排除企业多会话客户端 ServerRdsh）。 |
+| [` public static bool IsServerSwitchApplicable() `](#api-9558e4e3d4ec4935) | 判断当前 SKU 是否适用系统服务器标识切换（WinNT 与 ServerNT 互切）。 |
 | [` public static bool IsServerSystem() `](#api-dc41fee6c57a4513) | 读取宿主是否属于服务器产品类型。 |
+| [` public static string ReadEditionId() `](#api-f560ef53d7f0d9b8) | 读取宿主真实系统版本标识（EditionID），不受 ProductType 切换影响。 |
+| [` public static ApiResponse SetIovEnabled(bool enabled) `](#api-30bcd3a21c45d21d) | 设置宿主机 IOV 启动配置，重启后生效。 |
 
 #### 详细说明
 
 ```csharp
-public static class HostProductTypeService
+public static partial class HostProductTypeService
 ```
 
 调用约定：此功能为实验性 Windows 产品类型修改，需要管理员及备份、还原特权。每次使用独立工作目录，恢复材料保存在当前用户的 LocalApplicationData/ExHyperV/Recovery 下。挂起替换所用文件需保留到重启完成并核对结果；同一宿主禁止并行提交。
@@ -24718,6 +24780,20 @@ public static bool CanApplySwitch(HostProductTypePendingSwitch? pending);
 
 返回：不存在挂起线索时为 true；查询失败时不应调用此判断。
 
+<a id="api-e586a02ba3c1b275"></a>
+
+##### 读取 IOV 配置状态（方法）
+
+```csharp
+public static ApiResponse<HostIovState> GetIovState();
+```
+
+功能归属：管理层面 / 宿主 / 系统产品类型。
+
+读取宿主机 IOV 启动配置，不检查硬件能力。
+
+返回：配置来源或平台状态，读取失败时返回错误。
+
 <a id="api-46651c2ef821b281"></a>
 
 ##### 待处理切换（方法）
@@ -24732,6 +24808,36 @@ public static ApiResponse<HostProductTypePendingSwitch> GetPendingSwitch();
 
 返回：成功空结果表示未发现挂起线索；有数据时需检查 IsConfirmed。读取错误单独返回失败。
 
+<a id="api-a0f58da8c14de8b6"></a>
+
+##### 是否为原生服务器系统（方法）
+
+```csharp
+public static bool IsGenuineServerSystem();
+```
+
+功能归属：管理层面 / 宿主 / 系统产品类型。
+
+判断宿主是否为原生 Windows Server（排除企业多会话客户端 ServerRdsh）。
+
+返回：真实 EditionID 属于原生 Windows Server 时返回 true，否则返回 false。
+
+<a id="api-9558e4e3d4ec4935"></a>
+
+##### 是否适用产品类型切换（方法）
+
+```csharp
+public static bool IsServerSwitchApplicable();
+```
+
+功能归属：管理层面 / 宿主 / 系统产品类型。
+
+判断当前 SKU 是否适用系统服务器标识切换（WinNT 与 ServerNT 互切）。
+
+返回：适用于含 Hyper-V 的衍生客户端版时返回 true；原生 Windows Server（排除 ServerRdsh）、家庭版（Core*）、标准专业版与标准企业版返回 false。
+
+调用约定：判定依据真实 EditionID 而非 ProductType，确保已切换为 ServerNT 的客户端版仍可切回 WinNT。
+
 <a id="api-dc41fee6c57a4513"></a>
 
 ##### 是否为服务器类型（方法）
@@ -24745,6 +24851,38 @@ public static bool IsServerSystem();
 读取宿主是否属于服务器产品类型。
 
 返回：ProductType 为非 WinNT 值时返回 true；工作站、未取得或读取失败时返回 false。
+
+<a id="api-f560ef53d7f0d9b8"></a>
+
+##### 读取系统版本标识（方法）
+
+```csharp
+public static string ReadEditionId();
+```
+
+功能归属：管理层面 / 宿主 / 系统产品类型。
+
+读取宿主真实系统版本标识（EditionID），不受 ProductType 切换影响。
+
+返回：64 位注册表中的 EditionID；无法读取时返回空字符串。
+
+<a id="api-30bcd3a21c45d21d"></a>
+
+##### 设置 IOV 启动配置（方法）
+
+```csharp
+public static ApiResponse SetIovEnabled(bool enabled);
+```
+
+功能归属：管理层面 / 宿主 / 系统产品类型。
+
+设置宿主机 IOV 启动配置，重启后生效。不会修改系统产品类型或自动重启。
+
+| 参数 | 说明 |
+| --- | --- |
+| `enabled` | 开启时按平台写入注册表或当前启动项，关闭时删除两处配置。 |
+
+返回：回读校验结果。服务器系统不写入，清理不完整时返回失败。
 
 <a id="api-9f55bd406a2d2ac3"></a>
 
@@ -26602,7 +26740,7 @@ public static async Task<ApiResponse> SetNumaSpanningEnabledAsync(bool enabled);
 
 ### `HyperVSchedulerService` 类
 
-分别读取宿主当前运行的调度器和引导配置，并设置后续启动的调度器选择。
+分别读取宿主当前运行的调度器实际状态和引导配置，并设置后续启动的调度器选择。
 
 | 项目 | 内容 |
 | --- | --- |
@@ -26619,7 +26757,7 @@ public static async Task<ApiResponse> SetNumaSpanningEnabledAsync(bool enabled);
 | 成员 | 说明 |
 | --- | --- |
 | [` public static HyperVSchedulerType GetConfiguredSchedulerType() `](#api-bb62581e3974b990) | 读取下次启动采用的调度器配置。 |
-| [` public static HyperVSchedulerType GetSchedulerType() `](#api-e4d7f01e1b9f7594) | 读取宿主当前运行的 Hyper-V 调度器。 |
+| [` public static HyperVSchedulerType GetSchedulerType() `](#api-e4d7f01e1b9f7594) | 读取宿主当前运行的 Hyper-V 调度器实际状态。 |
 | [` public static Task<ApiResponse> SetSchedulerTypeAsync(HyperVSchedulerType type) `](#api-adc24aad5fb31ddb) | 写入宿主引导配置中的 Hyper-V 调度器选择。 |
 
 #### 详细说明
@@ -26642,9 +26780,9 @@ public static HyperVSchedulerType GetConfiguredSchedulerType();
 
 读取下次启动采用的调度器配置。
 
-返回：明确配置或按当前系统推定的启动调度器；无法确定时为 Unknown。
+返回：明确配置或按当前系统推定的启动调度器；读取失败时为 Unreadable。
 
-调用约定：读取当前启动项的 BCD 配置；未配置时按当前系统产品类型和构建号确定默认值，无法确定时返回 Unknown。此配置可能与正在运行的调度器不同。
+调用约定：读取当前启动项的 BCD 配置；未配置时按当前系统产品类型和构建号确定默认值，读取失败时返回 Unreadable。此配置可能与正在运行的调度器不同。
 
 <a id="api-e4d7f01e1b9f7594"></a>
 
@@ -26656,11 +26794,11 @@ public static HyperVSchedulerType GetSchedulerType();
 
 功能归属：管理层面 / 宿主 / 调度器。
 
-读取宿主当前运行的 Hyper-V 调度器。
+读取宿主当前运行的 Hyper-V 调度器实际状态。
 
-返回：当前识别出的调度器；未运行或无法确定时为 Unknown。
+返回：6 种确定状态之一：Classic、Core、Root、NotRunning、LaunchFailed 或 Unreadable。
 
-调用约定：优先查询内核运行信息，无法识别时读取本次启动的事件日志。内核调度器字段未文档化；两种来源均无法确认时返回 Unknown。下次启动配置见 GetConfiguredSchedulerType。
+调用约定：Build ≥ 20348 优先通过内核实时查询读取，结合本次开机启动失败事件区分 NotRunning 与 LaunchFailed；Build ≤ 19045 经本次开机系统事件日志与根分区检测判定，其中 Build ≤ 16299 运行中恒为 Classic，仅 Build 17134–19045 在 Hypervisor 运行且日志缺失时返回 Unreadable。
 
 <a id="api-adc24aad5fb31ddb"></a>
 
@@ -26678,7 +26816,7 @@ public static Task<ApiResponse> SetSchedulerTypeAsync(HyperVSchedulerType type);
 | --- | --- |
 | `type` | 要写入的调度器模式。 |
 
-返回：引导配置写入及读回结果；Unknown 或未定义的枚举值不会提交。失败信息区分写入失败、结果未知和写入成功后读回失败。
+返回：引导配置写入及读回结果；非 Classic / Core / Root 值不会提交。失败信息区分写入失败、结果未知和写入成功后读回失败。
 
 调用约定：通过 BCD WMI Provider 写入并回读，需要管理员及备份、还原特权。宿主重启后生效。
 
@@ -28963,6 +29101,7 @@ PCIe 分配流程当前执行或确认步骤。
 | [` Cancelled = 5 `](#api-a19696e52bc45ae1) | 用户取消了需要确认的操作。 |
 | [` Completed = 4 `](#api-07b6e90bf39b5db5) | 主分配流程完成。 |
 | [` ConfirmCompanions = 3 `](#api-e3ffdd4c3ff2ad1d) | 等待选择是否连同同卡伴随设备一起分配。 |
+| [` ConfirmInputDevices = 8 `](#api-1cd5e2a4a3ca4d62) | 等待确认是否直通下挂着输入设备的控制器。 |
 | [` ConfirmLastGpu = 1 `](#api-882b471bf27e70d5) | 等待确认是否移出宿主最后一块 GPU。 |
 | [` ConfirmMmio = 7 `](#api-bfcf096559b00e95) | 等待确认关闭目标虚拟机、按需启停探测并修改 MMIO 配置。 |
 | [` ConfirmOfflineDisks = 2 `](#api-33965c43de094e4a) | 等待确认将控制器关联的数据盘脱机。 |
@@ -29006,6 +29145,16 @@ ConfirmCompanions = 3
 ```
 
 等待选择是否连同同卡伴随设备一起分配。
+
+<a id="api-1cd5e2a4a3ca4d62"></a>
+
+##### ConfirmInputDevices（枚举值）
+
+```csharp
+ConfirmInputDevices = 8
+```
+
+等待确认是否直通下挂着输入设备的控制器。
 
 <a id="api-882b471bf27e70d5"></a>
 
@@ -34279,7 +34428,7 @@ public StaleGpuPartition SelectCandidate(string candidateId);
 | 命名空间 | ` ExHyperV.Services ` |
 | 程序集 | `ExHyperV.Core.dll` |
 | 功能归属 | 管理层面 / 虚拟机 / GPU，管理层面 / 工具 / 磁盘分区解析 |
-| 源文件 | ` Management/VirtualMachines/Gpu/Assignment/VmGpuService.GpuQuota.cs ` |
+| 源文件 | ` Management/VirtualMachines/Gpu/Assignment/VmGpuService.GpuCounters.cs ` |
 
 #### 成员概览
 
@@ -34294,7 +34443,6 @@ public StaleGpuPartition SelectCandidate(string candidateId);
 | 成员 | 说明 |
 | --- | --- |
 | [` public static VmModificationCondition GetPartitionModificationCondition(VmState state) `](#api-00b0ebcd983dc900) | 评估为虚拟机分配或移除 GPU 分区的修改条件。 |
-| [` public static async Task<ApiResponse<LinuxGpuPvBundleInfo>> InspectLinuxGpuPvBundleAsync(string bundlePath, CancellationToken cancellationToken = default) `](#api-e44289dd0bda4893) | 检查并校验本地 Linux GPU-PV 部署包压缩文件（.zip）。 |
 
 **方法**
 
@@ -34351,25 +34499,6 @@ public static VmModificationCondition GetPartitionModificationCondition(VmState 
 | `state` | 查询得到的虚拟机电源状态。 |
 
 返回：虚拟机处于关机或运行状态时允许分配或移除 GPU 分区，否则返回原因及需要的电源状态。
-
-<a id="api-e44289dd0bda4893"></a>
-
-##### 校验 Linux 部署包（方法）
-
-```csharp
-public static async Task<ApiResponse<LinuxGpuPvBundleInfo>> InspectLinuxGpuPvBundleAsync(string bundlePath, CancellationToken cancellationToken = default);
-```
-
-功能归属：管理层面 / 虚拟机 / GPU。
-
-检查并校验本地 Linux GPU-PV 部署包压缩文件（.zip）。
-
-| 参数 | 说明 |
-| --- | --- |
-| `bundlePath` | 本地 .zip 部署包文件路径。 |
-| `cancellationToken` | 取消令牌。 |
-
-返回：包含版本、架构、预编译内核数量和文件大小的校验结果。
 
 #### 方法说明
 
@@ -37927,7 +38056,7 @@ public static readonly VmQueryField<ulong> LowSizeMiB;
 
 | 成员 | 说明 |
 | --- | --- |
-| [` public static async Task<ApiResponse<MmioCheckResultType>> CheckMmioSpaceAsync(Guid vmId) `](#api-022f3c81cef9991f) | 比较指定虚拟机当前高 MMIO 空间与主机分配要求。 |
+| [` public static Task<ApiResponse<MmioCheckResultType>> CheckMmioSpaceAsync(Guid vmId) `](#api-022f3c81cef9991f) | 比较指定虚拟机当前高 MMIO 空间与主机分配要求。 |
 | [` public static async Task<ApiResponse> ConfigureMmioAsync(Guid vmId) `](#api-70b0d58283e2e77e) | 复用主机已保存的 MMIO 上限；无结果时通过目标虚拟机逐档启停探测，再写入 MMIO 方案。 |
 | [` public static VmModificationCondition GetModificationCondition(VmState state) `](#api-35766114f3e30787) | 评估 MMIO 配置的修改条件。 |
 | [` public static async Task<ApiResponse<VmMmioSettings>> GetSettingsAsync(Guid vmId) `](#api-2268d2c49ebc6f49) | 读取虚拟机 MMIO 基址和间隙大小，单位为 MiB。 |
@@ -37949,7 +38078,7 @@ public static partial class VmMmioService
 ##### MMIO 空间检查（方法）
 
 ```csharp
-public static async Task<ApiResponse<MmioCheckResultType>> CheckMmioSpaceAsync(Guid vmId);
+public static Task<ApiResponse<MmioCheckResultType>> CheckMmioSpaceAsync(Guid vmId);
 ```
 
 功能归属：管理层面 / 虚拟机 / MMIO。
@@ -40753,7 +40882,7 @@ public static Task<ApiResponse> ExecuteControlActionAsync(Guid vmId, VmPowerActi
 
 返回：参数校验或电源请求的结果；亲和性恢复在启动后由后台继续执行。
 
-调用约定：Stop 和 Restart 返回来宾请求结果。TurnOff 优先请求下电；超时、受阻或未能在预期时间内关机时，在核验目标虚拟机工作进程身份后直接终止工作进程完成断电。
+调用约定：Stop 和 Restart 返回来宾请求结果。TurnOff 必要时会终止目标虚拟机工作进程。Save 遇到 GPU-PV 限制时自动热摘除并在 .vmcx 中记录分区与配额，后续 Start、TurnOff 或 Restart 成功后自动热挂回。
 
 <a id="api-fcc28063736ec953"></a>
 
@@ -45561,7 +45690,7 @@ public static readonly VmQueryField<bool> AllowFullScsiCommandSet;
 | 命名空间 | ` ExHyperV.Services ` |
 | 程序集 | `ExHyperV.Core.dll` |
 | 功能归属 | 管理层面 / 虚拟机 / 存储 |
-| 源文件 | ` Management/VirtualMachines/Storage/VmStorageService.Inspection.cs ` |
+| 源文件 | ` Management/VirtualMachines/Storage/VmStorageService.Differencing.cs ` |
 
 #### 成员概览
 
@@ -45574,6 +45703,7 @@ public static readonly VmQueryField<bool> AllowFullScsiCommandSet;
 | [` public static async Task<ApiResponse> CompactDiskAsync(Guid vmId, VmStorageAttachment drive) `](#api-10e921871a468a3f) | 压缩指定虚拟机挂接的虚拟硬盘文件。 |
 | [` public static async Task<ApiResponse> CompactDiskAsync(string vhdPath) `](#api-ad2ff3fe6a3fba22) | 请求以两阶段深度压缩（只读挂载感知文件系统 + 脱机全零扫描）回收虚拟磁盘文件占用的物理空间。 |
 | [` public static Task<ApiResponse> ConvertVirtualDiskTypeAsync(Guid vmId, VmStorageAttachment drive, string targetVhdType) `](#api-ee7ff3bfa422602f) | 转换到同目录的新文件并切换原槽位。 |
+| [` public static async Task<ApiResponse> CreateDifferencingDiskAsync(string childPath, string parentPath, CancellationToken cancellationToken = default) `](#api-45195eb87e60cd59) | 以现有 VHDX 为只读父盘创建新的差异磁盘，不挂接到虚拟机。 |
 | [` public static Task<ApiResponse> DeleteAttachedMediaFileAsync(Guid vmId, VmStorageAttachment drive) `](#api-80b90a88faefac5a) | 先移除已核实的挂接，再按文件身份删除介质。 |
 | [` public static async Task<ApiResponse<VmStorageSlot>> DetachPhysicalDiskAsync(Guid vmId, HostDiskInfo disk) `](#api-3baa807ff7202cde) | 按物理磁盘查询结果核对身份，并从指定虚拟机移除其直通挂接。 |
 | [` public static Task<ApiResponse> ExportDifferencingDiskAsync(Guid vmId, VmStorageAttachment drive, string destinationPath, IProgress<(int StepIndex, int Percent, string Message)>? progress = null) `](#api-a168f4535ba8296b) | 将验证后的整条差异链导出为独立动态磁盘。 |
@@ -45710,6 +45840,28 @@ public static Task<ApiResponse> ConvertVirtualDiskTypeAsync(Guid vmId, VmStorage
 | `targetVhdType` | 目标分配类型，取 Fixed 或 Dynamic。 |
 
 返回：转换并恢复挂接后的结果。
+
+<a id="api-45195eb87e60cd59"></a>
+
+##### 创建独立差异磁盘（方法）
+
+```csharp
+public static async Task<ApiResponse> CreateDifferencingDiskAsync(string childPath, string parentPath, CancellationToken cancellationToken = default);
+```
+
+功能归属：管理层面 / 虚拟机 / 存储。
+
+以现有 VHDX 为只读父盘创建新的差异磁盘，不挂接到虚拟机。
+
+| 参数 | 说明 |
+| --- | --- |
+| `childPath` | 新磁盘的绝对路径，扩展名为 .vhdx，文件不得已存在。 |
+| `parentPath` | 已有父磁盘的绝对路径。 |
+| `cancellationToken` | 提交创建请求前检查的取消令牌。提交后等待系统返回实际结果。 |
+
+返回：创建结果。结果未知时应先核验目标文件和父链，不能直接重试或删除。
+
+- 异常 `OperationCanceledException`：提交前已请求取消。
 
 <a id="api-80b90a88faefac5a"></a>
 
@@ -47451,7 +47603,7 @@ VirtualizationBasedSecurityOptOut = 1
 | [` public bool IsServerCore { get; } `](#api-bb626438f7accefa) | 安装类型是否为无桌面体验的服务器。 |
 | [` public bool IsSingleLanguage { get; } `](#api-b229a10e6fc0ad94) | 映像是否属于单语言版本。 |
 | [` public IReadOnlyList<string> Languages { get; } `](#api-f6f7234e6def5ee7) | 此索引可选的界面语言。 |
-| [` public bool RequiresKeyWarning { get; } `](#api-2734c316b8c51f88) | 缺少已知的自动密钥策略，调用方应退回普通创建。 |
+| [` public bool RequiresKeyWarning { get; } `](#api-2734c316b8c51f88) | 此索引缺少可用的无人值守安装方式。 |
 | [` public bool RequiresPassword { get; } `](#api-c803c8a9933aeec2) | 服务器安装要求为本地管理员设置非空密码。 |
 | [` public Version Version { get; } `](#api-b08b4cfe8e613411) | WIM 元数据中的主次版本、内部版本和修订号。 |
 
@@ -47571,7 +47723,7 @@ public IReadOnlyList<string> Languages { get; }
 public bool RequiresKeyWarning { get; }
 ```
 
-缺少已知的自动密钥策略，调用方应退回普通创建。
+此索引缺少可用的无人值守安装方式。
 
 <a id="api-c803c8a9933aeec2"></a>
 

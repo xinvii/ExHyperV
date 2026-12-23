@@ -23,6 +23,7 @@ export function createVmSettingsProcessor(appCtx) {
             vm,
             getVm: appCtx.getVm,
             vmDetail: vm?.id ? (appCtx.getVmDetail?.(vm.id) ?? appCtx.serverAdapter?.state?.vmDetailsByVm?.[vm.id] ?? null) : null,
+            runningScheduler: appCtx.serverAdapter?.state?.liveHostSnapshot?.runningScheduler ?? null,
             processorFields: sec.fields,
             onApplied: (saved, targetVm, changedKeys) => {
               const effectiveVm = targetVm || vm;
@@ -41,7 +42,7 @@ export function createVmSettingsProcessor(appCtx) {
                     appCtx.showNotice(t('已应用'));
                   })
                   .catch((err) => {
-                    appCtx.showNotice(err, 'error', { fallback: t('保存处理器配置失败') });
+                    appCtx.showNotice(err, 'error', { fallback: t('保存 CPU 设置失败') });
                     try { if (err && typeof err === 'object') err._noticeShown = true; } catch {}
                     throw err;
                   })
@@ -164,7 +165,7 @@ export function createVmSettingsProcessor(appCtx) {
       if (f.disabled) return { disabled: true, tip: f.disabledTip || '', tone: 'hard' };
       if (f.id === 'EnableHostResourceProtection') {
         if (!appCtx.isVmPoweredOffOrRunning(curProcVm)) {
-          return { disabled: true, tip: t('仅在虚拟机已关机或正在运行时可修改此项'), tone: 'action' };
+          return { disabled: true, tip: t('虚拟机处于关机或运行状态时才能修改此项'), tone: 'action' };
         }
       } else if (procVmNotOff) {
         return { disabled: true, tip: t('需要先关闭虚拟机'), tone: 'action' };
@@ -538,7 +539,7 @@ export function createVmSettingsProcessor(appCtx) {
             }
             appCtx.showNotice(t('已应用'));
           })
-          .catch((err) => appCtx.showNotice(err, 'error', { fallback: t('保存处理器配置失败') }))
+          .catch((err) => appCtx.showNotice(err, 'error', { fallback: t('保存 CPU 设置失败') }))
           .finally(() => {
             delete savingMap[targetVmId];
             endWrite?.();

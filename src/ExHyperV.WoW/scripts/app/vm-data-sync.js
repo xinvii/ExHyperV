@@ -1218,6 +1218,7 @@ export function createVmDataSync(appCtx) {
         };
       },
       onStatusChange: (st) => {
+        if (st.status === 'connecting') appCtx.consoleCtrl?.close();
         updateRemoteNavIndicator(st);
         if (appCtx.state.navTarget === 'remote') {
           const pageRemote = document.getElementById('pageRemote');
@@ -1268,6 +1269,7 @@ export function createVmDataSync(appCtx) {
           appCtx.syncLiveVmGroups(snapshot.vmGroups);
         }
         appCtx.loadHostMod().then((mod) => {
+          if (snapshot !== appCtx.serverAdapter.state.liveHostSnapshot) return;
           mod.applyLiveHostSnapshot(snapshot);
           mod.setHostActionHandler((action, payload) => appCtx.serverAdapter.executeHostAction(action, payload));
           mod.setHostFsPicker((pickerOpts) => openHostFsPicker({ client: appCtx.serverAdapter.client, ...pickerOpts }));
@@ -1283,6 +1285,7 @@ export function createVmDataSync(appCtx) {
         }
       },
       onModeSwitched: (nextMode, meta) => {
+        appCtx.consoleCtrl?.close();
         appCtx.extensions?.start();
         prevVmStateById.clear();
         pendingStateRefreshVmIds.clear();
@@ -1354,9 +1357,9 @@ export function createVmDataSync(appCtx) {
           appCtx.renderDashboardSummary();
           appCtx.renderActiveWorkspace();
           if (meta?.reason === 'unauthorized') {
-            appCtx.showNotice(meta.error || t('访问口令或令牌无效，或会话已过期'), 'warning');
+            appCtx.showNotice(meta.error || t('口令或令牌无效，或会话已过期'), 'error');
           } else {
-            appCtx.showNotice(t('已切回演示模式'), 'info');
+            appCtx.showNotice(t('已切回演示模式'), 'success');
           }
         } else {
           const liveDetails = appCtx.serverAdapter?.state?.vmDetailsByVm;
@@ -1385,7 +1388,7 @@ export function createVmDataSync(appCtx) {
           }
           syncTelemetryTarget();
           if (appCtx.state.navTarget === 'vm') appCtx.renderActiveWorkspace();
-          appCtx.showNotice(tf('已连接到宿主机 {0}', appCtx.serverAdapter.state.serverUrl), 'success');
+          appCtx.showNotice(tf('已连接到宿主机“{0}”', appCtx.serverAdapter.state.serverUrl), 'success');
         }
       }
     });

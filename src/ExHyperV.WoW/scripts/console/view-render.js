@@ -1,4 +1,4 @@
-import { openNoticeDetailsModal, scheduleNoticeDismiss } from '../notice-modal.js';
+import { formatNoticePayload, noticeSeverity, openNoticeDetailsModal, scheduleNoticeDismiss } from '../notice-modal.js';
 import {
   computeExactSurfaceCssDimensions,
   computeNormalizedCursorMetrics,
@@ -12,7 +12,7 @@ import { evaluateLocalFieldCondition } from '../vm-conditions.js';
 /** @param {import("../../types/console.js").ConsoleContext} context */
 export function createViewRender(context) {
   const {
-    getShowExtensionEntries, getExtensionReason, getHostEnhancedSessionEnabled, isExternalExtensionAvailable, getTheme, getAccentHex, onDragSpacerRect, onFullscreenChange
+    getShowExtensionEntries, getExtensionReason, getHostEnhancedSessionEnabled, isExternalExtensionAvailable, getConsoleGuestTools, getTheme, getAccentHex, onDragSpacerRect, onFullscreenChange
   } = context.options;
   const { runtime } = context;
   const {
@@ -20,7 +20,7 @@ export function createViewRender(context) {
     switcherBtn, emptyOs, fsVmName, fsSwitcherBtn, guestHostname, remotePointer, powerSplit,
     powerMainBtn, powerMainIcon, fsPowerBtn, fsPowerIcon, powerDropBtn, powerFlyout, resAnchor,
     resBtn, resLabel, fsResBtn, fsResLabel, resFlyout, scaleBtn, scaleLabel, fsZoomBtn, fsZoomLabel,
-    scaleFlyout, modeBtn, modeLabel, modeFlyout, fsModeBtn, fsModeLabel, cadBtn, fsCadBtn, fpsBtn,
+    scaleFlyout, modeBtn, modeLabel, modeFlyout, guestToolsSep, guestToolsBtn, guestToolsLabel, fsModeBtn, fsModeLabel, cadBtn, fsCadBtn, fpsBtn,
     fsFpsBtn, shotBtn, fsShotBtn, fsAudioBtn, fsAudioIcon, audioBtn, audioIcon, micBtn, micIcon,
     fsMicBtn, fsMicIcon, fsSep, fullscreenIcon, fullscreenBtn, guestResLabel, guestSessionTag,
     viewport, guestDesktop, screenSurface, emptyState, emptySpinner, emptyTitle, emptyDesc,
@@ -59,7 +59,7 @@ export function createViewRender(context) {
             if (session.encodingPref === 'h264') session.encodingPref = 'auto';
             context.socketStream.sendSocketJson(session, { type: 'setEncoding', encoding: fallback });
             render();
-            showToast(t('视频硬解不可用，已自动切换至压缩流'));
+            showToast(t('无法使用硬件解码，已切换到压缩流'));
           }
         },
         onNeedKeyFrame: () => {
@@ -143,11 +143,13 @@ export function createViewRender(context) {
   function showToast(text, severity = 'info') {
     if (!toastEl || !toastTextEl || !text) return;
     clearTimeout(runtime.toastTimer);
+    severity = noticeSeverity(text, severity);
     const icons = { info: '\uE946', success: '\uE73E', warning: '\uF13C', error: '\uE711' };
     toastEl.classList.remove('is-info', 'is-success', 'is-warning', 'is-error');
     toastEl.classList.add('is-' + severity);
     toastEl.querySelector('.winui-floating-banner-badge .fi').textContent = icons[severity];
-    toastTextEl.textContent = text;
+    const formatted = formatNoticePayload(text);
+    toastTextEl.textContent = formatted.summary;
     toastEl.hidden = false;
     const close = () => {
       clearTimeout(runtime.toastTimer);
@@ -155,8 +157,8 @@ export function createViewRender(context) {
       toastEl.hidden = true;
     };
     (/** @type {HTMLButtonElement} */ (toastEl.querySelector('.winui-floating-banner-close'))).onclick = close;
-    (/** @type {HTMLButtonElement} */ (toastEl.querySelector('.winui-floating-banner-details'))).onclick = () => openNoticeDetailsModal(text, '', win);
-    runtime.toastTimer = scheduleNoticeDismiss(toastEl, severity, text.includes('\n'), false, close);
+    (/** @type {HTMLButtonElement} */ (toastEl.querySelector('.winui-floating-banner-details'))).onclick = () => openNoticeDetailsModal(formatted.detail, '', win);
+    runtime.toastTimer = scheduleNoticeDismiss(toastEl, severity, formatted.hasDetails, close);
   }
 
   function escapeHtml(text) {
@@ -185,6 +187,28 @@ export function createViewRender(context) {
 
   async function refreshSessionMenu() {
     render();
+    const session = context.sessionTabs.activeSession();
+    const extAuthorized = typeof isExternalExtensionAvailable === 'function' ? Boolean(isExternalExtensionAvailable()) : false;
+    if (!session || !showExtensionEntriesEnabled() || !extAuthorized || typeof getConsoleGuestTools !== 'function') {
+      if (session) {
+        session.guestTools = { available: false, mounted: false, canChange: false };
+        render();
+      }
+      return;
+    }
+    const vmId = session.vm?.id;
+    if (!vmId) return;
+    try {
+      const status = await getConsoleGuestTools(vmId);
+      if (context.sessionTabs.activeSession()?.vm?.id !== vmId) return;
+      session.guestTools = status && status.available ? status : { available: false, mounted: false, canChange: false };
+      render();
+    } catch {
+      if (context.sessionTabs.activeSession()?.vm?.id === vmId) {
+        session.guestTools = { available: false, mounted: false, canChange: false };
+        render();
+      }
+    }
   }
 
   function render() {
@@ -414,6 +438,16 @@ export function createViewRender(context) {
         row?.classList.toggle('has-info', Boolean(reason));
       }
     });
+    const extAuthorized = typeof isExternalExtensionAvailable === 'function' ? Boolean(isExternalExtensionAvailable()) : false;
+    const showGuestTools = Boolean(showExtEntry && extAuthorized && session.guestTools?.available);
+    if (guestToolsSep) guestToolsSep.hidden = !showGuestTools;
+    if (guestToolsBtn) {
+      guestToolsBtn.hidden = !showGuestTools;
+      const mounted = Boolean(session.guestTools?.mounted);
+      guestToolsBtn.classList.toggle('is-selected', mounted);
+      (/** @type {HTMLButtonElement} */ (guestToolsBtn)).disabled = Boolean(session.guestToolsBusy || !session.guestTools?.canChange);
+      if (guestToolsLabel) guestToolsLabel.textContent = t(mounted ? '弹出驱动光盘' : '挂载驱动光盘');
+    }
     if (fsModeBtn) {
       fsModeBtn.classList.toggle('is-active', isEnhanced);
       (/** @type {HTMLButtonElement} */ (fsModeBtn)).disabled = !isRunning || consoleOff;
@@ -657,12 +691,12 @@ export function createViewRender(context) {
     context.flyoutMenus.closeAllFlyouts();
     if (context.sessionTabs.isSessionLive(session)) {
       if (!isSessionDisplayReady(session) || !liveCanvas || liveCanvas.width <= 0 || liveCanvas.height <= 0) {
-        showToast(t('尚未收到画面'));
+        showToast(t('尚未收到虚拟机画面'));
         return;
       }
       liveCanvas.toBlob((blob) => {
         if (!blob) {
-          showToast(t('尚未收到画面'));
+          showToast(t('尚未收到虚拟机画面'));
           return;
         }
         if (typeof ClipboardItem !== 'undefined' && typeof navigator?.clipboard?.write === 'function') {

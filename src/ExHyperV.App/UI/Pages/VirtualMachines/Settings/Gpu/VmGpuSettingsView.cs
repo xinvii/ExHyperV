@@ -20,14 +20,15 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Settings.Gpu;
 public sealed partial class VmGpuSettingsView : VmSettingsView
 {
 
-    private static readonly ConcurrentDictionary<Guid, (string AdapterId, string Detail)> unconfirmedRemovals = new();
+    private static readonly ConcurrentDictionary<(Guid VmId, GpuDeviceKind DeviceKind), (string AdapterId, string Detail)> unconfirmedRemovals = new();
 
     private readonly IHyperVBackend backend = AppBackend.Current;
     private readonly IVmQueryScope query;
     private readonly GpuDeviceKind deviceKind;
     private bool IsNpu => deviceKind == GpuDeviceKind.Npu;
+    private (Guid VmId, GpuDeviceKind DeviceKind) RemovalStateKey => (VmId, deviceKind);
     private readonly ContentControl overview = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly StackPanel assignedList = new() { Spacing = 10 };
+    private readonly StackPanel assignedList = new() { Spacing = 8 };
     private readonly ContentControl selection = new()
     {
         Visibility = Visibility.Collapsed,
@@ -64,11 +65,11 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
     private bool powerStateKnown;
 
     private bool IsPowerStateActionable => powerStateKnown && powerState is VmState.PoweredOff or VmState.Running;
-    private bool CanMutateGpu => !unconfirmedRemovals.ContainsKey(VmId) && IsPowerStateActionable;
+    private bool CanMutateGpu => !unconfirmedRemovals.ContainsKey(RemovalStateKey) && IsPowerStateActionable;
 
     private string? ResolveMutationLockReason()
     {
-        if (unconfirmedRemovals.TryGetValue(VmId, out var pending))
+        if (unconfirmedRemovals.TryGetValue(RemovalStateKey, out var pending))
             return pending.Detail;
         if (!powerStateKnown)
             return L10n.Get("VmList_StateUnavailable");
@@ -77,7 +78,7 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
 
     private Task UnlockAndReloadAsync()
     {
-        unconfirmedRemovals.TryRemove(VmId, out _);
+        unconfirmedRemovals.TryRemove(RemovalStateKey, out _);
         InvalidateAssignments();
         return RunAsync(LoadAsync);
     }
@@ -164,7 +165,7 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
         pickerScroll = Scrollable(hostGpuList);
 
         overview.Content = assignedList;
-        var panel = new StackPanel { Spacing = 12 };
+        var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(overview);
         panel.Children.Add(BuildDeploymentPanel());
 
@@ -197,7 +198,7 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
 
     protected override async Task LoadAsync()
     {
-        if (!CanReleaseWorkflow()) throw new InvalidOperationException(L10n.Get("Gpu_UnfinishedDeployment"));
+        if (!CanReleaseWorkflow()) throw new ArgumentException(L10n.Get("Gpu_UnfinishedDeployment"));
         await RefreshAssignmentsAsync();
     }
 
@@ -234,10 +235,10 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
     private void ApplyAssignments(IReadOnlyList<VmGpuAssignment> assignments)
     {
         if (closing || IsStopped) return;
-        if (unconfirmedRemovals.TryGetValue(VmId, out var pendingRemoval) &&
+        if (unconfirmedRemovals.TryGetValue(RemovalStateKey, out var pendingRemoval) &&
             !assignments.Any(a => string.Equals(a.AdapterId, pendingRemoval.AdapterId, StringComparison.OrdinalIgnoreCase)))
         {
-            unconfirmedRemovals.TryRemove(VmId, out _);
+            unconfirmedRemovals.TryRemove(RemovalStateKey, out _);
         }
         currentAssignments = assignments.Where(a => a.DeviceKind == deviceKind).ToList();
         RenderAssignedList();
@@ -248,7 +249,7 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
         if (closing || IsStopped) return;
         attached.Clear();
         assignedList.Children.Clear();
-        if (unconfirmedRemovals.TryGetValue(VmId, out var pendingRemoval))
+        if (unconfirmedRemovals.TryGetValue(RemovalStateKey, out var pendingRemoval))
             assignedList.Children.Add(BuildUnconfirmedRemovalBanner(pendingRemoval.Detail));
         assignedList.Children.Add(BuildAddGpuRowCard(isEmpty: currentAssignments.Count == 0));
         foreach (VmGpuAssignment gpu in currentAssignments)
@@ -290,9 +291,9 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
         var banner = new Border
         {
             MinHeight = 36,
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(4),
             BorderThickness = new Thickness(1),
-            Padding = new Thickness(12, 7, 12, 7),
+            Padding = new Thickness(12, 8, 12, 8),
             BorderBrush = ThemeHelper.ThemeBrush(this, "CardStrokeColorDefaultBrush"),
             Background = ThemeHelper.ThemeBrush(this, background),
             Child = DeviceWorkbench.Split(lead, refreshBtn)
@@ -494,9 +495,9 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
         var headerHost = new Border
         {
             Padding = new Thickness(16, 12, 16, 12),
-            MinHeight = 62,
+            MinHeight = 64,
             Background = transparent,
-            CornerRadius = new CornerRadius(7),
+            CornerRadius = new CornerRadius(4),
             Child = headerGrid
         };
         var divider = new Border
@@ -507,7 +508,7 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
         };
         var bodyHost = new Border
         {
-            Padding = new Thickness(16, 12, 16, 14),
+            Padding = new Thickness(16, 12, 16, 12),
             Visibility = Visibility.Collapsed,
             Child = detailsGrid
         };
@@ -516,7 +517,7 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
         {
             if (expanded == (bodyHost.Visibility == Visibility.Visible)) return;
             chevronIcon.Glyph = expanded ? "\uE70E" : "\uE70D";
-            headerHost.CornerRadius = expanded ? new CornerRadius(7, 7, 0, 0) : new CornerRadius(7);
+            headerHost.CornerRadius = expanded ? new CornerRadius(4, 4, 0, 0) : new CornerRadius(4);
             divider.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
             bodyHost.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -547,7 +548,7 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
             Background = ThemeHelper.TryBrush("CardBackgroundFillColorDefaultBrush", Color.FromArgb(13, 255, 255, 255)),
             BorderBrush = ThemeHelper.TryBrush("CardStrokeColorDefaultBrush", Color.FromArgb(20, 255, 255, 255)),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(4),
             Child = cardStack
         };
     }
@@ -651,8 +652,8 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
             Background = Brush("VmKvWellBrush"),
             BorderBrush = Brush("VmKvWellBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(14, 10, 14, 10),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(12, 8, 12, 8),
             Child = stack
         };
     }
@@ -665,9 +666,9 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
 
         var badge = new Border
         {
-            Width = 38,
-            Height = 38,
-            CornerRadius = new CornerRadius(7),
+            Width = 36,
+            Height = 36,
+            CornerRadius = new CornerRadius(4),
             Background = ThemeHelper.TryBrush("SubtleFillColorSecondaryBrush", Color.FromArgb(16, 255, 255, 255)),
             BorderBrush = ThemeHelper.TryBrush("DividerStrokeColorDefaultBrush", Color.FromArgb(20, 255, 255, 255)),
             BorderThickness = new Thickness(1),
@@ -704,7 +705,7 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
             Background = ThemeHelper.TryBrush(isEmpty ? "CardBackgroundFillColorDefaultBrush" : "SubtleFillColorTertiaryBrush", Color.FromArgb(10, 255, 255, 255)),
             BorderBrush = ThemeHelper.TryBrush("CardStrokeColorDefaultBrush", Color.FromArgb(20, 255, 255, 255)),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(4),
             Padding = new Thickness(16, 12, 16, 12),
             MinHeight = 64,
             IsEnabled = canMutate
@@ -929,7 +930,7 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
             Background = defaultBg,
             BorderBrush = defaultStroke,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(4),
             Padding = new Thickness(16, 12, 16, 12),
             Opacity = canSelect ? 1.0 : 0.48,
             Child = containerGrid
@@ -1047,9 +1048,9 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
             ? L10n.Get("Gpu_RemovalUnknown") + resolvedDetail
             : resolvedDetail;
         if (removalOutcomeUnknown)
-            unconfirmedRemovals[VmId] = (assignment.AdapterId, summary);
+            unconfirmedRemovals[RemovalStateKey] = (assignment.AdapterId, summary);
         else
-            unconfirmedRemovals.TryRemove(VmId, out _);
+            unconfirmedRemovals.TryRemove(RemovalStateKey, out _);
         InvalidateAssignments();
         NotifyChanged();
 
@@ -1083,9 +1084,11 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
             ? "--"
             : value;
 
-    private void ShowOverview()
+    private void ShowOverview(bool force = false)
     {
-        if (working || closing) return;
+        if ((!force && working) || closing) return;
+        standaloneQuotaViewActive = false;
+        standaloneQuotaWaitingForDecision = false;
         SetHeaderTrailingAction(null);
         overview.Visibility = Visibility.Visible;
         selection.Visibility = deployment.Visibility = quotaSubpage.Visibility = Visibility.Collapsed;
@@ -1183,7 +1186,7 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
         {
             Width = size,
             Height = size,
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(4),
             Background = new SolidColorBrush(visual.Background)
         });
 
@@ -1206,14 +1209,14 @@ public sealed partial class VmGpuSettingsView : VmSettingsView
             VerticalAlignment = VerticalAlignment.Center
         };
         clipHost.Children.Add(img);
-        AttachRoundedClip(clipHost, (float)size, 6f);
+        AttachRoundedClip(clipHost, (float)size, 4f);
         host.Children.Add(clipHost);
 
         host.Children.Add(new Border
         {
             Width = size,
             Height = size,
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(4),
             BorderBrush = new SolidColorBrush(visual.BorderColor),
             BorderThickness = new Thickness(1),
             IsHitTestVisible = false

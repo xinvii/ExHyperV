@@ -116,8 +116,6 @@ internal static partial class DebugUiSnapshot
         "host-settings",
         "host-settings-scheduler",
         "host-settings-compat",
-        "host-settings-spoof-confirm",
-        "host-settings-spoof-client-confirm"
     ];
 
     internal static bool IsNetworkTarget(string target) => NetworkTargets.Contains(target, StringComparer.OrdinalIgnoreCase);
@@ -276,8 +274,6 @@ internal static partial class DebugUiSnapshot
         "host-settings",
         "host-settings-scheduler",
         "host-settings-compat",
-        "host-settings-spoof-confirm",
-        "host-settings-spoof-client-confirm",
 
         // 12. Application Settings (7 stages)
         "settings",
@@ -290,17 +286,9 @@ internal static partial class DebugUiSnapshot
         "settings-ext-open",
         "settings-ext-empty",
         "settings-ext-error",
-        "settings-logs",
-        "settings-logs-confirm",
         "settings-about",
 
         // 13. Standalone Console Window
-        "console-apps",
-        "console-apps-opening",
-        "console-apps-shortcut-menu",
-        "console-apps-switching",
-        "console-apps-filtered",
-        "console-apps-empty",
         "console-connected",
         "console-connecting",
         "console-stopped",

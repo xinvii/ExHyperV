@@ -47,6 +47,7 @@ namespace ExHyperV.Services
                 var hostGpus = await hostGpusTask;
                 var metaResult = await metaTask;
                 Dictionary<string, string>? guestDriverVersions = null;
+                Dictionary<string, GpuDeviceKind>? recordedDeviceKinds = null;
                 if (metaResult.HasData)
                 {
                     try { guestDriverVersions = VmMetadataService.ParseGpuDriversMap(metaResult.Data); }
@@ -54,9 +55,14 @@ namespace ExHyperV.Services
                     {
                         CoreDiagnostics.Report("GpuDriverMetadataMalformed", error: ex, vmId: vmId);
                     }
+                    try { recordedDeviceKinds = VmMetadataService.ParseGpuDeviceKindsMap(metaResult.Data); }
+                    catch (Exception ex) when (ex is InvalidDataException or JsonException)
+                    {
+                        CoreDiagnostics.Report("GpuDeviceKindsMetadataMalformed", error: ex, vmId: vmId);
+                    }
                 }
                 return ApiResponse<IReadOnlyList<VmGpuAssignment>>.Ok(
-                    BuildGpuAssignments(adapters.Adapters, hostGpus, guestDriverVersions).AsReadOnly());
+                    BuildGpuAssignments(adapters.Adapters, hostGpus, guestDriverVersions, recordedDeviceKinds).AsReadOnly());
             }
             catch (Exception ex) { return ApiResponse<IReadOnlyList<VmGpuAssignment>>.Fail(ex.Message, exception: ex); }
         }
@@ -81,7 +87,8 @@ namespace ExHyperV.Services
         internal static List<VmGpuAssignment> BuildGpuAssignments(
             IReadOnlyList<(string Id, string InstancePath)> adapters,
             IReadOnlyList<HostGpuInfo> hostGpus,
-            IReadOnlyDictionary<string, string>? guestDriverVersions = null)
+            IReadOnlyDictionary<string, string>? guestDriverVersions = null,
+            IReadOnlyDictionary<string, GpuDeviceKind>? recordedDeviceKinds = null)
         {
             var assignments = new List<VmGpuAssignment>();
             foreach (var adapter in adapters)
@@ -113,6 +120,12 @@ namespace ExHyperV.Services
                 {
                     assignment.Name = "Unknown Device";
                     assignment.Manu = "Default";
+                    if (recordedDeviceKinds != null && recordedDeviceKinds.Count > 0)
+                    {
+                        string adapterKey = VmMetadataService.NormalizeGpuDriverKey(adapter.InstancePath);
+                        if (!string.IsNullOrEmpty(adapterKey) && recordedDeviceKinds.TryGetValue(adapterKey, out GpuDeviceKind recordedKind))
+                            assignment.DeviceKind = recordedKind;
+                    }
                 }
 
                 if (guestDriverVersions != null && guestDriverVersions.Count > 0)
@@ -675,6 +688,9 @@ namespace ExHyperV.Services
                     obj => obj.Path.Path);
                 if (!vmSettingResp.HasData) return new(ApiResponse.Fail(Properties.Resources.Error_Vm_GetSettings));
 
+                var aligned = await VmMemoryService.AlignDynamicMemoryMinimumToStartupIfNeededAsync(vmId).ConfigureAwait(false);
+                if (!aligned.Success) return new(aligned);
+
                 ownershipUncertain = true;
                 var result = await WmiApi.InvokeCreationAsync(
                     "SELECT * FROM Msvm_VirtualSystemManagementService",
@@ -815,32 +831,6 @@ namespace ExHyperV.Services
             return metadata.Success ? metadata.WithSteps(steps) : ApiResponse.Fail(metadata.Error, metadata.Code,
                 metadata.ErrorSource, metadata.Exception, metadata.ErrorKind == ApiErrorKind.OutcomeUnknown ?
                     ApiErrorKind.OutcomeUnknown : ApiErrorKind.CleanupRequired).WithSteps(steps);
-        }
-        #endregion
-
-        #region Linux 部署包校验
-        /// <summary>检查并校验本地 Linux GPU-PV 部署包压缩文件（.zip）。</summary>
-        /// <param name="bundlePath">本地 .zip 部署包文件路径。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>包含版本、架构、预编译内核数量和文件大小的校验结果。</returns>
-        public static async Task<ApiResponse<LinuxGpuPvBundleInfo>> InspectLinuxGpuPvBundleAsync(
-            string bundlePath,
-            CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                var info = await LinuxGpuPvBundleService.InspectAsync(bundlePath, null, null, cancellationToken).ConfigureAwait(false);
-                return ApiResponse<LinuxGpuPvBundleInfo>.Ok(info);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                return ApiResponse<LinuxGpuPvBundleInfo>.Fail(ex.Message, exception: ex,
-                    kind: ex is LinuxBundleException or FileNotFoundException ? ApiErrorKind.InvalidArgument : ApiErrorKind.OperationFailed);
-            }
         }
         #endregion
     }

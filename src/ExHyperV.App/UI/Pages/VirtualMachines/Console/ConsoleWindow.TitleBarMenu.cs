@@ -479,7 +479,7 @@ public sealed partial class ConsoleWindow
         _ => "Advanced_EnhancedQualityBalanced"
     };
 
-    private bool CanChooseEnhancedQuality => !closing && (IsEnhanced || IsAppSession || TargetEnhanced);
+    private bool CanChooseEnhancedQuality => !closing && (IsEnhanced || TargetEnhanced);
 
     private List<CompactMenuOption> EnhancedQualityOptions()
     {

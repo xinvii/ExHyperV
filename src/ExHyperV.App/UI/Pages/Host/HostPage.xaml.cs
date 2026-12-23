@@ -1,6 +1,7 @@
 using ExHyperV.App.Backend;
 using System.Diagnostics;
 using ExHyperV.App.Localization;
+using ExHyperV.App.UI.Shared.Controls;
 using ExHyperV.App.UI.Shared.Feedback;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -48,8 +49,9 @@ public sealed partial class HostPage : Page, IDashboardFeedbackHost
     private bool stopping;
     private int forceNextVmRefresh;
     private readonly HashSet<Task> pendingOperations = [];
-    private (string? Text, InfoBarSeverity Severity)? deferredNotice;
+    private (string? Text, InfoBarSeverity Severity, string? Detail)? deferredNotice;
     private int activeTabIndex;
+    private bool selectingTab;
     private bool appearanceHooked;
     private bool isImmersive;
 
@@ -110,8 +112,9 @@ public sealed partial class HostPage : Page, IDashboardFeedbackHost
             L10n.Get("Host_Tab_Overview"),
             L10n.Get("Host_Tab_Settings"));
         PageTabs.SetGlyphs("\uE80F", "\uE713");
-        PageTabs.Select(0);
-        PageTabs.SelectionRequested += OnTabSelectionRequested;
+        PageTabs.AttachHorizontalScroll(PageTabsScroll);
+        SelectTab(0);
+        PageTabs.SelectionChanged += OnTabSelectionChanged;
 
         overviewView.BindFeedbackHost(this);
         overviewView.InventoryRefreshRequested += RefreshActiveSlicesAsync;
@@ -124,15 +127,13 @@ public sealed partial class HostPage : Page, IDashboardFeedbackHost
 
         sliceSyncTimer.Tick += (_, _) => OnSliceSyncTick();
         telemetryGraceTimer.Tick += (_, _) => EnsureTelemetryState();
-        HostNoticeBanner.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => SyncNoticeBannerClearance());
-        HostNoticeBanner.SizeChanged += (_, _) => SyncNoticeBannerClearance();
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         ActualThemeChanged += (_, _) => RefreshChildThemes();
     }
 
-    internal async Task PrepareCloseAsync(XamlRoot? hostXamlRoot = null)
+    internal async Task PrepareCloseAsync(XamlRoot? hostXamlRoot = null, Action? beforePrompt = null)
     {
         if (!HasPendingWriteOperations) return;
         var inFlight = pendingOperations.Where(task => !task.IsCompleted).ToArray();
@@ -140,6 +141,7 @@ public sealed partial class HostPage : Page, IDashboardFeedbackHost
             await Task.WhenAny(Task.WhenAll(inFlight), Task.Delay(150));
         if (!HasPendingWriteOperations) return;
 
+        beforePrompt?.Invoke();
         var dialogRoot = hostXamlRoot ?? XamlRoot;
         if (dialogRoot == null)
             throw new OperationCanceledException();
@@ -210,7 +212,7 @@ public sealed partial class HostPage : Page, IDashboardFeedbackHost
         if (deferredNotice is { } notice)
         {
             deferredNotice = null;
-            ShowSettingsNotice(notice.Text, notice.Severity);
+            ShowSettingsNotice(notice.Text, notice.Severity, notice.Detail);
         }
         await EnsureActiveViewWithRevalidationAsync();
     }, message => ShowSettingsNotice(message));
@@ -226,17 +228,36 @@ public sealed partial class HostPage : Page, IDashboardFeedbackHost
         EnsureTelemetryState();
     }
 
-    private async void OnTabSelectionRequested(int index) => await UiEvent.RunAsync(async () =>
+    private async void OnTabSelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) => await UiEvent.RunAsync(async () =>
     {
-        if (index < 0 || index > 1 || activeTabIndex == index) return;
+        if (selectingTab) return;
+        int index = sender.SelectedIndex();
+        if (index < 0 || index > 1)
+        {
+            SelectTab(activeTabIndex);
+            return;
+        }
+        if (activeTabIndex == index)
+        {
+            SelectTab(activeTabIndex);
+            return;
+        }
         if (activeTabIndex == 0 && index != 0)
             overviewView.ExitFullscreen();
         activeTabIndex = index;
-        PageTabs.Select(index);
         UpdateVisibleTab();
         EnsureTelemetryState(wakeRunning: index == 0);
         await EnsureActiveViewWithRevalidationAsync();
     }, message => ShowSettingsNotice(message));
+
+    private void SelectTab(int index)
+    {
+        if (index < 0 || index >= PageTabs.Items.Count) return;
+        bool previous = selectingTab;
+        selectingTab = true;
+        try { PageTabs.Select(index); }
+        finally { selectingTab = previous; }
+    }
 
     private async void OnOverviewSectionChanged(HostOverviewSection section) => await UiEvent.RunAsync(async () =>
     {
@@ -261,7 +282,7 @@ public sealed partial class HostPage : Page, IDashboardFeedbackHost
     {
         if (isImmersive == immersive) return;
         isImmersive = immersive;
-        PageTabs.Visibility = immersive ? Visibility.Collapsed : Visibility.Visible;
+        PageTabsScroll.Visibility = immersive ? Visibility.Collapsed : Visibility.Visible;
         ImmersiveRequested?.Invoke(immersive);
     }
 
@@ -478,7 +499,7 @@ public sealed partial class HostPage : Page, IDashboardFeedbackHost
         {
             if (ReferenceEquals(inventoryCts, cts) && pageActive && !stopping)
             {
-                if (slicesToLoad.HasFlag(HostInventorySlices.Network))
+                if (windowVisible && slicesToLoad.HasFlag(HostInventorySlices.Network))
                 {
                     var message = L10n.Get("Host_Net_QueryTimeout");
                     inventory = inventory with { LoadedSlices = inventory.LoadedSlices & ~HostInventorySlices.Network,
@@ -842,38 +863,28 @@ public sealed partial class HostPage : Page, IDashboardFeedbackHost
     }
 
     // IDashboardFeedbackHost implementation
-    public bool HasSettingsError => HostNoticeBanner.IsOpen && HostNoticeBanner.Severity == InfoBarSeverity.Error;
+    public bool HasSettingsError => deferredNotice?.Severity == InfoBarSeverity.Error ||
+        (HostNoticeBanner.IsOpen && HostNoticeBanner.Severity == InfoBarSeverity.Error);
 
     public void ShowSuccessToast(string? text = null)
     {
         if (!pageActive || stopping || HasSettingsError) return;
-        ClearSettingsNotice();
         HostNoticeBanner.ShowSuccess(text);
     }
 
     public void HideSuccessToast() => HostNoticeBanner.HideSuccess();
 
-    public void ShowSettingsNotice(string? text, InfoBarSeverity severity = InfoBarSeverity.Error, Button? actionButton = null) =>
-        ShowSettingsNotice(text, severity, actionButton, detail: null);
-
-    public void ShowSettingsNotice(string? text, InfoBarSeverity severity, Button? actionButton, string? detail)
+    public void ShowSettingsNotice(string? text, InfoBarSeverity severity = InfoBarSeverity.Error, string? detail = null)
     {
-        if (!pageActive || stopping) { deferredNotice = (detail ?? text, severity); return; }
+        if (!pageActive || stopping) { deferredNotice = (text, severity, detail); return; }
         HideSuccessToast();
-        HostNoticeBanner.Show(text, severity, actionButton, detail);
+        HostNoticeBanner.Show(text, severity, detail);
     }
 
     public void ClearSettingsNotice()
     {
-        if (HostNoticeBanner.IsOpen) HostNoticeBanner.Hide();
+        deferredNotice = null;
+        HostNoticeBanner.Hide();
     }
 
-    private void SyncNoticeBannerClearance()
-    {
-        double bottom = HostNoticeBanner.Visibility == Visibility.Visible && HostNoticeBanner.ActualHeight > 0
-            ? Math.Ceiling(HostNoticeBanner.ActualHeight) + 12
-            : 0;
-        var margin = new Thickness(0, 0, 0, bottom);
-        if (TabBodyHost.Margin != margin) TabBodyHost.Margin = margin;
-    }
 }

@@ -35,6 +35,21 @@ internal sealed class LocalHostBackend : IHostBackend
     public BackendResult SetAssignmentRestrictionsRelaxed(bool relaxed) =>
         BackendMapping.Map(() => HostGpuService.SetAssignmentRestrictionsRelaxed(relaxed));
 
+    public BackendResult<bool> IsMultiPlaneOverlayEnabled() =>
+        BackendMapping.Map(() => HostGpuService.IsMultiPlaneOverlayEnabled());
+
+    public BackendResult SetMultiPlaneOverlayEnabled(bool enabled) =>
+        BackendMapping.Map(() => HostGpuService.SetMultiPlaneOverlayEnabled(enabled));
+
+    public bool IsHardwareGpuSchedulingSupported(int? buildNumber = null) =>
+        BackendMapping.Run(() => HostGpuService.IsHardwareGpuSchedulingSupported(buildNumber));
+
+    public BackendResult<bool> IsHardwareGpuSchedulingEnabled() =>
+        BackendMapping.Map(() => HostGpuService.IsHardwareGpuSchedulingEnabled());
+
+    public BackendResult SetHardwareGpuSchedulingEnabled(bool enabled) =>
+        BackendMapping.Map(() => HostGpuService.SetHardwareGpuSchedulingEnabled(enabled));
+
     public Task<BackendResult> SetDynamicMacAddressRangeAsync(string minimum, string maximum) =>
         BackendMapping.MapAsync(() => HostNetworkService.SetDynamicMacAddressRangeAsync(minimum, maximum));
 
@@ -91,17 +106,18 @@ internal sealed class LocalHostBackend : IHostBackend
         CancellationToken cancellationToken = default) =>
         BackendMapping.MapAsync(() => HostCpuGroupService.SetRelativeWeightAsync(groupId, weight, expectedRevision, cancellationToken));
 
-    public HostProductTypeSwitchOutcome ApplySwitch(bool toServer) =>
-        BackendMapping.FromCore(BackendMapping.Run(() => HostProductTypeService.ApplySwitch(toServer)));
+    private volatile bool iovRestartPending;
+    public bool IovRestartPending => iovRestartPending;
 
-    public bool CanApplySwitch(HostProductTypePendingSwitch? pending) =>
-        BackendMapping.Run(() => HostProductTypeService.CanApplySwitch(pending));
+    public BackendResult<HostIovState> GetIovState() =>
+        BackendMapping.Map(HostProductTypeService.GetIovState);
 
-    public BackendResult<HostProductTypePendingSwitch> GetPendingSwitch() =>
-        BackendMapping.Map(() => HostProductTypeService.GetPendingSwitch());
-
-    public bool IsServerSystem() =>
-        BackendMapping.Run(() => HostProductTypeService.IsServerSystem());
+    public BackendResult SetIovEnabled(bool enabled)
+    {
+        var result = BackendMapping.Map(() => HostProductTypeService.SetIovEnabled(enabled));
+        if (result.Success) iovRestartPending = enabled;
+        return result;
+    }
 
     public Task<string> GetMemoryDisplaySpecAsync() =>
         BackendMapping.RunAsync(() => HostSystemInfoService.GetMemoryDisplaySpecAsync());

@@ -118,7 +118,7 @@
     <value>宿主机配置正在执行</value>
   </data>
   <data name="Host_CloseBusyMessage" xml:space="preserve">
-    <value>宿主机仍有配置更改正在执行，现在关闭可能在操作完成前中断。是否仍要关闭窗口？</value>
+    <value>正在更改宿主机设置。现在关闭窗口可能会中断操作，仍要关闭吗？</value>
   </data>
   <data name="Host_CloseBusyConfirm" xml:space="preserve">
     <value>仍然关闭</value>
@@ -129,6 +129,7 @@
   <data name="Settings_Title" xml:space="preserve">
     <value>应用设置</value>
   </data>
+  <data name="Settings_General" xml:space="preserve"><value>常规</value></data>
   <data name="Settings_Appearance" xml:space="preserve">
     <value>外观</value>
   </data>
@@ -396,14 +397,17 @@
     <value>刷新配置失败：{0}</value>
   </data>
   <data name="Err_UncertainLock" xml:space="preserve">
-    <value>上次操作状态未确认，已暂锁编辑，请先刷新状态</value>
+    <value>上次操作结果还不确定，请刷新状态后再编辑</value>
   </data>
   <data name="Err_UncertainAfterFail" xml:space="preserve">
     <value>{0}
 已暂锁编辑，请先刷新状态。</value>
   </data>
   <data name="Err_PartialReadUnavailable" xml:space="preserve">
-    <value>部分配置读取失败，相关项已禁用</value>
+    <value>部分设置未能读取，暂时无法修改</value>
+  </data>
+  <data name="Err_SettingsChangedDuringEdit" xml:space="preserve">
+    <value>设置已变化，请重新打开设置，核对后再提交</value>
   </data>
   <data name="Err_NoValidData" xml:space="preserve">
     <value>未取得有效数据</value>
@@ -416,8 +420,8 @@
 页面已保留，查看后可以再次返回。</value>
   </data>
   <data name="SettingsView_ReadbackSuffix" xml:space="preserve">
-    <value>{0}
-回读失败：{1}</value>
+    <value>{0}，但未能重新读取设置
+{1}</value>
   </data>
   <data name="SettingsView_InfoAriaSuffix" xml:space="preserve">
     <value>{0}说明</value>
@@ -438,10 +442,10 @@
     <value>未取得状态</value>
   </data>
   <data name="VmList_UptimeUnavailable" xml:space="preserve">
-    <value>未取得运行时长</value>
+    <value>无法获取运行时长</value>
   </data>
   <data name="VmList_MissingFields" xml:space="preserve">
-    <value>{0} 台虚拟机有字段暂时无法读取，已有有效值已保留</value>
+    <value>有 {0} 台虚拟机的部分信息未能更新，仍显示上次读取的内容</value>
   </data>
   <data name="VmState_Running" xml:space="preserve">
     <value>运行中</value>
@@ -516,7 +520,7 @@
     <value>点击切换系统标志</value>
   </data>
   <data name="Dash_CopyGuidFailed" xml:space="preserve">
-    <value>无法复制 GUID：{0}</value>
+    <value>无法复制“{0}”的 GUID</value>
   </data>
   <data name="Dash_GenFormat" xml:space="preserve">
     <value>{0}代</value>
@@ -531,7 +535,7 @@
     <value>连接</value>
   </data>
   <data name="Dash_ConnectFailed" xml:space="preserve">
-    <value>无法打开虚拟机连接：{0}</value>
+    <value>无法连接到虚拟机“{0}”</value>
   </data>
   <data name="Dash_Power_Start" xml:space="preserve">
     <value>启动</value>
@@ -639,7 +643,7 @@
     <value>PCIe 仿真</value>
   </data>
   <data name="Pcie_PermanentConfirmation" xml:space="preserve">
-    <value>此操作将永久启用虚拟机的 PCIe 仿真。是否继续？</value>
+    <value>PCIe 仿真启用后，无法通过 Hyper-V 管理接口关闭。是否继续？</value>
   </data>
   <data name="Pcie_Boot" xml:space="preserve">
     <value>PCIe 设备引导</value>
@@ -681,7 +685,7 @@
     <value>返回</value>
   </data>
   <data name="Pcie_Returned" xml:space="preserve">
-    <value>已断开 {0} 并归还给宿主机</value>
+    <value>已断开“{0}”并归还给宿主机</value>
   </data>
   <data name="Pcie_Class" xml:space="preserve">
     <value>类别</value>
@@ -839,6 +843,41 @@
   <data name="Pcie_SystemDisk" xml:space="preserve">
     <value>关联宿主机系统盘或启动盘，不能从宿主机卸下</value>
   </data>
+  <data name="Pcie_SpecialDisk" xml:space="preserve">
+    <value>包含分页文件、休眠文件或转储磁盘，不能从宿主机卸下</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_NoNativePciExpressControl" xml:space="preserve">
+    <value>主板 BIOS 未向操作系统移交 PCIe 原生控制权。
+请在 BIOS 中开启 PCI Express Native Power Management 或 Native PCIe Enable。
+若 BIOS 中无相关选项，则该设备不支持直通。</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_RequiresReservedMemoryRegion" xml:space="preserve">
+    <value>该设备依赖主板固件划定的保留内存（RMRR），无法与宿主机安全隔离。</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_NotPciExpress" xml:space="preserve">
+    <value>该设备未提供标准 PCIe 能力接口</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_NoMessageSignaledInterrupt" xml:space="preserve">
+    <value>该设备不支持消息中断（MSI / MSI-X）</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_HostIovUnsupported" xml:space="preserve">
+    <value>宿主机未开启 IOMMU（Intel VT-d / AMD-Vi），请在 BIOS 中开启后重试。</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_PcipDriverMissing" xml:space="preserve">
+    <value>系统缺少直通驱动 pcip.sys，请修复或重新启用 Hyper-V 平台功能。</value>
+  </data>
+  <data name="Pcie_HardwareRestriction_NotDisableable" xml:space="preserve">
+    <value>此设备不能从宿主机卸下</value>
+  </data>
+  <data name="Pcie_ResetQuirk_AmdResetBug" xml:space="preserve">
+    <value>此显卡存在已知硬件复位缺陷，虚拟机重启后可能掉线或报错，通常需重启宿主机恢复。</value>
+  </data>
+  <data name="Pcie_ResetQuirk_BrokenReset" xml:space="preserve">
+    <value>此设备存在已知硬件复位缺陷，虚拟机重启后可能掉线，需彻底关机或重启宿主机恢复。</value>
+  </data>
+  <data name="Mem_Cond_MinLockedByAssignedDevice" xml:space="preserve">
+    <value>已分配直通设备或 GPU 分区，最小内存须等于启动内存</value>
+  </data>
   <data name="Pcie_DiskQueryFailed" xml:space="preserve">
     <value>无法确认关联磁盘状态。{0}</value>
   </data>
@@ -899,13 +938,13 @@
     <value>虚拟机已被移除</value>
   </data>
   <data name="Dash_VmRemoved" xml:space="preserve">
-    <value>虚拟机已被移除</value>
+    <value>虚拟机“{0}”已被移除</value>
   </data>
   <data name="Dash_RefreshConfigError" xml:space="preserve">
     <value>无法刷新虚拟机配置</value>
   </data>
   <data name="Dash_PreviewReadError" xml:space="preserve">
-    <value>虚拟机预览读取失败：{0}</value>
+    <value>无法加载“{0}”的预览</value>
   </data>
   <data name="Dash_SearchOsPlaceholder" xml:space="preserve">
     <value>搜索系统…</value>
@@ -941,8 +980,7 @@
     <value>导入自定义图标失败：{0}</value>
   </data>
   <data name="Dash_AffinityRestoreFailed" xml:space="preserve">
-    <value>虚拟机已启动，但保存的 CPU 亲和性未能恢复，请进入核心绑定设置核对。
-{0}</value>
+    <value>“{0}”已启动，但未能恢复核心绑定</value>
   </data>
   <data name="Dash_AffinityRestoreError" xml:space="preserve">
     <value>虚拟机已启动，但未能恢复已保存的 CPU 亲和性：{0}</value>
@@ -993,13 +1031,13 @@
     <value>动态内存</value>
   </data>
   <data name="Overview_DynamicMemoryTip" xml:space="preserve">
-    <value>动态内存开关 (DynamicMemoryEnabled)</value>
+    <value>是否允许虚拟机根据需要自动调整内存大小</value>
   </data>
   <data name="Overview_MemoryRange" xml:space="preserve">
     <value>内存范围</value>
   </data>
   <data name="Overview_MemoryRangeTip" xml:space="preserve">
-    <value>动态内存上下限 (Minimum ~ Maximum)</value>
+    <value>虚拟机可使用的最小和最大内存</value>
   </data>
   <data name="Overview_MemoryPressure" xml:space="preserve">
     <value>内存压力</value>
@@ -1023,7 +1061,7 @@
     <value>正在使用磁盘智能分页文件</value>
   </data>
   <data name="Overview_CpuUsageWithCores" xml:space="preserve">
-    <value>{0} {1}核</value>
+    <value>{0} {1} 核</value>
   </data>
   <data name="Overview_GpuCardTitle" xml:space="preserve">
     <value>GPU</value>
@@ -1246,13 +1284,13 @@
     <value>最小内存</value>
   </data>
   <data name="Mem_Min_Desc" xml:space="preserve">
-    <value>动态缩减时最多减到此下限，防止虚拟机内存太少而卡顿</value>
+    <value>启用动态内存后，虚拟机运行时至少保留的内存量</value>
   </data>
   <data name="Mem_Max_Title" xml:space="preserve">
     <value>最大内存</value>
   </data>
   <data name="Mem_Max_Desc" xml:space="preserve">
-    <value>动态扩容时最多涨到此上限，防止单台虚拟机吃满宿主机内存</value>
+    <value>启用动态内存后，虚拟机最多可使用的内存量</value>
   </data>
   <data name="Mem_Buffer_Title" xml:space="preserve">
     <value>内存缓冲</value>
@@ -1315,7 +1353,7 @@
     <value>每个 NUMA 节点的内存块上限</value>
   </data>
   <data name="Mem_NumaBlocks_Desc" xml:space="preserve">
-    <value>限制单个虚拟 NUMA 节点最多可划分的内存上限，仅多路服务器 NUMA 调优时需修改</value>
+    <value>设置每个虚拟 NUMA 节点最多可用的内存，通常无需调整</value>
   </data>
   <data name="Mem_BackingType_Title" xml:space="preserve">
     <value>内存后备方式</value>
@@ -1384,7 +1422,7 @@
     <value>为虚拟机启用 Intel SGX 安全飞地</value>
   </data>
   <data name="Mem_Info_SgxUnsupportedEnabled" xml:space="preserve">
-    <value>当前宿主机不支持 SGX，建议在“机密计算”中将其关闭，关闭后将禁止再次开启</value>
+    <value>宿主机不支持 SGX，关闭后将无法再次开启</value>
   </data>
   <data name="Mem_SgxMode_Title" xml:space="preserve">
     <value>SGX 启动控制</value>
@@ -1447,15 +1485,15 @@
     <value>CXL 内存扩展</value>
   </data>
   <data name="Mem_Cxl_Desc" xml:space="preserve">
-    <value>实验性设置：部分 Windows 版本保存此项可能导致虚拟机管理服务崩溃，且属性存在不代表硬件支持</value>
+    <value>实验性设置，需要宿主机具备对应的 CXL 硬件支持</value>
   </data>
   <data name="Mem_Link_VirtualNo1Gb" xml:space="preserve">
-    <value>虚拟后备不支持 1 GB 巨页，已同步切换为 2 MB 大页</value>
+    <value>虚拟后备不支持 1 GB 巨页，已切换为 2 MB 大页</value>
   </data>
   <data name="Mem_Link_1GbNeedsPhysical" xml:space="preserve">
-    <value>1 GB 巨页需使用物理后备，已同步切换内存后备方式</value>
+    <value>已为 1 GB 巨页切换到物理后备</value>
   </data>
-  <data name="Memory_LiveMaximumDecrease" xml:space="preserve"><value>运行时只能调高最大内存。请先关机再调低。</value></data>
+  <data name="Memory_LiveMaximumDecrease" xml:space="preserve"><value>请先关闭虚拟机，再调低最大内存</value></data>
   <data name="Mem_Cond_NeedDynRam" xml:space="preserve">
     <value>需要先开启“动态内存”</value>
   </data>
@@ -1481,19 +1519,19 @@
     <value>最大内存必须大于 0 MiB</value>
   </data>
   <data name="Mem_Val_WeightRange" xml:space="preserve">
-    <value>内存权重必须在 0 到 10000 之间</value>
+    <value>内存权重须为 0 至 10000</value>
   </data>
   <data name="Mem_Val_BufferRange" xml:space="preserve">
-    <value>内存缓冲比例必须在 5% 到 2000% 之间</value>
+    <value>内存缓冲比例须为 5% 至 2000%</value>
   </data>
   <data name="Mem_Val_MinGtMax" xml:space="preserve">
-    <value>最小内存（{0} MiB）不能大于最大内存（{1} MiB）</value>
+    <value>最小内存（{0} MiB）不能超过最大内存（{1} MiB）</value>
   </data>
   <data name="Mem_Val_MinGtStartup" xml:space="preserve">
-    <value>最小内存（{0} MiB）不能大于启动内存（{1} MiB）</value>
+    <value>最小内存（{0} MiB）不能超过启动内存（{1} MiB）</value>
   </data>
   <data name="Mem_Val_StartupGtMax" xml:space="preserve">
-    <value>启动内存（{0} MiB）不能大于最大内存（{1} MiB）</value>
+    <value>启动内存（{0} MiB）不能超过最大内存（{1} MiB）</value>
   </data>
   <data name="Cpu_Group_Compute" xml:space="preserve">
     <value>计算资源</value>
@@ -1538,7 +1576,7 @@
     <value>限制 (%)</value>
   </data>
   <data name="Cpu_Limit_Desc" xml:space="preserve">
-    <value>限制虚拟机最多能占用的宿主机 CPU 比例，避免把整台电脑拖卡</value>
+    <value>限制这台虚拟机可使用的 CPU 资源比例</value>
   </data>
   <data name="Cpu_Weight_Title" xml:space="preserve">
     <value>权重</value>
@@ -1574,7 +1612,7 @@
     <value>已绑定 {0} / {1}</value>
   </data>
   <data name="Affinity_NoHostProcessors" xml:space="preserve">
-    <value>宿主机没有提供可用于亲和性绑定的 CPU</value>
+    <value>宿主机没有可用于核心绑定的 CPU</value>
   </data>
   <data name="Affinity_Tooltip_Logical" xml:space="preserve">
     <value>逻辑 CPU {0}</value>
@@ -1592,7 +1630,7 @@
     <value>逻辑 CPU {0}</value>
   </data>
   <data name="Affinity_ReselectRequired" xml:space="preserve">
-    <value>已保存的绑核记录与当前设备不匹配，请重新选核，或清空后点应用解除绑定</value>
+    <value>原来的核心绑定已不适用，请重新选择核心，或清空后点“应用”</value>
   </data>
   <data name="Affinity_SavedApplied" xml:space="preserve">
     <value>亲和性已应用</value>
@@ -1674,7 +1712,7 @@
     <value>插槽</value>
   </data>
   <data name="Cpu_Sockets_Desc" xml:space="preserve">
-    <value>在虚拟机内模拟成几颗物理 CPU 插槽（一般保持 1 路，按 CPU 颗数授权的软件会看这里）</value>
+    <value>设置虚拟机中显示的 CPU 插槽数。通常保留 1 个即可，部分软件会按插槽数计算授权。</value>
   </data>
   <data name="Cpu_Sockets_Value" xml:space="preserve">
     <value>{0} 路</value>
@@ -1796,7 +1834,7 @@
     <value>主机资源保护</value>
   </data>
   <data name="Cpu_HostProtect_Desc" xml:space="preserve">
-    <value>当虚拟机持续狂吃宿主机响应时间时自动限流，避免宿主机和其他虚拟机卡死</value>
+    <value>当虚拟机持续占用过多资源时，限制它的 CPU 使用量，减少对宿主机和其他虚拟机的影响</value>
   </data>
   <data name="Cpu_Acount_Title" xml:space="preserve">
     <value>真实频率计数器</value>
@@ -1808,13 +1846,13 @@
     <value>硬件性能计数器（PMU）</value>
   </data>
   <data name="Cpu_Pmu_Desc" xml:space="preserve">
-    <value>向虚拟机透传硬件性能计数器，供代码性能分析工具采集指令与缓存指标</value>
+    <value>允许虚拟机内的性能分析工具读取指令执行、缓存使用等数据</value>
   </data>
   <data name="Cpu_Lbr_Title" xml:space="preserve">
     <value>分支跳转记录（LBR）</value>
   </data>
   <data name="Cpu_Lbr_Desc" xml:space="preserve">
-    <value>透传最近分支跳转历史记录，用于低开销热点代码剖析</value>
+    <value>允许虚拟机内的性能分析工具读取最近的分支跳转记录，帮助找出耗时较多的代码</value>
   </data>
   <data name="Cpu_Pebs_Title" xml:space="preserve">
     <value>精确事件采样（PEBS）</value>
@@ -1935,28 +1973,28 @@
     <value>需要先开启“硬件隔离扩展”</value>
   </data>
   <data name="Cpu_Val_CountPositive" xml:space="preserve">
-    <value>核心数（vCPU）必须大于 0</value>
+    <value>CPU 核心数必须大于 0</value>
   </data>
   <data name="Cpu_Val_ResRange" xml:space="preserve">
-    <value>CPU 预留比例必须在 0% 到 100% 之间</value>
+    <value>CPU 预留比例须为 0% 至 100%</value>
   </data>
   <data name="Cpu_Val_LimRange" xml:space="preserve">
-    <value>CPU 限制比例必须在 0% 到 100% 之间</value>
+    <value>CPU 限制比例须为 0% 至 100%</value>
   </data>
   <data name="Cpu_Val_WeightRange" xml:space="preserve">
-    <value>CPU 权重必须在 1 到 10000 之间</value>
+    <value>CPU 权重须为 1 至 10000</value>
   </data>
   <data name="Cpu_Val_ResGtLim" xml:space="preserve">
-    <value>CPU 预留比例（{0}%）不能高于限制比例（{1}%）</value>
+    <value>CPU 预留比例（{0}%）不能超过上限（{1}%）</value>
   </data>
   <data name="Cpu_Val_FreqMinGtCap" xml:space="preserve">
-    <value>CPU 频率下限（{0} MHz）不能高于频率上限（{1} MHz）</value>
+    <value>CPU 频率下限（{0} MHz）不能超过上限（{1} MHz）</value>
   </data>
   <data name="Cpu_Val_FreqDesiredGtCap" xml:space="preserve">
-    <value>期望频率（{0} MHz）不能高于频率上限（{1} MHz）</value>
+    <value>期望频率（{0} MHz）不能超过上限（{1} MHz）</value>
   </data>
   <data name="Cpu_Val_FreqDesiredLtMin" xml:space="preserve">
-    <value>期望频率（{0} MHz）不能低于频率下限（{1} MHz）</value>
+    <value>期望频率（{0} MHz）不能低于下限（{1} MHz）</value>
   </data>
   <data name="Host_Tab_Env" xml:space="preserve">
     <value>环境</value>
@@ -1972,6 +2010,15 @@
   </data>
   <data name="Host_Sched_Root" xml:space="preserve">
     <value>根</value>
+  </data>
+  <data name="Host_Sched_NotRunning" xml:space="preserve">
+    <value>未运行</value>
+  </data>
+  <data name="Host_Sched_LaunchFailed" xml:space="preserve">
+    <value>启动失败</value>
+  </data>
+  <data name="Host_Sched_Unreadable" xml:space="preserve">
+    <value>无法读取</value>
   </data>
   <data name="Host_Sched_Unknown" xml:space="preserve">
     <value>未知</value>
@@ -2064,7 +2111,7 @@
     <value>禁用</value>
   </data>
   <data name="Host_Env_ToggleSuccess" xml:space="preserve">
-    <value>Hyper-V 配置已更新</value>
+    <value>已更新 Hyper-V 配置</value>
   </data>
   <data name="Host_Env_Group_GpuPv" xml:space="preserve">
     <value>GPU-PV 要求</value>
@@ -2080,9 +2127,6 @@
   </data>
   <data name="Host_Env_IommuStatus" xml:space="preserve">
     <value>IOMMU 状态</value>
-  </data>
-  <data name="Host_Env_ServerOs" xml:space="preserve">
-    <value>属于 Windows Server 系统</value>
   </data>
   <data name="Host_Env_PendingRestart" xml:space="preserve">
     <value>待重启</value>
@@ -2103,7 +2147,7 @@
     <value>已配置启用 Hyper-V，重启宿主机后生效</value>
   </data>
   <data name="Host_Env_HvInfo_PendingDisable" xml:space="preserve">
-    <value>当前会话中的虚拟机监控程序仍在运行，重启宿主机后将停用</value>
+    <value>虚拟机监控程序仍在运行，重启宿主机后将停用</value>
   </data>
   <data name="Host_Env_HvInfo_Unknown" xml:space="preserve">
     <value>无法确认当前 Hyper-V 状态</value>
@@ -2130,13 +2174,13 @@
     <value>Hyper-V 管理服务已运行，但管理接口暂不可用</value>
   </data>
   <data name="Host_Env_Notice_PendingEnable" xml:space="preserve">
-    <value>已请求启用 Hyper-V，重启宿主机后生效</value>
+    <value>重启宿主机后将启用 Hyper-V</value>
   </data>
   <data name="Host_Env_Notice_PendingDisable" xml:space="preserve">
-    <value>已请求关闭虚拟机监控程序引导启动项，重启宿主机后生效</value>
+    <value>重启宿主机后，Hyper-V 将不再自动启动</value>
   </data>
   <data name="Host_Env_Notice_VmmsStarted" xml:space="preserve">
-    <value>已启动 Hyper-V 管理服务，现已就绪</value>
+    <value>已启动 Hyper-V 管理服务</value>
   </data>
   <data name="Host_Env_GpuPvInfo_Ready" xml:space="preserve">
     <value>GPU-PV 需要 Windows 10 1803 (Build 17134) 及以上版本</value>
@@ -2150,29 +2194,23 @@
   <data name="Host_Env_IommuInfo_Unavailable" xml:space="preserve">
     <value>未检测到硬件 DMA 保护，请在宿主机固件中启用 IOMMU 或 SMMU</value>
   </data>
-  <data name="Host_Env_ServerInfo_Ready" xml:space="preserve">
-    <value>当前宿主机属于 Windows Server 产品类型，支持原生 PCIe 设备直通 (DDA)</value>
-  </data>
-  <data name="Host_Env_ServerInfo_Workstation" xml:space="preserve">
-    <value>当前宿主机属于工作站产品类型，原生 PCIe 设备直通 (DDA) 需要 Windows Server</value>
-  </data>
-  <data name="Host_Env_ServerInfo_Pending" xml:space="preserve">
-    <value>原生 PCIe 设备直通 (DDA) 需要 Windows Server。宿主机已配置切换为 {0}，重启后生效。</value>
-  </data>
   <data name="Host_Set_Sub_Scheduler" xml:space="preserve">
     <value>CPU 调度</value>
   </data>
   <data name="Host_Set_Sched_Title" xml:space="preserve">
-    <value>调度器</value>
+    <value>调度器类型</value>
   </data>
   <data name="Host_Set_Sched_Desc" xml:space="preserve">
     <value>经典 / 核心 / 根三种 Hyper-V CPU 调度模式，更改后需重启宿主机生效</value>
   </data>
   <data name="Host_Set_Sched_PendingMismatch" xml:space="preserve">
-    <value>下次启动配置：{0}（当前正在运行：{1}）</value>
+    <value>当前使用{0}，重启宿主机后将使用{1}</value>
   </data>
   <data name="Host_Set_Sched_ChangedNotice" xml:space="preserve">
-    <value>调度器已切换为“{0}”，需重启宿主机后生效</value>
+    <value>调度器类型已更改，请重启宿主机生效</value>
+  </data>
+  <data name="Host_Set_Sched_SavedNotice" xml:space="preserve">
+    <value>已保存调度器设置</value>
   </data>
   <data name="Host_Set_Sched_ClassicBody" xml:space="preserve">
     <value>由 Hypervisor 调度，可自由分配所有线程，多个虚拟机可能会共用同一个线程。适合个人高性能场景，支持 CPU 组、CPU 配额、权重和预留。</value>
@@ -2184,10 +2222,10 @@
     <value>由系统内核调度，能识别大小核并动态调节功耗与性能。不支持 CPU 组、CPU 配额、权重和预留，核心绑定通过宿主机进程亲和性实现。</value>
   </data>
   <data name="Host_Set_Numa_Title" xml:space="preserve">
-    <value>NUMA 跨越</value>
+    <value>允许 NUMA 跨越</value>
   </data>
   <data name="Host_Set_Numa_Desc" xml:space="preserve">
-    <value>仅对多 NUMA 节点 CPU 生效。开启后允许虚拟机跨节点分配内存，但会增加内存延迟。</value>
+    <value>开启后虚拟机可跨物理节点分配内存</value>
   </data>
   <data name="Host_Set_Power_ExpandAll" xml:space="preserve">
     <value>全部展开</value>
@@ -2205,7 +2243,7 @@
     <value>选择</value>
   </data>
   <data name="Host_Set_AutoMount_Title" xml:space="preserve">
-    <value>插入磁盘自动挂载盘符</value>
+    <value>自动为新卷分配盘符</value>
   </data>
   <data name="Host_Set_AutoMount_Desc" xml:space="preserve">
     <value>控制 Windows 检测到新磁盘或新分区时是否自动分配盘符并挂载。关闭后，新接入的卷不会自动显示盘符，需要手动分配。</value>
@@ -2214,16 +2252,16 @@
     <value>主机原生 NVMe</value>
   </data>
   <data name="Host_Set_NativeNvme_Desc" xml:space="preserve">
-    <value>绕过传统的 SCSI 转换层，用原生 NVMe 驱动访问固态硬盘以提升随机读写性能。需重启宿主机生效，部分设备可能不兼容。</value>
+    <value>绕过 SCSI 转换层，使用原生 NVMe 存储驱动。重启后生效，部分设备可能不兼容。</value>
   </data>
   <data name="Host_Set_NativeNvme_Restart" xml:space="preserve">
-    <value>宿主机原生 NVMe 已更新，需重启宿主机后生效</value>
+    <value>NVMe 驱动设置已更改，请重启宿主机生效</value>
   </data>
   <data name="Host_Set_NativeNvme_Unsupported" xml:space="preserve">
     <value>仅支持 Windows Build 26100 及以上系统</value>
   </data>
   <data name="Host_Set_Mac_Title" xml:space="preserve">
-    <value>全局动态 MAC 地址池</value>
+    <value>动态 MAC 地址范围</value>
   </data>
   <data name="Host_Set_Mac_Desc" xml:space="preserve">
     <value>设置虚拟机使用动态 MAC 地址时的分配范围。局域网内有多台 Hyper-V 宿主机时，建议错开号段避免地址冲突。</value>
@@ -2238,34 +2276,55 @@
     <value>解锁消费级硬件限制</value>
   </data>
   <data name="Host_Set_GpuUnlock_Desc" xml:space="preserve">
-    <value>关闭安全与受支持设备分配检查，使消费级或未认证硬件也能启用 GPU 分区或设备直通</value>
+    <value>放宽设备分配限制，允许尝试使用未经认证的硬件进行 GPU 分区或设备直通</value>
   </data>
   <data name="Host_Set_OpenHcl_Title" xml:space="preserve">
     <value>从文件加载 OpenHCL 固件</value>
   </data>
   <data name="Host_Set_OpenHcl_Desc" xml:space="preserve">
-    <value>允许 Hyper-V 从本地文件加载自定义的 OpenHCL 或 IGVM 固件，用于自定义虚拟机引导环境</value>
+    <value>允许 Hyper-V 从本地文件加载 OpenHCL 固件</value>
   </data>
-  <data name="Host_Set_ServerSpoof_Title" xml:space="preserve">
-    <value>切换系统为服务器版本</value>
+  <data name="Host_Set_Mpo_Title" xml:space="preserve">
+    <value>禁用多平面叠加（MPO）</value>
   </data>
-  <data name="Host_Set_ServerSpoof_ConfirmTitle" xml:space="preserve">
-    <value>确认切换系统产品类型</value>
+  <data name="Host_Set_Mpo_Desc" xml:space="preserve">
+    <value>解决虚拟机分配 GPU 后画面冻结问题，重启后生效</value>
   </data>
-  <data name="Host_Set_ServerSpoof_ConfirmToServer" xml:space="preserve">
-    <value>此操作将修改离线 SYSTEM 注册表配置单元，在重启后将系统标识切换为 ServerNT。部分未兼容服务器版本的驱动可能导致引导失败，恢复备份会保存在 LocalAppData 中。确定继续吗？</value>
+  <data name="Host_Set_Mpo_Restart" xml:space="preserve">
+    <value>多平面叠加设置已更改，请重启宿主机生效</value>
   </data>
-  <data name="Host_Set_ServerSpoof_ConfirmToClient" xml:space="preserve">
-    <value>此操作将准备在下次重启后把系统产品标识恢复为 WinNT。恢复备份保存在 LocalAppData 中。确定继续吗？</value>
+  <data name="Host_Set_Hags_Title" xml:space="preserve">
+    <value>禁用硬件加速 GPU 计划（HAGS）</value>
   </data>
-  <data name="Host_Set_ServerSpoof_Restart" xml:space="preserve">
-    <value>已提交，需重启宿主机后生效</value>
+  <data name="Host_Set_Hags_Desc" xml:space="preserve">
+    <value>降低虚拟机分配 GPU 后关机卡死风险，重启后生效</value>
+  </data>
+  <data name="Host_Set_Hags_Restart" xml:space="preserve">
+    <value>硬件加速 GPU 计划设置已更改，请重启宿主机生效</value>
+  </data>
+  <data name="Host_Set_Hags_Unsupported" xml:space="preserve">
+    <value>仅支持 Windows Build 19041 及以上系统</value>
+  </data>
+  <data name="Host_Env_DisableConfirmTitle" xml:space="preserve">
+    <value>禁用 Hyper-V 服务</value>
+  </data>
+  <data name="Host_Env_DisableConfirmBody" xml:space="preserve">
+    <value>禁用 Hyper-V 服务需要重启宿主机，重启后本机所有虚拟机将无法启动和运行。确定继续吗？</value>
+  </data>
+  <data name="Storage_ResizeInvalidRange" xml:space="preserve">
+    <value>请输入 1 到 {0} 之间的整数容量（GiB）。</value>
+  </data>
+  <data name="Storage_CannotExpand" xml:space="preserve">
+    <value>当前状态不支持扩容该虚拟硬盘。</value>
+  </data>
+  <data name="Storage_CannotShrinkRunning" xml:space="preserve">
+    <value>虚拟机运行时不支持缩容，请先关机后再试。</value>
+  </data>
+  <data name="Cp_RestoreConfirmBody" xml:space="preserve">
+    <value>将恢复到“{0}”，当前未保存的状态将被覆盖且无法恢复。</value>
   </data>
   <data name="Host_Set_EnhancedSession_Title" xml:space="preserve">
-    <value>增强会话模式</value>
-  </data>
-  <data name="Host_Set_EnhancedSession_Desc" xml:space="preserve">
-    <value>主机侧许可：允许虚拟机控制台通过增强会话连接</value>
+    <value>允许增强会话模式</value>
   </data>
   <data name="Host_Set_DefaultPower_Shutdown" xml:space="preserve">
     <value>关机</value>
@@ -2317,7 +2376,7 @@
     <value>合并</value>
   </data>
   <data name="Cp_MergeDisabledTooltip" xml:space="preserve">
-    <value>父节点为初始起点或存在其他分支，不可向父节点合并</value>
+    <value>当前为根快照或父快照存在其他分支，不可合并</value>
   </data>
   <data name="Cp_MenuDelete" xml:space="preserve">
     <value>删除</value>
@@ -2343,12 +2402,6 @@
   <data name="Cp_Unresolved" xml:space="preserve">
     <value>快照写入已暂停，请先核实原 Hyper-V 作业和剩余挂接状态</value>
   </data>
-  <data name="Host_ProductRecovery" xml:space="preserve">
-    <value>恢复材料</value>
-  </data>
-  <data name="Host_ProductSubmitted" xml:space="preserve">
-    <value>注册表替换已提交</value>
-  </data>
   <data name="Cp_Verified" xml:space="preserve">
     <value>我已核实原作业及剩余资源</value>
   </data>
@@ -2356,7 +2409,7 @@
     <value>重新读取快照状态</value>
   </data>
   <data name="Cp_Changed" xml:space="preserve">
-    <value>快照范围已变化，请核对最新范围后再次确认</value>
+    <value>涉及的快照已变化，请重新核对后再确认</value>
   </data>
   <data name="Cp_CleanupMount" xml:space="preserve">
     <value>重试清理原挂接</value>
@@ -2446,7 +2499,7 @@
     <value>读取失败</value>
   </data>
   <data name="Advanced_InvalidResolution" xml:space="preserve">
-    <value>请输入有效分辨率，如 1280 x 720</value>
+    <value>请输入有效的分辨率，例如 1280 × 720</value>
   </data>
   <data name="Advanced_ResolutionPlaceholder" xml:space="preserve">
     <value>默认 或 宽 x 高</value>
@@ -2459,7 +2512,7 @@
 页面已保留，查看后可以再次返回</value>
   </data>
   <data name="Cp_CyclicTree" xml:space="preserve">
-    <value>快照关系存在循环，无法绘制</value>
+    <value>快照关系存在循环，无法绘制快照树</value>
   </data>
   <data name="Cp_ReadWriteFailed" xml:space="preserve">
     <value>无法读取或修改快照</value>
@@ -2780,7 +2833,7 @@
     <value>未找到可用 GPU</value>
   </data>
   <data name="Npu_NoHostAdapters" xml:space="preserve">
-    <value>未找到可用 NPU</value>
+    <value>未找到可分配的 NPU</value>
   </data>
   <data name="Gpu_NoPartitionSupport" xml:space="preserve">
     <value>不支持分区</value>
@@ -2789,10 +2842,10 @@
     <value>已添加</value>
   </data>
   <data name="Gpu_HostGpuMissing" xml:space="preserve">
-    <value>找不到对应的宿主机 GPU，无法确认可同步的驱动版本</value>
+    <value>未找到对应的宿主机 GPU，无法确认驱动版本</value>
   </data>
   <data name="Npu_HostMissing" xml:space="preserve">
-    <value>找不到对应的宿主机 NPU，无法确认可同步的驱动版本</value>
+    <value>未找到对应的宿主机 NPU，无法确认驱动版本</value>
   </data>
   <data name="Gpu_RemovalUnknown" xml:space="preserve">
     <value>无法确认是否移除成功，请刷新查看</value>
@@ -2831,7 +2884,7 @@
     <value>{0} 分区 {1}</value>
   </data>
   <data name="Gpu_SelectUnsupportedNotice" xml:space="preserve">
-    <value>仅支持未加密的 Windows 或 Linux 分区</value>
+    <value>仅支持未加密的 Windows 分区</value>
   </data>
   <data name="Gpu_BundleOnline" xml:space="preserve">
     <value>在线获取</value>
@@ -2849,7 +2902,7 @@
     <value>浏览</value>
   </data>
   <data name="Gpu_BundleMustBeZip" xml:space="preserve">
-    <value>部署包文件需为 .zip 压缩包</value>
+    <value>请选择 .zip 格式的部署包</value>
   </data>
   <data name="Gpu_BundleChecking" xml:space="preserve">
     <value>正在校验部署包…</value>
@@ -2873,25 +2926,25 @@
     <value>虚拟机名称为空</value>
   </data>
   <data name="Gpu_RefreshFailed" xml:space="preserve">
-    <value>刷新 GPU 列表失败：{0}</value>
+    <value>刷新 GPU 列表失败</value>
   </data>
   <data name="Gpu_DeploymentFailed" xml:space="preserve">
     <value>部署失败</value>
   </data>
   <data name="Gpu_OutcomeUnknown" xml:space="preserve">
-    <value>无法确认是否成功，请刷新查看</value>
+    <value>上次操作是否成功尚不确定，请刷新状态</value>
   </data>
   <data name="Gpu_CleanupRequired" xml:space="preserve">
-    <value>部分文件未清理完毕</value>
+    <value>仍有部分驱动文件未清理</value>
   </data>
   <data name="Gpu_Err_RepoMissing" xml:space="preserve">
-    <value>找不到宿主机驱动目录，无法安装</value>
+    <value>未找到宿主机驱动目录，无法安装驱动</value>
   </data>
   <data name="Gpu_Err_RepoAbnormal" xml:space="preserve">
     <value>宿主机驱动目录异常，已停止安装</value>
   </data>
   <data name="Gpu_Err_PrimaryDriverMissing" xml:space="preserve">
-    <value>未找到该显卡的宿主机驱动，请先重装驱动</value>
+    <value>宿主机上找不到此 GPU 的驱动，请先重装驱动</value>
   </data>
   <data name="Gpu_Err_VmDiskFull" xml:space="preserve">
     <value>虚拟机磁盘空间不足，无法安装驱动</value>
@@ -2900,7 +2953,7 @@
     <value>驱动文件写入失败</value>
   </data>
   <data name="Gpu_Err_PartitionInvalid" xml:space="preserve">
-    <value>所选分区已失效，请重新尝试</value>
+    <value>所选分区已失效，请重新选择</value>
   </data>
   <data name="Gpu_Err_NoSystemPartition" xml:space="preserve">
     <value>未找到可用的系统分区</value>
@@ -2930,13 +2983,13 @@
     <value>已跳过</value>
   </data>
   <data name="Gpu_UnfinishedDeployment" xml:space="preserve">
-    <value>上次配置有部分文件未清理完毕，请先重试清理</value>
+    <value>上次配置的文件未能全部删除，请再次尝试清理</value>
   </data>
   <data name="Gpu_CleanupPending" xml:space="preserve">
-    <value>部分文件未清理完毕</value>
+    <value>仍有部分驱动文件未清理</value>
   </data>
   <data name="Net_InvalidVlanId" xml:space="preserve">
-    <value>VLAN ID 必须是 1 至 4094 之间的整数</value>
+    <value>VLAN ID 须为 1 至 4094 的整数</value>
   </data>
   <data name="Net_InvalidVlanList" xml:space="preserve">
     <value>允许的 VLAN 列表须使用 1 至 4094 的编号或升序区间，例如 10,20-30</value>
@@ -2960,10 +3013,10 @@
     <value>默认关闭，绝大多数系统请使用标准高速网卡。适合安装 XP 等老旧系统，或需要传统 BIOS PXE 引导的场景，不支持硬件加速。</value>
   </data>
   <data name="Net_AddedConnected" xml:space="preserve">
-    <value>已添加网卡并连接到 {0}</value>
+    <value>已为“{0}”添加网卡并连接到“{1}”</value>
   </data>
   <data name="Net_AddedDisconnected" xml:space="preserve">
-    <value>已添加未连接的网卡</value>
+    <value>已为“{0}”添加网卡，尚未连接到虚拟交换机</value>
   </data>
   <data name="Net_RetainedAdapter" xml:space="preserve">
     <value>保留的网卡：{0}</value>
@@ -2990,7 +3043,7 @@
     <value>静态 MAC 地址须为 12 位十六进制字符</value>
   </data>
   <data name="Net_InvalidStaticMacExample" xml:space="preserve">
-    <value>静态 MAC 地址须为 12 位十六进制字符，例如 {0}</value>
+    <value>请输入 12 位十六进制 MAC 地址，例如 {0}</value>
   </data>
   <data name="Net_StaticMac" xml:space="preserve">
     <value>静态 MAC 地址</value>
@@ -3026,7 +3079,7 @@
     <value>专用</value>
   </data>
   <data name="Net_IpQueryIncomplete" xml:space="preserve">
-    <value>IP 地址查询未完成</value>
+    <value>未能查到所有 IP 地址</value>
   </data>
   <data name="Common_Reload" xml:space="preserve">
     <value>重新加载</value>
@@ -3092,15 +3145,15 @@
     <value>风暴限制 {0} 包/秒</value>
   </data>
   <data name="Net_Removed" xml:space="preserve">
-    <value>已移除“{0}”</value>
+    <value>已移除网卡“{0}”</value>
   </data>
   <data name="Net_PausedUnknown" xml:space="preserve">
-    <value>{0}
-底层任务的最终结果尚未确认，已暂停本次程序内对此虚拟机的网卡修改。</value>
+    <value>上次操作结果尚未确认，暂时无法修改网卡
+{0}</value>
   </data>
   <data name="Net_RefreshFailure" xml:space="preserve">
-    <value>{0}
-刷新失败：{1}</value>
+    <value>{0}，但未能刷新网卡列表
+{1}</value>
   </data>
   <data name="Net_SriovBandwidthCaution" xml:space="preserve">
     <value>已启用 SR-IOV 硬件直通，出站带宽上限限速可能被硬件通道绕过</value>
@@ -3136,10 +3189,10 @@
     <value>划分虚拟局域网隔离广播域，支持 Access、Trunk 与 PVLAN 模式</value>
   </data>
   <data name="Net_VlanListHelp" xml:space="preserve">
-    <value>VLAN 列表须使用 1 至 4094 的编号或升序区间，例如 10, 20, 30-40</value>
+    <value>请输入 1 至 4094 的 VLAN 编号或升序区间，例如 10, 20, 30-40</value>
   </data>
   <data name="Net_VlanDisconnected" xml:space="preserve">
-    <value>未连接虚拟交换机，策略将在接入后生效</value>
+    <value>尚未连接虚拟交换机，连接后 VLAN 设置才会生效</value>
   </data>
   <data name="Net_NatVlanWarning" xml:space="preserve">
     <value>NAT 交换机开启 VLAN 后无法访问外网</value>
@@ -3190,8 +3243,8 @@
     <value>指定主 VLAN 编号</value>
   </data>
   <data name="Net_SecondaryList" xml:space="preserve"><value>辅助 VLAN 列表</value></data>
-  <data name="Net_SecondaryListRequired" xml:space="preserve"><value>混杂模式必须指定辅助 VLAN 列表。</value></data>
-  <data name="Net_SecondaryListOverlap" xml:space="preserve"><value>混杂模式的辅助 VLAN 列表不能包含主 VLAN ID。</value></data>
+  <data name="Net_SecondaryListRequired" xml:space="preserve"><value>混杂模式下请填写辅助 VLAN 列表</value></data>
+  <data name="Net_SecondaryListOverlap" xml:space="preserve"><value>辅助 VLAN 列表不能包含主 VLAN ID</value></data>
   <data name="Net_SecondaryVlanId" xml:space="preserve">
     <value>辅助 VLAN ID</value>
   </data>
@@ -3223,7 +3276,7 @@
     <value>允许网卡组队</value>
   </data>
   <data name="Net_TeamingHelp" xml:space="preserve">
-    <value>仅开启组队权限，需进入虚拟机系统内将此网卡与同一台虚拟机的其他网卡绑定聚合，不可在此选择成员</value>
+    <value>开启后，还需在虚拟机内选择要与这张网卡组队的其他网卡</value>
   </data>
   <data name="Net_DhcpGuardHelp" xml:space="preserve">
     <value>拦截来自该虚拟机的非法 DHCP 响应报文，防止局域网地址欺骗</value>
@@ -3278,7 +3331,8 @@
 </value>
   </data>
   <data name="Net_StepIncomplete" xml:space="preserve">
-    <value>{0}{1}未完成。{2}</value>
+    <value>{0}{1}未能应用
+{2}</value>
   </data>
   <data name="Net_PortPolicyApplied" xml:space="preserve">
     <value>已保存“{0}”的网卡设置</value>
@@ -3314,7 +3368,7 @@
     <value>已选 {0} 项，将从所选插槽起依次挂载</value>
   </data>
   <data name="Storage_NotEnoughSlots" xml:space="preserve">
-    <value>可用插槽不足，请减少所选设备</value>
+    <value>插槽不足，请减少所选设备</value>
   </data>
   <data name="Storage_CheckingPath" xml:space="preserve">
     <value>正在检查路径…</value>
@@ -3418,7 +3472,7 @@
     <value>第 1 代虚拟机运行中不支持热添加光驱，请先关机</value>
   </data>
   <data name="Storage_AddStateRequired" xml:space="preserve">
-    <value>请在虚拟机已关机或正在运行时添加设备</value>
+    <value>虚拟机处于关机或运行状态时才能添加设备</value>
   </data>
   <data name="Storage_AvailablePassthrough" xml:space="preserve">
     <value>可直通</value>
@@ -3436,10 +3490,10 @@
     <value>添加存储</value>
   </data>
   <data name="Storage_PassthroughChanged" xml:space="preserve">
-    <value>设备身份或分配状态已变化，请重新选择直通设备</value>
+    <value>设备或分配状态已变化，请重新选择要直通的设备</value>
   </data>
   <data name="Storage_SlotChanged" xml:space="preserve">
-    <value>可用插槽已变化，请核对位置后重新提交</value>
+    <value>可用插槽已变化，请核对插槽后重新提交</value>
   </data>
   <data name="Storage_AttachDiskStep" xml:space="preserve">
     <value>挂载物理磁盘 {0}（{1}）</value>
@@ -3631,7 +3685,7 @@
     <value>请彻底关闭虚拟机后再编辑</value>
   </data>
   <data name="Storage_RelocateMissingMedia" xml:space="preserve">
-    <value>介质文件缺失，请先在路径页重新定位</value>
+    <value>找不到文件，请在“路径”页重新选择</value>
   </data>
   <data name="Storage_DismountFirst" xml:space="preserve">
     <value>已在宿主机挂载，请先卸载后再操作</value>
@@ -3646,7 +3700,7 @@
     <value>固定大小磁盘不支持压缩体积</value>
   </data>
   <data name="Storage_MountedCompactHelp" xml:space="preserve">
-    <value>已在宿主机挂载，压缩将直接执行文件系统感知回收</value>
+    <value>此磁盘已挂载到宿主机。压缩时会根据文件系统记录，回收未使用的空间。</value>
   </data>
   <data name="Storage_CompactHelp" xml:space="preserve">
     <value>回收未分配空闲块以缩小宿主机磁盘文件体积</value>
@@ -3860,10 +3914,10 @@
   </data>
   <data name="Storage_UnconfirmedTask" xml:space="preserve">
     <value>{0}。{1}
-请核对底层任务和实际资源。本次程序运行期间已停止对此虚拟机的存储修改。</value>
+请检查操作是否完成，并核对磁盘和设备的当前状态。本次运行期间，ExHyperV 已暂停对这台虚拟机的存储设置更改。</value>
   </data>
   <data name="Storage_ReadBackFailed" xml:space="preserve">
-    <value>回读存储状态失败</value>
+    <value>无法重新读取存储状态</value>
   </data>
   <data name="Storage_BackToList" xml:space="preserve">
     <value>返回</value>
@@ -3878,15 +3932,17 @@
     <value>插槽</value>
   </data>
   <data name="Settings_Diagnostics" xml:space="preserve"><value>日志</value></data>
-  <data name="Settings_EnableLogging" xml:space="preserve"><value>运行日志</value></data>
+  <data name="Settings_EnableLogging" xml:space="preserve"><value>日志记录</value></data>
   <data name="Settings_VerboseDiagnostics" xml:space="preserve"><value>详细日志</value></data>
+  <data name="Settings_LogExport" xml:space="preserve"><value>日志导出</value></data>
+  <data name="Settings_LogExportHelp" xml:space="preserve"><value>导出脱敏的 ZIP 诊断包，供开发者排查问题。</value></data>
   <data name="Settings_ExportLogs" xml:space="preserve"><value>导出</value></data>
   <data name="Settings_OpenLogs" xml:space="preserve"><value>打开目录</value></data>
   <data name="Settings_ClearLogs" xml:space="preserve"><value>清空</value></data>
   <data name="Settings_ZipType" xml:space="preserve"><value>诊断包 (.zip)</value></data>
-  <data name="Settings_Exported" xml:space="preserve"><value>诊断包已保存</value></data>
+  <data name="Settings_Exported" xml:space="preserve"><value>已保存诊断包</value></data>
   <data name="Settings_ClearConfirm" xml:space="preserve"><value>要删除所有已保留的运行日志吗？启用日志期间，新事件会继续写入。</value></data>
-  <data name="Settings_Cleared" xml:space="preserve"><value>运行日志已清空</value></data>
+  <data name="Settings_Cleared" xml:space="preserve"><value>已清空运行日志</value></data>
   <data name="Settings_System" xml:space="preserve"><value>系统</value></data>
   <data name="Settings_About" xml:space="preserve"><value>关于</value></data>
   <data name="Settings_LanguageHelp" xml:space="preserve"><value>更改界面显示语言，切换后立即生效</value></data>
@@ -3900,16 +3956,19 @@
   <data name="Settings_Exit" xml:space="preserve"><value>退出应用</value></data>
   <data name="Settings_ToTray" xml:space="preserve"><value>最小化到托盘</value></data>
   <data name="Settings_ShowWindow" xml:space="preserve"><value>显示主窗口</value></data>
-  <data name="Settings_TrayUnavailable" xml:space="preserve"><value>无法添加托盘图标，主窗口已保留</value></data>
+  <data name="Settings_TrayUnavailable" xml:space="preserve"><value>无法显示托盘图标，主窗口将保持打开</value></data>
+  <data name="Settings_StartupReadFailed" xml:space="preserve"><value>无法读取 Windows 启动项，当前显示已保存的设置。</value></data>
   <data name="Settings_StartupFailed" xml:space="preserve"><value>无法更新 Windows 启动项。{0}</value></data>
-  <data name="Settings_StartupConflict" xml:space="preserve"><value>其他程序或另一份 ExHyperV 已使用此启动项或启动文件</value></data>
+  <data name="Settings_StartupConflict" xml:space="preserve"><value>其他程序或另一份 ExHyperV 已使用此启动项</value></data>
   <data name="Settings_StartupPathUnavailable" xml:space="preserve"><value>找不到应用程序文件</value></data>
   <data name="Settings_AutoConsole" xml:space="preserve"><value>启动虚拟机后自动打开控制台</value></data>
   <data name="Settings_ConsoleSession" xml:space="preserve"><value>默认控制台会话</value></data>
   <data name="Settings_ConsoleHelp" xml:space="preserve"><value>点击连接或自动打开控制台时默认使用的会话模式</value></data>
   <data name="Settings_Basic" xml:space="preserve"><value>基本会话</value></data>
   <data name="Settings_Enhanced" xml:space="preserve"><value>增强会话</value></data>
-  <data name="Settings_LoggingHelp" xml:space="preserve"><value>在本地记录操作日志与异常信息，滚动日志最多占用 12 MiB</value></data>
+  <data name="Settings_LogBasic" xml:space="preserve"><value>基本</value></data>
+  <data name="Settings_LogDetailed" xml:space="preserve"><value>详细</value></data>
+  <data name="Settings_LoggingHelp" xml:space="preserve"><value>基本模式记录操作和异常，详细模式还会记录监控采样。</value></data>
   <data name="Settings_VerboseHelp" xml:space="preserve"><value>额外记录常规监控采样，用于排查性能或采样异常</value></data>
   <data name="Settings_VerboseRequiresLogging" xml:space="preserve"><value>需要先开启“运行日志”</value></data>
   <data name="Settings_LogManagement" xml:space="preserve"><value>日志管理</value></data>
@@ -3924,7 +3983,7 @@
   <data name="Settings_Feedback" xml:space="preserve"><value>问题反馈</value></data>
   <data name="Settings_GitHub" xml:space="preserve"><value>GitHub</value></data>
   <data name="Settings_Sponsor" xml:space="preserve"><value>赞助支持</value></data>
-  <data name="Settings_UpToDate" xml:space="preserve"><value>当前版本为 {0}，暂无更新的稳定版本</value></data>
+  <data name="Settings_UpToDate" xml:space="preserve"><value>当前版本为 {0}，暂无更新的稳定版</value></data>
   <data name="Settings_UpdateFound" xml:space="preserve"><value>发现新版本 {0}</value></data>
   <data name="Settings_ViewRelease" xml:space="preserve"><value>查看版本</value></data>
   <data name="Settings_UnknownRelease" xml:space="preserve"><value>无法识别发布版本号</value></data>
@@ -3964,7 +4023,7 @@
   <data name="Console_Sas" xml:space="preserve"><value>Ctrl+Alt+Del</value></data>
   <data name="Console_Capture" xml:space="preserve"><value>截取当前画面</value></data>
   <data name="Console_Copied" xml:space="preserve"><value>已截屏到剪贴板</value></data>
-  <data name="Console_NoFrame" xml:space="preserve"><value>尚未收到画面</value></data>
+  <data name="Console_NoFrame" xml:space="preserve"><value>尚未收到虚拟机画面</value></data>
   <data name="Console_Mute" xml:space="preserve"><value>静音虚拟机音频</value></data>
   <data name="Console_Unmute" xml:space="preserve"><value>开启虚拟机音频</value></data>
   <data name="Console_Fullscreen" xml:space="preserve"><value>全屏显示</value></data>
@@ -3978,15 +4037,15 @@
   <data name="Console_Open" xml:space="preserve"><value>已打开</value></data>
   <data name="Console_NewWindow" xml:space="preserve"><value>在新窗口打开</value></data>
   <data name="Console_InputRejected" xml:space="preserve"><value>虚拟机未接受输入</value></data>
-  <data name="Console_ResizeRejected" xml:space="preserve"><value>虚拟机未接受分辨率调整</value></data>
-  <data name="Console_ClipboardBusy" xml:space="preserve"><value>剪贴板正忙</value></data>
+  <data name="Console_ResizeRejected" xml:space="preserve"><value>虚拟机未应用新的分辨率</value></data>
+  <data name="Console_ClipboardBusy" xml:space="preserve"><value>剪贴板正忙，请稍后重试</value></data>
   <data name="Console_ClipboardFailed" xml:space="preserve"><value>剪贴板同步失败</value></data>
   <data name="Console_AudioFailed" xml:space="preserve"><value>无法播放虚拟机音频</value></data>
   <data name="Console_SessionMode" xml:space="preserve"><value>切换会话模式</value></data>
   <data name="Console_EnhancedUnavailable" xml:space="preserve"><value>当前不可用</value></data>
   <data name="Console_EnhancedHostDisabled" xml:space="preserve"><value>宿主未开启增强会话模式</value></data>
   <data name="Console_EnhancedGuestUnavailable" xml:space="preserve"><value>虚拟机未就绪或不支持</value></data>
-  <data name="Dash_Power_RestartEscalated" xml:space="preserve"><value>虚拟机未响应正常重启，已自动强制重启</value></data>
+  <data name="Dash_Power_RestartEscalated" xml:space="preserve"><value>“{0}”未能正常重启，已强制重启</value></data>
   <data name="Dash_Power_StopFallbackTitle" xml:space="preserve"><value>无法正常关闭 {0}</value></data>
   <data name="Dash_Power_StopFallbackBody" xml:space="preserve"><value>{0}&#x0A;&#x0A;是否强制关闭？这等于断电，虚拟机内未保存的数据将会丢失。</value></data>
   <data name="Host_Tab_Overview" xml:space="preserve"><value>总览</value></data>
@@ -4005,7 +4064,7 @@
   <data name="Advanced_EnhancedClipboard" xml:space="preserve"><value>增强会话剪贴板共享</value></data>
   <data name="Advanced_EnhancedClipboardHelp" xml:space="preserve"><value>允许在增强会话中与虚拟机同步剪贴板内容，修改将在下次连接或重连增强会话时生效</value></data>
   <data name="Advanced_EnhancedQuality" xml:space="preserve"><value>画质偏好</value></data>
-  <data name="Advanced_EnhancedQualityHelp" xml:space="preserve"><value>选择增强会话的宿主端画质与帧率偏好。帧率优先使用全屏视频流以获得高刷新率，平衡兼顾文字清晰与视频流畅，画质优先禁用有损视频编码以呈现最锐利画面，修改将在重连或下次连接增强会话时生效</value></data>
+  <data name="Advanced_EnhancedQualityHelp" xml:space="preserve"><value>在流畅度与文字锐度之间权衡，切换后重连生效</value></data>
   <data name="Advanced_EnhancedQualityFps" xml:space="preserve"><value>帧率优先</value></data>
   <data name="Advanced_EnhancedQualityBalanced" xml:space="preserve"><value>平衡</value></data>
   <data name="Advanced_EnhancedQualitySharp" xml:space="preserve"><value>画质优先</value></data>
@@ -4020,11 +4079,15 @@
   <data name="Console_MicSessionUnavailable" xml:space="preserve"><value>当前会话无法使用宿主机麦克风</value></data>
   <data name="Console_PlaybackSaveFailed" xml:space="preserve"><value>未能保存此虚拟机的声音偏好</value></data>
   <data name="Console_MicDisabledInSettings" xml:space="preserve"><value>已在“高级 / 控制台”中关闭该虚拟机的麦克风输入</value></data>
-  <data name="Console_MicUnavailable" xml:space="preserve"><value>未检测到可用的本机麦克风设备</value></data>
-  <data name="Console_MicFailed" xml:space="preserve"><value>无法开启本机麦克风录音</value></data>
+  <data name="Console_MicUnavailable" xml:space="preserve"><value>未检测到本机麦克风</value></data>
+  <data name="Console_MicFailed" xml:space="preserve"><value>无法启用本机麦克风</value></data>
   <data name="Console_AudioDisabledInSettings" xml:space="preserve"><value>已在“高级 / 控制台”中关闭该虚拟机的声音输出</value></data>
   <data name="Settings_Extensions" xml:space="preserve"><value>扩展</value></data>
   <data name="Settings_SuperSession" xml:space="preserve"><value>极致会话</value></data>
+  <data name="Console_MountGuestTools" xml:space="preserve"><value>挂载驱动光盘</value></data>
+  <data name="Console_EjectGuestTools" xml:space="preserve"><value>弹出驱动光盘</value></data>
+  <data name="Console_GuestToolsMounted" xml:space="preserve"><value>已挂载驱动光盘，请在虚拟机中运行光驱内的安装程序</value></data>
+  <data name="Console_GuestToolsEjected" xml:space="preserve"><value>已弹出驱动光盘</value></data>
   <data name="Extension_Service" xml:space="preserve"><value>扩展服务</value></data>
   <data name="Extension_Offline" xml:space="preserve"><value>未连接</value></data>
   <data name="Extension_Unverified" xml:space="preserve"><value>未证实</value></data>
@@ -4055,9 +4118,10 @@
   <data name="Extension_Storage" xml:space="preserve"><value>存储分析</value></data>
   <data name="Extension_ComputeQuota" xml:space="preserve"><value>GPU 性能限制</value></data>
   <data name="Extension_MemoryQuota" xml:space="preserve"><value>GPU 显存限制</value></data>
+  <data name="Extension_LegacyGpuCounters" xml:space="preserve"><value>旧版 GPU 性能指标</value></data>
   <data name="Extension_RunMode" xml:space="preserve"><value>运行方式</value></data>
   <data name="Extension_OnDemand" xml:space="preserve"><value>按需运行</value></data>
-  <data name="Extension_SaveError" xml:space="preserve"><value>无法保存扩展设置</value></data>
+  <data name="Extension_SaveError" xml:space="preserve"><value>保存扩展设置失败</value></data>
   <data name="Extension_Unavailable" xml:space="preserve"><value>（不可用）</value></data>
   <data name="Extension_DemoConsole" xml:space="preserve"><value>提供极致会话、USB 和摄像头重定向</value></data>
   <data name="Extension_DemoStorage" xml:space="preserve"><value>查看虚拟磁盘的空间使用情况</value></data>
@@ -4096,7 +4160,7 @@
   <data name="VmAdd_CreateButton" xml:space="preserve"><value>创建虚拟机</value></data>
   <data name="VmAdd_FieldVmName" xml:space="preserve"><value>虚拟机名称</value></data>
   <data name="VmAdd_FieldLocation" xml:space="preserve"><value>存放位置</value></data>
-  <data name="VmAdd_LocationRequired" xml:space="preserve"><value>请填写虚拟机存放位置。</value></data>
+  <data name="VmAdd_LocationRequired" xml:space="preserve"><value>请填写虚拟机存放位置</value></data>
   <data name="VmAdd_LocationHint" xml:space="preserve"><value>配置文件与新创建的虚拟磁盘默认存放在同一目录</value></data>
   <data name="VmAdd_FieldSwitch" xml:space="preserve"><value>虚拟交换机</value></data>
   <data name="VmAdd_SwitchHint" xml:space="preserve"><value>默认交换机即可让虚拟机正常访问网络</value></data>
@@ -4123,7 +4187,7 @@
   <data name="Host_Mem_SystemTag" xml:space="preserve"><value>系统</value></data>
   <data name="Host_Mem_PagingFmt" xml:space="preserve"><value>分页 {0} MB</value></data>
   <data name="Host_Gpu_NotDetected" xml:space="preserve"><value>未找到可用 GPU</value></data>
-  <data name="Host_Npu_NotDetected" xml:space="preserve"><value>未找到可用 NPU</value></data>
+  <data name="Host_Npu_NotDetected" xml:space="preserve"><value>未检测到 NPU</value></data>
   <data name="Host_Gpu_SharedVramTitle" xml:space="preserve"><value>共享显存</value></data>
   <data name="Host_Gpu_DedicatedVramTitle" xml:space="preserve"><value>专用显存</value></data>
   <data name="Host_Gpu_Engine3dFull" xml:space="preserve"><value>3D 渲染</value></data>
@@ -4215,6 +4279,14 @@
   <data name="Wizard_AutoLogon" xml:space="preserve"><value>自动登录桌面</value></data>
   <data name="Wizard_AutoLogonInfo" xml:space="preserve"><value>首次配置完成后自动跳过锁屏并进入桌面</value></data>
   <data name="Wizard_ServerPassword" xml:space="preserve"><value>服务器版本必须设置登录密码</value></data>
+  <data name="Wizard_X64PreviewOnly" xml:space="preserve"><value>这是 x64 安装介质预览，安装此系统需要 x64 宿主机</value></data>
+  <data name="Wizard_MediaType" xml:space="preserve"><value>介质类型</value></data>
+  <data name="Wizard_MediaArchitecture" xml:space="preserve"><value>架构</value></data>
+  <data name="Wizard_MediaVersion" xml:space="preserve"><value>映像版本</value></data>
+  <data name="Wizard_WindowsPeType" xml:space="preserve"><value>Windows PE</value></data>
+  <data name="Wizard_ValidationOsType" xml:space="preserve"><value>Windows Validation OS</value></data>
+  <data name="Wizard_WindowsPeInfo" xml:space="preserve"><value>从此光盘启动后可进入 Windows PE 命令行环境，安装桌面系统需要 Windows 安装介质</value></data>
+  <data name="Wizard_ValidationOsInfo" xml:space="preserve"><value>此光盘包含 Windows Validation OS 映像，将映像部署到虚拟磁盘后可启动命令行环境</value></data>
   <data name="Wizard_BlankPassword" xml:space="preserve"><value>留空则免密登录</value></data>
   <data name="Wizard_SelectEdition" xml:space="preserve"><value>请选择兼容的系统版本和语言</value></data>
   <data name="Wizard_InvalidUser" xml:space="preserve"><value>请输入有效的本地用户名，最多 20 个字符。请避开保留名称、非法字符及计算机名。</value></data>
@@ -4235,7 +4307,7 @@
   <data name="Wizard_Console" xml:space="preserve"><value>连接</value></data>
   <data name="Wizard_Background" xml:space="preserve"><value>后台继续</value></data>
   <data name="Wizard_ViewInstall" xml:space="preserve"><value>查看安装进度</value></data>
-  <data name="Wizard_VmMissing" xml:space="preserve"><value>未在当前虚拟机列表中找到此安装会话的目标</value></data>
+  <data name="Wizard_VmMissing" xml:space="preserve"><value>在列表中找不到本次安装的目标虚拟机</value></data>
   <data name="VmList_MoveGroup" xml:space="preserve"><value>移动到分组</value></data>
   <data name="VmList_RemoveFromGroup" xml:space="preserve"><value>移出分组</value></data>
   <data name="VmList_CreateGroupMenu" xml:space="preserve"><value>新建分组…</value></data>
@@ -4244,19 +4316,19 @@
   <data name="VmList_DissolveGroup" xml:space="preserve"><value>解散分组</value></data>
   <data name="VmList_GroupName" xml:space="preserve"><value>输入分组名称</value></data>
   <data name="VmList_CreateGroup" xml:space="preserve"><value>新建分组</value></data>
-  <data name="VmList_NoConfigPath" xml:space="preserve"><value>未找到虚拟机配置文件路径</value></data>
+  <data name="VmList_NoConfigPath" xml:space="preserve"><value>找不到“{0}”的配置文件路径</value></data>
   <data name="VmList_DeleteFiles" xml:space="preserve"><value>同时删除关联的虚拟磁盘与配置文件（不可恢复）</value></data>
   <data name="VmList_ConfirmDelete" xml:space="preserve"><value>确认删除</value></data>
   <data name="VmList_ConfirmPurge" xml:space="preserve"><value>确认彻底删除</value></data>
   <data name="VmList_InspectingFiles" xml:space="preserve"><value>正在检查关联磁盘与配置文件…</value></data>
   <data name="VmList_NoFiles" xml:space="preserve"><value>未检测到可删除的专属磁盘或配置文件</value></data>
-  <data name="VmList_DeleteFailed" xml:space="preserve"><value>删除虚拟机失败</value></data>
+  <data name="VmList_DeleteFailed" xml:space="preserve"><value>无法删除虚拟机“{0}”</value></data>
   <data name="VmList_EmptyHint" xml:space="preserve"><value>看起来还没有虚拟机，在左上角点击 + 添加吧！</value></data>
   <data name="VmList_DefaultGroup" xml:space="preserve"><value>新建分组 {0}</value></data>
   <data name="VmList_DeleteVmTitle" xml:space="preserve"><value>删除虚拟机“{0}”？</value></data>
   <data name="Wizard_AutoLogonShell" xml:space="preserve"><value>首次自动登录</value></data>
   <data name="Wizard_AutoLogonShellInfo" xml:space="preserve"><value>首次配置完成后自动登录 Server Core 并进入命令行会话</value></data>
-  <data name="Wizard_EmptySlotPending" xml:space="preserve"><value>应答光盘已弹出。虚拟机关机后可继续清理辅助光驱槽位。</value></data>
+  <data name="Wizard_EmptySlotPending" xml:space="preserve"><value>已弹出应答光盘。关闭虚拟机后，可移除安装时临时添加的光驱。</value></data>
   <data name="Wizard_CoreUnit" xml:space="preserve"><value>核</value></data>
   <data name="Wizard_GbUnit" xml:space="preserve"><value>GB</value></data>
   <data name="Wizard_Amount" xml:space="preserve"><value>{0} {1}</value></data>
@@ -4318,7 +4390,7 @@
   <data name="Extreme_MediaFile" xml:space="preserve"><value>视频文件</value></data>
   <data name="Extreme_ChooseVideo" xml:space="preserve"><value>选择文件并播放…</value></data>
   <data name="Extreme_Looping" xml:space="preserve"><value>循环视频源已启动</value></data>
-  <data name="Extreme_DeviceFailed" xml:space="preserve"><value>操作失败，已重新查询设备状态</value></data>
+  <data name="Extreme_DeviceFailed" xml:space="preserve"><value>操作失败，已重新检查设备状态</value></data>
   <data name="Extreme_AddUsb" xml:space="preserve"><value>添加 USB 设备</value></data>
   <data name="Extreme_NoUsbToAdd" xml:space="preserve"><value>未找到可用 USB 设备</value></data>
   <data name="Extreme_UsbChangeFailed" xml:space="preserve"><value>{0}：{1}</value></data>
@@ -4363,11 +4435,11 @@
   <data name="Host_Net_UpstreamNic" xml:space="preserve"><value>上游物理网卡</value></data>
   <data name="Host_Net_NoAvailNic" xml:space="preserve"><value>暂无空闲可用网卡</value></data>
   <data name="Host_Net_DeleteWarn" xml:space="preserve"><value>删除后已接入的虚拟机网卡将变为未连接状态，且无法撤销</value></data>
-  <data name="Host_Net_CutLines" xml:space="preserve"><value>已剪断 {0} 条连线</value></data>
-  <data name="Host_Net_WireConnected" xml:space="preserve"><value>已将“{0} / {1}”接入“{2}”</value></data>
-  <data name="Host_Net_WireDisconnected" xml:space="preserve"><value>已断开“{0} / {1}”的连线</value></data>
+  <data name="Host_Net_CutLines" xml:space="preserve"><value>已断开 {0} 条连线</value></data>
+  <data name="Host_Net_WireConnected" xml:space="preserve"><value>已将“{0}”的“{1}”连接到“{2}”</value></data>
+  <data name="Host_Net_WireDisconnected" xml:space="preserve"><value>已断开“{0}”的“{1}”连接</value></data>
   <data name="Host_Net_SwitchBridged" xml:space="preserve"><value>已将“{0}”桥接到物理网卡“{1}”</value></data>
-  <data name="Host_Net_HostAttached" xml:space="preserve"><value>已将“{0}”接入宿主机 OS</value></data>
+  <data name="Host_Net_HostAttached" xml:space="preserve"><value>宿主机已连接到虚拟交换机“{0}”</value></data>
   <data name="Host_Net_DropAttachHost" xml:space="preserve"><value>松手接入宿主机 OS</value></data>
   <data name="Host_Net_SwitchCreated" xml:space="preserve"><value>已创建虚拟交换机“{0}”</value></data>
   <data name="Host_Net_SwitchSaved" xml:space="preserve"><value>已保存</value></data>
@@ -4388,8 +4460,8 @@
     <value>已应用“{0}”的{1}</value>
   </data>
   <data name="Wizard_CreateInProgressCloseBlocked" xml:space="preserve"><value>正在创建虚拟机，请等待创建完成后再关闭或切换界面</value></data>
-  <data name="Cpu_Cond_DynMemFoldTopology" xml:space="preserve"><value>开启动态内存时，虚拟 NUMA 与插槽拓扑会被 Hyper-V 自动折叠为单路单节点</value></data>
-  <data name="Gpu_StateRequired" xml:space="preserve"><value>仅支持在虚拟机已关机或正在运行时操作</value></data>
+  <data name="Cpu_Cond_DynMemFoldTopology" xml:space="preserve"><value>启用动态内存后，虚拟机中只会显示 1 个 CPU 插槽和 1 个 NUMA 节点</value></data>
+  <data name="Gpu_StateRequired" xml:space="preserve"><value>虚拟机处于关机或运行状态时才能执行此操作</value></data>
   <data name="Cp_StateRequired" xml:space="preserve"><value>虚拟机当前状态不支持修改快照</value></data>
   <data name="Host_Set_PathPartialFailed" xml:space="preserve"><value>虚拟机默认位置已更新，但虚拟硬盘默认位置更新失败：{0}</value></data>
   <data name="Host_Net_SwitchPartialFailed" xml:space="preserve"><value>交换机已重命名为“{0}”，但更新配置失败：{1}</value></data>
@@ -4400,48 +4472,6 @@
   <data name="Storage_DiskChainConflict" xml:space="preserve"><value>父盘和差异磁盘不能同时挂载到这台虚拟机。</value></data>
   <data name="Storage_ParentConflict" xml:space="preserve"><value>父盘已挂载到当前虚拟机，无法添加差异磁盘。</value></data>
   <data name="Storage_DiskAlreadyAttached" xml:space="preserve"><value>这块硬盘已挂载到当前虚拟机。</value></data>
-  <data name="Settings_AppSession" xml:space="preserve"><value>应用会话</value></data>
-  <data name="Console_AppSessionRunning" xml:space="preserve"><value>应用会话已就绪</value></data>
-  <data name="Console_AppSessionWaiting" xml:space="preserve"><value>正在等待应用会话…</value></data>
-  <data name="Console_AppSessionWaitingHint" xml:space="preserve"><value>已连接到虚拟机。会话就绪后将打开所选应用。</value></data>
-  <data name="Console_AppsAll" xml:space="preserve"><value>全部应用</value></data>
-  <data name="Console_AppsInstalled" xml:space="preserve"><value>已安装</value></data>
-  <data name="Console_AppsBuiltIn" xml:space="preserve"><value>内置应用</value></data>
-  <data name="Console_AppsSystemTools" xml:space="preserve"><value>系统工具</value></data>
-  <data name="Console_AppsScopeTip" xml:space="preserve"><value>筛选应用分类</value></data>
-  <data name="Console_AppsCategoryEmpty" xml:space="preserve"><value>当前分类下没有应用</value></data>
-  <data name="Console_AppsSearch" xml:space="preserve"><value>搜索应用</value></data>
-  <data name="Console_AppsRefresh" xml:space="preserve"><value>刷新应用</value></data>
-  <data name="Console_AppsReading" xml:space="preserve"><value>正在连接…</value></data>
-  <data name="Console_AppsMissing" xml:space="preserve"><value>未找到匹配的应用</value></data>
-  <data name="Console_AppsNone" xml:space="preserve"><value>此账号下没有可用的应用</value></data>
-  <data name="Console_AppsFailed" xml:space="preserve"><value>无法读取应用</value></data>
-  <data name="Console_AppsOpening" xml:space="preserve"><value>正在打开“{0}”…</value></data>
-  <data name="Console_AppsQueued" xml:space="preserve"><value>应用会话就绪后将打开“{0}”</value></data>
-  <data name="Console_AppSessionSignIn" xml:space="preserve"><value>无法登录虚拟机</value></data>
-  <data name="Console_AppSessionSignInHint" xml:space="preserve"><value>请检查虚拟机的用户名和密码后重试</value></data>
-  <data name="Console_AppSessionRetrySignIn" xml:space="preserve"><value>重新登录</value></data>
-  <data name="Console_AppSessionPendingSignIn" xml:space="preserve"><value>正在等待虚拟机确认登录</value></data>
-  <data name="Console_AppSessionPendingHint" xml:space="preserve"><value>可以继续等待或重新输入凭据。如果需要更改密码或完成其他登录步骤，请切换到增强会话。</value></data>
-  <data name="Console_AppSessionInteractiveRequired" xml:space="preserve"><value>虚拟机未允许直接登录，应用未启动</value></data>
-  <data name="Console_AppSessionSignInTimeout" xml:space="preserve"><value>虚拟机未确认登录，已取消本次启动</value></data>
-  <data name="Console_AppSessionDelayed" xml:space="preserve"><value>仍在等待应用会话</value></data>
-  <data name="Console_AppSessionDelayedHint" xml:space="preserve"><value>已连接到虚拟机。可以继续等待，切换到增强会话检查登录状态，或重新尝试。</value></data>
-  <data name="Console_AppSessionEnded" xml:space="preserve"><value>应用会话已结束</value></data>
-  <data name="Console_AppSessionHint" xml:space="preserve"><value>应用窗口将直接显示在宿主机桌面上，也可从上方切回完整桌面</value></data>
-  <data name="Console_AppSessionOpenApps" xml:space="preserve"><value>全部应用</value></data>
-  <data name="Console_AppSessionRestart" xml:space="preserve"><value>重新启动应用会话</value></data>
-  <data name="Console_AppSessionChangeCreds" xml:space="preserve"><value>更改登录凭据</value></data>
-  <data name="Console_AppSessionForgetCreds" xml:space="preserve"><value>忘记此虚拟机的凭据</value></data>
-  <data name="Console_AppSessionCredsForgotten" xml:space="preserve"><value>已删除此虚拟机保存的凭据</value></data>
-  <data name="Console_AppSessionCredsForgetFailed" xml:space="preserve"><value>无法删除凭据，请在 Windows 凭据管理器中检查</value></data>
-  <data name="Console_AppSessionCredTitle" xml:space="preserve"><value>输入你的凭据</value></data>
-  <data name="Console_AppSessionCredPrompt" xml:space="preserve"><value>请输入虚拟机“{0}”的用户名和密码</value></data>
-  <data name="Console_AppSessionPasswordRequired" xml:space="preserve"><value>请输入虚拟机账号的用户名和密码</value></data>
-  <data name="Console_AppSessionLaunchFailed" xml:space="preserve"><value>无法启动应用会话：{0}</value></data>
-  <data name="Console_AppSessionLaunchFailedGeneric" xml:space="preserve"><value>无法启动应用。请重试。</value></data>
-  <data name="Console_AppSessionExecDenied" xml:space="preserve"><value>虚拟机拒绝启动 RemoteApp（错误码 {0}），请确认已在虚拟机内开启放行策略</value></data>
-  <data name="Console_AppSessionCredsSaveFailed" xml:space="preserve"><value>无法保存登录凭据，本次仍将继续启动</value></data>
   <data name="Console_AppShortcutTip" xml:space="preserve"><value>创建快捷方式</value></data>
   <data name="Console_AppShortcutDesktop" xml:space="preserve"><value>添加到桌面</value></data>
   <data name="Console_AppShortcutSaveAs" xml:space="preserve"><value>添加到…</value></data>
@@ -4449,7 +4479,6 @@
   <data name="Console_AppShortcutCreated" xml:space="preserve"><value>已为“{0}”创建快捷方式</value></data>
   <data name="Console_AppShortcutFailed" xml:space="preserve"><value>无法创建快捷方式</value></data>
   <data name="Console_AppShortcutVmNotFound" xml:space="preserve"><value>未找到目标虚拟机</value></data>
-  <data name="Console_AppShortcutNotReady" xml:space="preserve"><value>虚拟机尚未准备好启动应用会话，请确认已开启增强会话模式</value></data>
   <data name="Console_OpenMainWindow" xml:space="preserve"><value>打开 ExHyperV</value></data>
   <data name="GpuQuota_Title" xml:space="preserve"><value>GPU 配额</value></data>
   <data name="GpuQuota_NeedInstall" xml:space="preserve"><value>需要安装扩展</value></data>
@@ -4475,8 +4504,8 @@
   <data name="GpuQuota_RemoveButton" xml:space="preserve"><value>移除配额</value></data>
   <data name="GpuQuota_ApplyStep" xml:space="preserve"><value>应用 GPU 配额</value></data>
   <data name="GpuQuota_RemoveStep" xml:space="preserve"><value>移除 GPU 配额</value></data>
-  <data name="GpuQuota_AppliedToast" xml:space="preserve"><value>已应用 GPU 配额</value></data>
-  <data name="GpuQuota_RemovedToast" xml:space="preserve"><value>已移除 GPU 配额</value></data>
+  <data name="GpuQuota_AppliedToast" xml:space="preserve"><value>已应用“{0}”的 GPU 配额</value></data>
+  <data name="GpuQuota_RemovedToast" xml:space="preserve"><value>已移除“{0}”的 GPU 配额</value></data>
   <data name="GpuQuota_MemoryTooltipDiscreteGb" xml:space="preserve"><value>{0} MiB（约 {1}，占物理显存 {2}%）</value></data>
   <data name="GpuQuota_MemoryTooltipDiscreteMb" xml:space="preserve"><value>{0} MiB（占物理显存 {1}%）</value></data>
   <data name="GpuQuota_MemoryTooltipUmaGb" xml:space="preserve"><value>{0} MiB（约 {1}）</value></data>
@@ -4489,14 +4518,14 @@
   <data name="GpuQuota_StatusUnconfirmed" xml:space="preserve"><value>授权未确认</value></data>
   <data name="GpuQuota_StatusUnknown" xml:space="preserve"><value>状态待核实</value></data>
   <data name="GpuQuota_StatusFailed" xml:space="preserve"><value>配额应用失败</value></data>
-  <data name="GpuQuota_WarnUpdatePrevNotCarried" xml:space="preserve"><value>驱动已更新，但未能延续原有 GPU 配额。请确认扩展授权后重新应用配额。</value></data>
-  <data name="GpuQuota_WarnUpdateUnconfirmed" xml:space="preserve"><value>驱动已更新，但未能确认扩展授权，原有 GPU 配额未能延续</value></data>
-  <data name="GpuQuota_WarnApplyUnconfirmed" xml:space="preserve"><value>未能确认扩展授权状态，GPU 配额未应用</value></data>
-  <data name="GpuQuota_WarnDeployUnconfirmed" xml:space="preserve"><value>常规驱动已完成，但未能确认扩展授权状态，GPU 配额未应用</value></data>
+  <data name="GpuQuota_WarnUpdatePrevNotCarried" xml:space="preserve"><value>驱动已更新，请确认扩展授权后重新应用原 GPU 配额</value></data>
+  <data name="GpuQuota_WarnUpdateUnconfirmed" xml:space="preserve"><value>驱动已更新，但无法确认扩展授权，原 GPU 配额未保留</value></data>
+  <data name="GpuQuota_WarnApplyUnconfirmed" xml:space="preserve"><value>无法确认扩展授权，GPU 配额未应用</value></data>
+  <data name="GpuQuota_WarnDeployUnconfirmed" xml:space="preserve"><value>驱动已安装，但无法确认扩展授权，未应用 GPU 配额</value></data>
   <data name="GpuQuota_WarnApplyDenied" xml:space="preserve"><value>扩展未授权，GPU 配额未应用</value></data>
-  <data name="GpuQuota_WarnDeployDenied" xml:space="preserve"><value>常规驱动已安装，GPU 配额因扩展未授权已跳过</value></data>
+  <data name="GpuQuota_WarnDeployDenied" xml:space="preserve"><value>驱动已安装，扩展未获授权，未应用 GPU 配额</value></data>
   <data name="GpuQuota_WarnUnknownDiag" xml:space="preserve"><value>上次配额操作未返回最终确认（诊断编号 {0}），请刷新并核对后再继续</value></data>
-  <data name="GpuQuota_WarnUnknown" xml:space="preserve"><value>上次配额操作未返回最终确认，请刷新并核对后再继续</value></data>
+  <data name="GpuQuota_WarnUnknown" xml:space="preserve"><value>请先刷新并核对上次 GPU 配额操作的结果</value></data>
   <data name="GpuQuota_WarnBlockedDiag" xml:space="preserve"><value>GPU 配额扩展被阻止（诊断编号 {0}）</value></data>
   <data name="GpuQuota_WarnBlocked" xml:space="preserve"><value>GPU 配额扩展不可用</value></data>
   <data name="GpuQuota_WarnApplyFailedDiag" xml:space="preserve"><value>上次应用 GPU 配额失败（诊断编号 {0}）</value></data>
@@ -4507,4 +4536,44 @@
   <data name="GpuQuota_WindowsOnlyHelp" xml:space="preserve"><value>GPU 配额仅支持未加密的 Windows 系统分区</value></data>
   <data name="GpuQuota_WindowsOnlyEmpty" xml:space="preserve"><value>仅支持未加密的 Windows 分区</value></data>
   <data name="GpuQuota_NeedsVerification" xml:space="preserve"><value>待核实</value></data>
+  <data name="VmList_RemovedCleanup" xml:space="preserve"><value>虚拟机“{0}”已移除，但部分文件未能清理</value></data>
+  <data name="Host_Iov_Title" xml:space="preserve">
+    <value>启用 PCIe 设备直通 (IOV)</value>
+  </data>
+  <data name="Host_Iov_Restart" xml:space="preserve">
+    <value>修改后需重启宿主机生效</value>
+  </data>
+  <data name="Host_Iov_Native" xml:space="preserve">
+    <value>当前已是 Windows Server，原生支持 IOV。</value>
+  </data>
+  <data name="Host_Iov_Unsupported" xml:space="preserve">
+    <value>当前系统版本或架构不支持。</value>
+  </data>
+  <data name="Host_Iov_ReadFailed" xml:space="preserve">
+    <value>无法读取 IOV 配置</value>
+  </data>
+  <data name="Host_Iov_Label" xml:space="preserve">
+    <value>PCIe 设备直通 (IOV)</value>
+  </data>
+  <data name="Host_Iov_Server" xml:space="preserve">
+    <value>Windows Server 原生支持 PCIe 设备直通 (IOV)</value>
+  </data>
+  <data name="Host_Iov_Pending" xml:space="preserve">
+    <value>已配置启用，重启宿主机后生效</value>
+  </data>
+  <data name="Host_Iov_Registry" xml:space="preserve">
+    <value>已通过注册表启用 PCIe 设备直通 (IOV)</value>
+  </data>
+  <data name="Host_Iov_Bcd" xml:space="preserve">
+    <value>已通过启动项启用 PCIe 设备直通 (IOV)</value>
+  </data>
+  <data name="Host_Iov_Disabled" xml:space="preserve">
+    <value>未启用，可在“设置 → 高级”中启用 PCIe 设备直通 (IOV)</value>
+  </data>
+  <data name="Host_Iov_Unavailable" xml:space="preserve">
+    <value>当前系统版本或架构不支持 PCIe 设备直通 (IOV)</value>
+  </data>
+  <data name="Host_Snapshot_OsCaption" xml:space="preserve">
+    <value>Windows 11 专业工作站版 (Build 28000)</value>
+  </data>
 </root>

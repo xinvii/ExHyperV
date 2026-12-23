@@ -445,7 +445,7 @@ public sealed partial class VmStorageSettingsView
         slider.Value = safeIdx;
         slider.ValueChanged += i => { readout.Text = labels[i]; change(i); };
         AutomationProperties.SetName(slider, title);
-        return new StackPanel { Spacing = 10, Children = { Split(label, readout), slider } };
+        return new StackPanel { Spacing = 8, Children = { Split(label, readout), slider } };
     }
 
     private FrameworkElement CandidateCard(VmPassthroughCandidate c, bool selected, Action select)
@@ -523,7 +523,7 @@ public sealed partial class VmStorageSettingsView
         });
         var iconBadge = new Border
         {
-            Width = 38, Height = 38, CornerRadius = new(7),
+            Width = 36, Height = 36, CornerRadius = new(4),
             Opacity = available ? 1.0 : 0.55,
             Background = ThemeHelper.ThemeBrush(this, "SubtleFillColorSecondaryBrush"),
             BorderBrush = ThemeHelper.ThemeBrush(this, "DividerStrokeColorDefaultBrush"),
@@ -544,7 +544,7 @@ public sealed partial class VmStorageSettingsView
             return new Border
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                CornerRadius = new(6),
+                CornerRadius = new(4),
                 BorderThickness = new(1),
                 Padding = new(12, 10, 12, 10),
                 Background = ThemeHelper.ThemeBrush(this, "SubtleFillColorTertiaryBrush"),
@@ -571,7 +571,7 @@ public sealed partial class VmStorageSettingsView
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            CornerRadius = new(6),
+            CornerRadius = new(4),
             BorderThickness = new(1),
             Padding = new(12, 10, 12, 10),
             Background = ThemeHelper.ThemeBrush(this, selected ? "CardBackgroundFillColorDefaultBrush" : "SubtleFillColorTertiaryBrush"),
@@ -613,7 +613,7 @@ public sealed partial class VmStorageSettingsView
             IsoVolumeLabel = create && d.Dvd ? d.Label : null
         };
         await ReadSnapshotAsync();
-        if (!CanAddInPowerState) { Render(); throw new InvalidOperationException(L10n.Get("Storage_AddStateRequired")); }
+        if (!CanAddInPowerState) { Render(); throw new ArgumentException(L10n.Get("Storage_AddStateRequired")); }
         var prepared = await Task.Run(() => AppBackend.Current.Settings.PrepareAddRequest(request, generation, IsNotPoweredOff, attachments));
         if (!prepared.Success) { Render(); throw new InvalidOperationException(CoreMessageResolver.PresentRaw(prepared.Error).Summary); }
         CancellationToken.ThrowIfCancellationRequested();
@@ -628,7 +628,7 @@ public sealed partial class VmStorageSettingsView
     private async Task SubmitPhysicalAsync(AddDraft d)
     {
         await ReadSnapshotAsync();
-        if (!CanAddInPowerState) { Render(); throw new InvalidOperationException(L10n.Get("Storage_AddStateRequired")); }
+        if (!CanAddInPowerState) { Render(); throw new ArgumentException(L10n.Get("Storage_AddStateRequired")); }
         var candidates = Data(await AppBackend.Current.Settings.GetPassthroughCandidatesAsync(VmId).WaitAsync(CancellationToken));
         if (d.Selected.Any(selected => !candidates.Any(current => current.Availability == VmPassthroughAvailability.Available &&
             (selected.Disk is { } disk ? current.Disk is { } fresh && disk.Number == fresh.Number &&
@@ -638,14 +638,14 @@ public sealed partial class VmStorageSettingsView
             d.Candidates = candidates;
             d.Selected.Clear();
             Render();
-            throw new InvalidOperationException(L10n.Get("Storage_PassthroughChanged"));
+            throw new ArgumentException(L10n.Get("Storage_PassthroughChanged"));
         }
         var slots = PhysicalSlots(d);
         if (slots.Count == 0 || slots.Count != d.Selected.Count ||
             slots[0] != new VmStorageSlot(d.Slot.Type, d.Slot.Number, d.Slot.Location))
         {
             Render();
-            throw new InvalidOperationException(L10n.Get("Storage_SlotChanged"));
+            throw new ArgumentException(L10n.Get("Storage_SlotChanged"));
         }
         var requests = new List<VmStorageAddRequest>();
         for (int i = 0; i < slots.Count; i++)

@@ -15,365 +15,6 @@ namespace ExHyperV.Core.Tests;
 [TestClass, TestCategory("Regression")]
 public sealed class DesktopConsoleTests
 {
-    private sealed class AppNames : IProgress<IReadOnlyList<ConsoleGuestApp>>
-    {
-        public IReadOnlyList<ConsoleGuestApp>? Items { get; private set; }
-        public void Report(IReadOnlyList<ConsoleGuestApp> value) => Items = value;
-    }
-
-    [TestMethod]
-    public async Task GuestAppNamesAreReadyBeforeIconsAndCannotBeRetargeted()
-    {
-        const string rows = """
-            [{"Name":"Calculator","Id":"Calc!App"},{"Name":"Event Viewer","Id":"EventVwr"},{"Name":"Custom App","Id":"CustomApp"}]
-            [{"Name":"Changed","Id":"Calc!App","Icon":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","Category":1},{"Name":"Event Viewer","Id":"EventVwr","Icon":"","Category":2},{"Name":"Custom App","Id":"CustomApp","Icon":"","Category":0},{"Name":"Extra","Id":"Other","Category":0}]
-            """;
-        var names = new AppNames();
-        using var input = new StringReader(rows);
-        var apps = await LocalConsoleAppCatalog.ReadOutputAsync(input, names, CancellationToken.None);
-        Assert.IsNotNull(names.Items);
-        Assert.HasCount(3, names.Items);
-        Assert.HasCount(3, apps);
-        var calc = apps.Single(a => a.Id == "Calc!App");
-        var eventVwr = apps.Single(a => a.Id == "EventVwr");
-        var custom = apps.Single(a => a.Id == "CustomApp");
-        Assert.AreEqual("Calculator", calc.Name);
-        Assert.AreEqual(names.Items.Single(a => a.Id == "Calc!App").Arguments, calc.Arguments);
-        Assert.IsNotNull(calc.Icon);
-        Assert.AreEqual(ConsoleGuestAppCategory.BuiltIn, calc.Category);
-        Assert.AreEqual(ConsoleGuestAppCategory.SystemTool, eventVwr.Category);
-        Assert.AreEqual(ConsoleGuestAppCategory.Installed, custom.Category);
-    }
-
-    [TestMethod]
-    public async Task GuestAppCatalogHandlesEmptyMissingAndCancelledReads()
-    {
-        var names = new AppNames();
-        using var empty = new StringReader("[]");
-        Assert.HasCount(0, await LocalConsoleAppCatalog.ReadOutputAsync(empty, names, CancellationToken.None));
-        using var missing = new StringReader("");
-        await Assert.ThrowsAsync<InvalidDataException>(() =>
-            LocalConsoleAppCatalog.ReadOutputAsync(missing, names, CancellationToken.None));
-        using var pending = new StringReader("""[{"Name":"Calculator","Id":"Calc!App"}]""");
-        await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            LocalConsoleAppCatalog.ReadOutputAsync(pending, names, new CancellationToken(true)));
-        Assert.IsNull(names.Items);
-    }
-
-    [TestMethod]
-    public void ApplicationTilesLaunchOnlyRegisteredGuestIds()
-    {
-        const string apps = """
-            [
-                {"Name":"Calculator","Id":"Microsoft.WindowsCalculator_8wekyb3d8bbwe!App","Icon":"bad"},
-                {"Name":"Duplicate","Id":"microsoft.windowscalculator_8wekyb3d8bbwe!app"},
-                {"Name":"System utility","Id":"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\charmap.exe"},
-                {"Name":"Local path","Id":"C:\\ignored.exe"},
-                {"Name":"Path traversal","Id":"..\\file"},
-                {"Name":"Quoted","Id":"fake\" /select,xyz"},
-                {"Name":"Missing"}
-            ]
-            """;
-        var result = ConsoleGuestApp.Parse(apps);
-        Assert.HasCount(2, result);
-        var calculator = result.Single(a => a.Name == "Calculator");
-        Assert.IsNull(calculator.Icon);
-        Assert.AreEqual("\"shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App\"", calculator.Arguments);
-        Assert.AreEqual("\"shell:AppsFolder\\{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\charmap.exe\"", result.Single(a => a.Name == "System utility").Arguments);
-    }
-
-    [TestMethod]
-    public void HyperVSocketEndPointSerializesSockAddrHvLayout()
-    {
-        var vmId = Guid.Parse("3b92533f-bb6a-42a1-abb2-52ed18fd7974");
-        var serviceId = Guid.Parse("999e53d4-3d5c-4c3e-8779-bed06ec056e1");
-        var endpoint = new HyperVSocketEndPoint(vmId, serviceId);
-        var raw = endpoint.Serialize();
-        Assert.AreEqual(36, raw.Size);
-        Assert.AreEqual(HyperVSocketEndPoint.AfHyperV, raw.Family);
-        Assert.AreEqual(0, raw[2]);
-        Assert.AreEqual(0, raw[3]);
-        var restored = (HyperVSocketEndPoint)endpoint.Create(raw);
-        Assert.AreEqual(vmId, restored.VmId);
-        Assert.AreEqual(serviceId, restored.ServiceId);
-    }
-
-    [TestMethod]
-    public void HvDirectSessionEscapesAndUnescapesCliXmlStrings()
-    {
-        const string sample = "Line1\r\nLine2\t<tag attr=\"v\" & 'x'> literal _x000A_ 中文";
-        string escaped = HvDirectSession.EscapeCliXmlString(sample);
-        Assert.IsFalse(escaped.Contains('\r'));
-        Assert.IsFalse(escaped.Contains('\n'));
-        Assert.IsTrue(escaped.Contains("_x000D__x000A_"));
-        Assert.IsTrue(escaped.Contains("_x005F_x000A_"));
-        string xmlDecoded = System.Xml.Linq.XElement.Parse($"<S>{escaped}</S>").Value;
-        Assert.AreEqual(sample, HvDirectSession.UnescapeCliXmlString(xmlDecoded));
-    }
-
-    [TestMethod]
-    public void FreeRdpRailSessionAllowsGpuPresentationRequestBeforeStartAndRejectsZeroWindowAttach()
-    {
-        var options = new ConsoleConnectionOptions
-        {
-            VmId = Guid.NewGuid(),
-            Width = 1280,
-            Height = 720,
-            DesktopScale = 100
-        };
-        using var session = new FreeRdpRailSession(options, null, "user", "pass", program: null, arguments: null);
-        Assert.IsFalse(session.IsReady);
-        Assert.IsFalse(session.GpuPresentationEnabled);
-        Assert.IsTrue(session.EnableGpuPresentation(true));
-        Assert.IsFalse(session.GpuPresentationEnabled); // Only becomes active once native RAIL connection initializes DComp.
-        Assert.IsFalse(session.AttachWindowHwnd(0, 1234));
-        Assert.IsFalse(session.AttachWindowHwnd(1, 0));
-        Assert.IsFalse(session.EnableGpuPresentation(false));
-    }
-
-    [TestMethod]
-    public void RailInitialWindowFilterMinimizesPreExistingWindowsAndAllowsLaterRestore()
-    {
-        var filter = new ConsoleRailInitialWindowFilter();
-        Assert.IsTrue(filter.IsSuppressing);
-
-        // Pre-existing top-level window is suppressed and minimized once.
-        var first = filter.Evaluate(0x704BA, showState: 5, ownerWindowId: 0, style: 0x800F0000, extendedStyle: 0, width: 1125, height: 634);
-        Assert.AreEqual((true, true), first);
-        Assert.AreEqual(1, filter.PendingSuppressedCount);
-        Assert.AreEqual(1, filter.PendingMinimizeCount);
-
-        // Subsequent title/position update before minimize completes stays suppressed without re-sending SC_MINIMIZE.
-        var second = filter.Evaluate(0x704BA, showState: 5, ownerWindowId: 0, style: 0x800F0000, extendedStyle: 0, width: 1125, height: 634);
-        Assert.AreEqual((true, false), second);
-        Assert.AreEqual(1, filter.PendingMinimizeCount);
-
-        // Owned/tool windows and 0x0 shell windows during initial sweep are suppressed without SC_MINIMIZE
-        // and must not keep PendingMinimizeCount non-zero.
-        var popup = filter.Evaluate(0x80001, showState: 5, ownerWindowId: 0x704BA, style: 0x80000000, extendedStyle: 0x80, width: 300, height: 200);
-        Assert.AreEqual((true, false), popup);
-        var zeroShell = filter.Evaluate(0x504B6, showState: 5, ownerWindowId: 0, style: 0x80000000, extendedStyle: 0x8000088, width: 0, height: 0);
-        Assert.AreEqual((true, false), zeroShell);
-        Assert.AreEqual(1, filter.PendingMinimizeCount);
-
-        // Guest confirms the pre-existing window is now minimized (SW_SHOWMINIMIZED = 2).
-        var minimized = filter.Evaluate(0x704BA, showState: 2, ownerWindowId: 0, style: 0x800F0000, extendedStyle: 0, width: 146, height: 28);
-        Assert.AreEqual((false, false), minimized);
-        Assert.AreEqual(0, filter.PendingMinimizeCount);
-        Assert.AreEqual(2, filter.PendingSuppressedCount); // popup + zero-size shell window remain suppressed
-
-        filter.EndSuppression();
-        Assert.IsFalse(filter.IsSuppressing);
-
-        // A newly launched user app appears immediately.
-        var launched = filter.Evaluate(0x9011C, showState: 5, ownerWindowId: 0, style: 0x000F0000, extendedStyle: 0, width: 800, height: 600);
-        Assert.AreEqual((false, false), launched);
-
-        // Re-launching the minimized single-instance app restores it cleanly onto the host.
-        var restored = filter.Evaluate(0x704BA, showState: 5, ownerWindowId: 0, style: 0x800F0000, extendedStyle: 0, width: 1125, height: 634);
-        Assert.AreEqual((false, false), restored);
-
-        // A stubborn pre-existing popup that never minimized stays suppressed until deleted.
-        var stubborn = filter.Evaluate(0x80001, showState: 5, ownerWindowId: 0x704BA, style: 0x80000000, extendedStyle: 0x80, width: 300, height: 200);
-        Assert.AreEqual((true, false), stubborn);
-        filter.OnWindowDeleted(0x80001);
-        filter.OnWindowDeleted(0x504B6);
-        Assert.AreEqual(0, filter.PendingSuppressedCount);
-    }
-
-    [TestMethod]
-    public void RailInitialWindowFilterSuppressesPreExistingSurfaceBeforeLateWindowCreateAndWaitsForStreamingSurfaces()
-    {
-        var filter = new ConsoleRailInitialWindowFilter();
-        // HiDef RAIL sends WindowSurface frames for pre-existing windows before WindowCreate.
-        filter.ObservePreExistingSurface(0x9011C);
-        filter.ObservePreExistingSurface(0x704BA);
-
-        // Even if suppression ends before WindowCreate arrives, a window whose surface was seen
-        // during suppression is still suppressed and minimized when its WindowCreate arrives.
-        filter.EndSuppression();
-        var lateVisible = filter.Evaluate(0x9011C, showState: 5, ownerWindowId: 0, style: 0x000F0000, extendedStyle: 0, width: 1580, height: 1046);
-        Assert.AreEqual((true, true), lateVisible);
-
-        // A pre-existing window whose WindowCreate arrives already minimized releases cleanly.
-        var lateAlreadyMinimized = filter.Evaluate(0x704BA, showState: 2, ownerWindowId: 0, style: 0x000F0000, extendedStyle: 0, width: 292, height: 56);
-        Assert.AreEqual((false, false), lateAlreadyMinimized);
-        var laterRestore = filter.Evaluate(0x704BA, showState: 5, ownerWindowId: 0, style: 0x000F0000, extendedStyle: 0, width: 1100, height: 700);
-        Assert.AreEqual((false, false), laterRestore);
-
-        // Sweep settle policy must NOT expire at +2500ms while initial WindowSurface frames are still arriving.
-        Assert.IsFalse(ConsoleRailInitialWindowFilter.IsSweepSettled(
-            nowTick: 12_550, loginCompletedTick: 10_000,
-            hasWindowCreateSnapshot: false, hasPendingMinimizes: false,
-            lastInitialSurfaceTick: 12_480, lastWindowCreateTick: 0,
-            lastSuppressedActivityTick: 0, lastMinimizeSentTick: 0));
-
-        // Once WindowCreate snapshot arrives and SC_MINIMIZE is in flight, keep waiting.
-        Assert.IsFalse(ConsoleRailInitialWindowFilter.IsSweepSettled(
-            nowTick: 12_700, loginCompletedTick: 10_000,
-            hasWindowCreateSnapshot: true, hasPendingMinimizes: true,
-            lastInitialSurfaceTick: 12_580, lastWindowCreateTick: 12_650,
-            lastSuppressedActivityTick: 12_650, lastMinimizeSentTick: 12_650));
-
-        // After minimizes complete and activity has been quiet for 300ms, sweep settles.
-        Assert.IsTrue(ConsoleRailInitialWindowFilter.IsSweepSettled(
-            nowTick: 13_000, loginCompletedTick: 10_000,
-            hasWindowCreateSnapshot: true, hasPendingMinimizes: false,
-            lastInitialSurfaceTick: 12_580, lastWindowCreateTick: 12_650,
-            lastSuppressedActivityTick: 12_680, lastMinimizeSentTick: 12_650));
-
-        // Clean guest desktop with zero surfaces/windows settles after emptyDesktopFallbackMs.
-        Assert.IsTrue(ConsoleRailInitialWindowFilter.IsSweepSettled(
-            nowTick: 12_550, loginCompletedTick: 10_000,
-            hasWindowCreateSnapshot: false, hasPendingMinimizes: false,
-            lastInitialSurfaceTick: 0, lastWindowCreateTick: 0,
-            lastSuppressedActivityTick: 0, lastMinimizeSentTick: 0));
-    }
-
-    [TestMethod]
-    public void RailKeepsFloatingComboListsSeparateFromOrdinaryChildren()
-    {
-        Assert.IsTrue(ConsoleRailWindowPolicy.IsFloatingChild(0x40000000, 0x88));
-        Assert.IsFalse(ConsoleRailWindowPolicy.IsFloatingChild(0x40000000, 0x80));
-        Assert.IsFalse(ConsoleRailWindowPolicy.IsFloatingChild(0x40000000, 0x08));
-        Assert.IsFalse(ConsoleRailWindowPolicy.IsFloatingChild(0x80000000, 0x80088));
-    }
-
-    [TestMethod]
-    public void RailSuppressesGuestSnapStripWithoutHidingAppWindowsOrMenus()
-    {
-        static bool Suppressed(int x, int y, int w, int h, uint style = 0x80000000, uint ex = 0x80088) =>
-            ConsoleRailWindowPolicy.IsGuestSnapStrip(style, ex, x, y, w, h, 2880, 1920);
-
-        Assert.IsTrue(Suppressed(0, 0, 2880, 720));
-        Assert.IsTrue(ConsoleRailWindowPolicy.IsGuestSnapStrip(0x90000000, 0x80088, 0, 0, 1920, 360, 1920, 1080));
-        Assert.IsFalse(Suppressed(2140, 808, 78, 35));
-        Assert.IsFalse(Suppressed(1954, 953, 412, 268));
-        Assert.IsFalse(Suppressed(0, 0, 412, 268));
-        Assert.IsFalse(Suppressed(0, 0, 2880, 720, 0x80C00000));
-        Assert.IsFalse(Suppressed(0, 0, 2880, 720, ex: 0x80080));
-        Assert.IsFalse(Suppressed(0, 0, 2880, 1920));
-        Assert.IsFalse(Suppressed(0, 1200, 2880, 720));
-    }
-
-    [TestMethod]
-    public void RailResizeHaloAppliesOnlyToResizableNonMaximizedTopLevelWindowsAndMapsOuterPointsToEdges()
-    {
-        Assert.IsTrue(ConsoleRailWindowPolicy.ShouldUseResizeHalo(0, 0x000F0000, 0, 5, 200, 200, 1200, 800, 2880, 1920));
-        Assert.IsFalse(ConsoleRailWindowPolicy.ShouldUseResizeHalo(0, 0x000F0000, 0, 3, 0, 0, 2880, 1920, 2880, 1920));
-        Assert.IsFalse(ConsoleRailWindowPolicy.ShouldUseResizeHalo(0, 0x000F0000, 0, 2, -32000, -32000, 160, 28, 2880, 1920));
-        Assert.IsFalse(ConsoleRailWindowPolicy.ShouldUseResizeHalo(0, 0x000F0000, 0, 0, 200, 200, 1200, 800, 2880, 1920));
-        Assert.IsFalse(ConsoleRailWindowPolicy.ShouldUseResizeHalo(0, 0x000F0000, 0, 5, 0, 0, 2880, 1920, 2880, 1920));
-        Assert.IsFalse(ConsoleRailWindowPolicy.ShouldUseResizeHalo(0x1234, 0x000F0000, 0, 5, 200, 200, 600, 400, 2880, 1920));
-        Assert.IsFalse(ConsoleRailWindowPolicy.ShouldUseResizeHalo(0, 0x80000000, 0, 5, 200, 200, 600, 400, 2880, 1920));
-        Assert.IsFalse(ConsoleRailWindowPolicy.ShouldUseResizeHalo(0, 0x000F0000, 0x80, 5, 200, 200, 600, 400, 2880, 1920));
-
-        Assert.AreEqual((7, 5), ConsoleRailWindowPolicy.ComputeResizeHaloMargins(96));
-        Assert.AreEqual((11, 8), ConsoleRailWindowPolicy.ComputeResizeHaloMargins(144));
-        Assert.AreEqual((14, 10), ConsoleRailWindowPolicy.ComputeResizeHaloMargins(192));
-
-        Assert.AreEqual((300, 500), ConsoleRailWindowPolicy.MapHaloPointToGuest(290, 500, 300, 200, 1000, 700));
-        Assert.AreEqual((1299, 500), ConsoleRailWindowPolicy.MapHaloPointToGuest(1310, 500, 300, 200, 1000, 700));
-        Assert.AreEqual((700, 200), ConsoleRailWindowPolicy.MapHaloPointToGuest(700, 192, 300, 200, 1000, 700));
-        Assert.AreEqual((700, 899), ConsoleRailWindowPolicy.MapHaloPointToGuest(700, 910, 300, 200, 1000, 700));
-        Assert.AreEqual((300, 200), ConsoleRailWindowPolicy.MapHaloPointToGuest(290, 192, 300, 200, 1000, 700));
-        Assert.AreEqual((1299, 899), ConsoleRailWindowPolicy.MapHaloPointToGuest(1310, 910, 300, 200, 1000, 700));
-    }
-
-    [TestMethod]
-    public void RailMatchesSpawnedGuestWindowsToCatalogAppsByTitleOrToken()
-    {
-        ConsoleGuestApp[] catalog =
-        [
-            new("windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", "设置", null),
-            new("Microsoft.WindowsSoundRecorder_8wekyb3d8bbwe!App", "录音机", null),
-            new("Microsoft.Paint_8wekyb3d8bbwe!App", "画图", null),
-            new("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", "记事本", null),
-            new("MSEdge", "Microsoft Edge", null),
-        ];
-
-        Assert.AreEqual("设置", ConsoleRailWindowPolicy.TryMatchCatalogApp("设置", catalog)?.Name);
-        Assert.AreEqual("画图", ConsoleRailWindowPolicy.TryMatchCatalogApp("无标题 - 画图", catalog)?.Name);
-        Assert.AreEqual("Microsoft Edge", ConsoleRailWindowPolicy.TryMatchCatalogApp("新标签页 - 个人 - Microsoft\u200B Edge", catalog)?.Name);
-        Assert.AreEqual("记事本", ConsoleRailWindowPolicy.TryMatchCatalogApp("无标题 - Notepad", catalog)?.Name);
-        Assert.AreEqual("记事本", ConsoleRailWindowPolicy.TryMatchCatalogApp("Notepad", catalog)?.Name);
-        Assert.IsNull(ConsoleRailWindowPolicy.TryMatchCatalogApp("未匹配窗口", catalog));
-        Assert.IsNull(ConsoleRailWindowPolicy.TryMatchCatalogApp("", catalog));
-
-        var noIconIdentity = ConsoleAppShortcutService.BuildIdentity(Guid.NewGuid(), catalog[0]);
-        Assert.IsNull(noIconIdentity.IconPath, "Unloaded catalog apps must not pin ExHyperV's fallback diamond icon on guest taskbar windows.");
-        Assert.IsFalse(ConsoleAppShortcutService.IsAppSpecificIconPath(ConsoleAppShortcutService.ResolveFallbackAppIconFile()));
-        Assert.IsFalse(ConsoleAppShortcutService.IsAppSpecificIconPath(Environment.ProcessPath));
-    }
-
-    [TestMethod]
-    public void AppLauncherQueuesDistinctSelectionsUntilReadyOnlyOnce()
-    {
-        var queue = new ConsoleAppLaunchQueue();
-        var first = new ConsoleGuestApp("SoundRecorder", "Recorder", null);
-        var second = new ConsoleGuestApp("Calc", "Calculator", null);
-        var third = new ConsoleGuestApp("Notepad", "Notepad", null);
-        queue.Begin(first);
-        queue.Enqueue(first);
-        queue.Enqueue(second);
-        queue.Enqueue(second with { Id = "CALC" });
-        queue.Enqueue(third);
-        CollectionAssert.AreEqual(new[] { second, third }, queue.Drain());
-        Assert.HasCount(0, queue.Drain());
-        queue.Begin(first);
-        queue.Enqueue(second);
-        queue.Clear();
-        Assert.HasCount(0, queue.Drain());
-        queue.Begin(first);
-        queue.Enqueue(second);
-        queue.Begin(third);
-        Assert.HasCount(0, queue.Drain());
-    }
-
-    [TestMethod]
-    public void AppLaunchTimeoutRequiresAnUnconfirmedDesktopAndNeverTreatsItAsAnApp()
-    {
-        Assert.IsFalse(ConsoleSessionState.AppSignInTimedOut(true, false, false, null));
-        Assert.IsFalse(ConsoleSessionState.AppSignInTimedOut(true, false, false, 19_999));
-        Assert.IsTrue(ConsoleSessionState.AppSignInTimedOut(true, false, false, 20_000));
-        Assert.IsFalse(ConsoleSessionState.AppSignInTimedOut(false, false, false, 30_000));
-        Assert.IsFalse(ConsoleSessionState.AppSignInTimedOut(true, true, false, 30_000));
-        Assert.IsFalse(ConsoleSessionState.AppSignInTimedOut(true, false, true, 30_000));
-    }
-
-    [TestMethod]
-    public void AppSessionWaitsForRemoteAppAndAcceptsALateHandshake()
-    {
-        Assert.AreEqual(ConsoleAppPhase.Connecting, ConsoleSessionState.AppPhase(true, false, false, null));
-        Assert.AreEqual(ConsoleAppPhase.Waiting, ConsoleSessionState.AppPhase(true, false, false, 0));
-        Assert.AreEqual(ConsoleAppPhase.Waiting, ConsoleSessionState.AppPhase(true, false, false, 9999));
-        Assert.AreEqual(ConsoleAppPhase.Delayed, ConsoleSessionState.AppPhase(true, false, false, 10000));
-        Assert.AreEqual(ConsoleAppPhase.Waiting, ConsoleSessionState.AppPhase(true, false, true, 50));
-        Assert.AreEqual(ConsoleAppPhase.SignIn, ConsoleSessionState.AppPhase(false, false, true, null));
-        Assert.AreEqual(ConsoleAppPhase.Ready, ConsoleSessionState.AppPhase(true, true, true, 30001));
-        Assert.AreEqual(ConsoleAppPhase.Ended, ConsoleSessionState.AppPhase(false, false, false, null));
-    }
-
-    [TestMethod]
-    public void AppSessionOnlyPromptsAgainForRejectedGuestCredentials()
-    {
-        foreach (uint code in new uint[] { 0x20014, 0x20015, 0x2001B })
-        {
-            Assert.IsTrue(ConsoleSessionState.CredentialsRejected(code));
-            Assert.IsFalse(ConsoleSessionState.NeedsInteractiveSignIn(code));
-        }
-        foreach (uint code in new uint[] { 0x2000E, 0x20013, 0x20016, 0x20018, 0x2001A })
-        {
-            Assert.IsFalse(ConsoleSessionState.CredentialsRejected(code));
-            Assert.IsTrue(ConsoleSessionState.NeedsInteractiveSignIn(code));
-        }
-        foreach (uint code in new uint[] { 0, 0x10005, 0x20009, 0x2000D, 0xFFFFFFFE })
-        {
-            Assert.IsFalse(ConsoleSessionState.CredentialsRejected(code));
-            Assert.IsFalse(ConsoleSessionState.NeedsInteractiveSignIn(code));
-        }
-    }
-
     [TestMethod]
     public unsafe void WaveHeaderStaysOwnedUntilUnprepareSucceeds()
     {
@@ -1951,71 +1592,6 @@ public sealed class DesktopConsoleTests
     }
 
     [TestMethod]
-    public void AppShortcutLaunchArgumentsRoundTripAndValidateIds()
-    {
-        var vmId = Guid.Parse("3b92533f-bb6a-42a1-abb2-52ed18fd7974");
-        const string appId = "Microsoft.Paint_8wekyb3d8bbwe!App";
-        const string name = "画图";
-
-        string cmdLine = ConsoleAppShortcutService.BuildLaunchArguments(vmId, appId, name);
-        Assert.IsTrue(ConsoleAppShortcutService.TryParseLaunchCommandLine(cmdLine, out var parsed));
-        Assert.AreEqual(vmId, parsed.VmId);
-        Assert.AreEqual(appId, parsed.AppId);
-        Assert.AreEqual(name, parsed.DisplayName);
-
-        string aumid1 = ConsoleAppShortcutService.BuildAppUserModelId(vmId, appId);
-        string aumid2 = ConsoleAppShortcutService.BuildAppUserModelId(vmId, appId.ToUpperInvariant());
-        Assert.AreEqual(aumid1, aumid2);
-        Assert.IsTrue(aumid1.Length <= 128);
-        Assert.AreEqual("Microsoft Edge (test)", ConsoleAppShortcutService.BuildDefaultShortcutName("Microsoft Edge", "test"));
-        Assert.AreEqual("画图", ConsoleAppShortcutService.BuildDefaultShortcutName("画图", ""));
-
-        Assert.IsFalse(ConsoleAppShortcutService.TryParseLaunchCommandLine("--launch-app --vm 3b92533f-bb6a-42a1-abb2-52ed18fd7974 --app \"..\\evil.exe\"", out _));
-        Assert.IsFalse(ConsoleAppShortcutService.TryParseLaunchCommandLine("--launch-app --vm 3b92533f-bb6a-42a1-abb2-52ed18fd7974 --app \"foo;calc.exe\"", out _));
-        Assert.IsFalse(ConsoleAppShortcutService.TryParseLaunchCommandLine("--launch-app --vm not-a-guid --app \"Microsoft.Paint_8wekyb3d8bbwe!App\"", out _));
-    }
-
-    [TestMethod]
-    public void AppShortcutExportsLosslessIcoAndCreatesShellLink()
-    {
-        var vmId = Guid.NewGuid();
-        byte[] png;
-        using (var bmp = new System.Drawing.Bitmap(48, 48, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
-        {
-            using var g = System.Drawing.Graphics.FromImage(bmp);
-            g.Clear(System.Drawing.Color.FromArgb(255, 0, 120, 215));
-            using var ms = new MemoryStream();
-            bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
-            png = ms.ToArray();
-        }
-
-        Assert.IsTrue(ConsoleAppShortcutService.TryBuildIcoFromPng(png, out byte[] ico));
-        Assert.AreEqual(22 + png.Length, ico.Length);
-        Assert.AreEqual(1, ico[2]); // ICON type
-        Assert.AreEqual(48, ico[6]);
-        Assert.AreEqual(48, ico[7]);
-
-        string tempRoot = Path.Combine(Path.GetTempPath(), "ExHyperV.ShortcutTests." + Guid.NewGuid().ToString("N"));
-        try
-        {
-            string iconDir = Path.Combine(tempRoot, "icons");
-            string lnkPath = Path.Combine(tempRoot, "Paint.lnk");
-            var app = new ExHyperV.App.Backend.ConsoleGuestApp("Microsoft.Paint_8wekyb3d8bbwe!App", "画图", png);
-            string created = ConsoleAppShortcutService.CreateShortcut(
-                lnkPath, vmId, "test", app, iconRootDirectory: iconDir, targetExePath: Environment.ProcessPath);
-            Assert.AreEqual(lnkPath, created);
-            Assert.IsTrue(File.Exists(lnkPath), "ShellLink .lnk file must be written.");
-            Assert.IsTrue(new FileInfo(lnkPath).Length > 100);
-            string expectedIcon = ConsoleAppShortcutService.EnsureIconFile(vmId, app, iconDir);
-            Assert.IsTrue(File.Exists(expectedIcon), "Cached .ico file must be written.");
-        }
-        finally
-        {
-            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
-        }
-    }
-
-    [TestMethod]
     public void ConsoleShortcutLaunchArgumentsRoundTripAndPerVmAumid()
     {
         var vmA = Guid.Parse("3b92533f-bb6a-42a1-abb2-52ed18fd7974");
@@ -2025,19 +1601,13 @@ public sealed class DesktopConsoleTests
         Assert.IsTrue(ConsoleAppShortcutService.TryParseConsoleLaunchCommandLine(cmdLine, out var parsed));
         Assert.AreEqual(vmA, parsed.VmId);
         Assert.AreEqual("Windows 11 测试机", parsed.DisplayName);
-        Assert.IsFalse(ConsoleAppShortcutService.TryParseLaunchCommandLine(cmdLine, out _));
-
-        string appCmdLine = ConsoleAppShortcutService.BuildLaunchArguments(vmA, "Microsoft.Paint_8wekyb3d8bbwe!App", "画图");
-        Assert.IsFalse(ConsoleAppShortcutService.TryParseConsoleLaunchCommandLine(appCmdLine, out _));
 
         Assert.IsFalse(ConsoleAppShortcutService.TryParseConsoleLaunchCommandLine("--launch-console --vm not-a-guid", out _));
         Assert.IsFalse(ConsoleAppShortcutService.TryParseConsoleLaunchCommandLine("--launch-console --vm 00000000-0000-0000-0000-000000000000", out _));
 
         string aumidA = ConsoleAppShortcutService.BuildConsoleAppUserModelId(vmA);
         string aumidB = ConsoleAppShortcutService.BuildConsoleAppUserModelId(vmB);
-        string guestAumid = ConsoleAppShortcutService.BuildAppUserModelId(vmA, "Microsoft.Paint_8wekyb3d8bbwe!App");
         Assert.AreNotEqual(aumidA, aumidB);
-        Assert.AreNotEqual(aumidA, guestAumid);
         Assert.IsTrue(aumidA.Length <= 128);
         Assert.AreEqual("Windows 11", ConsoleAppShortcutService.BuildDefaultConsoleShortcutName("Windows 11"));
         Assert.AreEqual("VM", ConsoleAppShortcutService.BuildDefaultConsoleShortcutName("   "));
@@ -2080,6 +1650,18 @@ public sealed class DesktopConsoleTests
                 }
             }
             Assert.IsTrue(opaqueColored > 40, $"Expected visible colored pixels in rasterized SVG: {svg}");
+
+            Assert.IsTrue(ConsoleAppShortcutService.TryRasterizeConsoleOsIconToPng(svg, 256, out byte[] badgedPng), $"Console badged SVG rasterization failed for {svg}");
+            using var badgedMs = new MemoryStream(badgedPng);
+            using var badgedBmp = new System.Drawing.Bitmap(badgedMs);
+            Assert.AreEqual(256, badgedBmp.Width);
+            Assert.AreEqual(256, badgedBmp.Height);
+            var badgeCenter = badgedBmp.GetPixel(190, 185);
+            Assert.IsTrue(badgeCenter.A > 220 && badgeCenter.R < 80 && badgeCenter.G < 90 && badgeCenter.B < 110,
+                $"Expected dark circular monitor badge interior at (190,185) for {svg}, got {badgeCenter}");
+            var monitorStroke = badgedBmp.GetPixel(190, 164);
+            Assert.IsTrue(monitorStroke.A > 220 && monitorStroke.R > 210 && monitorStroke.G > 210 && monitorStroke.B > 210,
+                $"Expected bright white mini-monitor bezel at (190,164) for {svg}, got {monitorStroke}");
         }
 
         string tempRoot = Path.Combine(Path.GetTempPath(), "ExHyperV.ConsoleShortcutTests." + Guid.NewGuid().ToString("N"));
@@ -2087,6 +1669,14 @@ public sealed class DesktopConsoleTests
         {
             var vmId = Guid.NewGuid();
             string iconDir = Path.Combine(tempRoot, "os-icons");
+            Directory.CreateDirectory(iconDir);
+            string legacyIcoPath = Path.Combine(iconDir, "Ubuntu.ico");
+            // Seed a stale unbadged legacy ICO with a newer timestamp to ensure style-tag + content-hash caching bypasses old caches.
+            Assert.IsTrue(ConsoleAppShortcutService.TryRasterizeSvgToPng(Path.Combine(osDir, "Ubuntu.svg"), 256, out byte[] legacyPng));
+            Assert.IsTrue(ConsoleAppShortcutService.TryBuildIcoFromPng(legacyPng, out byte[] legacyIco));
+            File.WriteAllBytes(legacyIcoPath, legacyIco);
+            File.SetLastWriteTimeUtc(legacyIcoPath, DateTime.UtcNow.AddDays(1));
+
             string lnkPath = Path.Combine(tempRoot, "UbuntuDev.lnk");
             string created = ConsoleAppShortcutService.CreateConsoleShortcut(
                 lnkPath, vmId, "UbuntuDev", "Ubuntu",
@@ -2097,19 +1687,361 @@ public sealed class DesktopConsoleTests
             Assert.IsTrue(File.Exists(lnkPath), "Console .lnk file must be written.");
             Assert.IsTrue(new FileInfo(lnkPath).Length > 100);
 
-            string expectedIco = Path.Combine(iconDir, "Ubuntu.ico");
+            string expectedIco = ConsoleAppShortcutService.EnsureOsIconFile("Ubuntu", iconDir, appRoot);
             Assert.IsTrue(File.Exists(expectedIco), "Rasterized OS .ico file must be cached.");
+            Assert.AreNotEqual(legacyIcoPath, expectedIco, "Versioned content-hashed .ico path must differ from legacy path to bust Explorer cache.");
             byte[] icoBytes = File.ReadAllBytes(expectedIco);
             Assert.IsTrue(icoBytes.Length > 100);
             Assert.AreEqual(1, icoBytes[2]); // ICON type
             Assert.AreEqual(0, icoBytes[6]); // 256 encoded as 0 in ICO header
             Assert.AreEqual(0, icoBytes[7]);
+            Assert.IsFalse(icoBytes.AsSpan().SequenceEqual(legacyIco), "Stale unbadged cached .ico must be regenerated with the mini-monitor badge.");
+            Assert.IsTrue(File.ReadAllBytes(legacyIcoPath).AsSpan().SequenceEqual(icoBytes), "Existing legacy .ico must also be updated in-place for older shortcuts.");
+            using var icoPngStream = new MemoryStream(icoBytes, 22, icoBytes.Length - 22);
+            using var icoBmp = new System.Drawing.Bitmap(icoPngStream);
+            var cachedMonitorStroke = icoBmp.GetPixel(190, 164);
+            Assert.IsTrue(cachedMonitorStroke.A > 220 && cachedMonitorStroke.R > 210 && cachedMonitorStroke.G > 210 && cachedMonitorStroke.B > 210,
+                $"Expected regenerated cached .ico to include mini-monitor badge stroke, got {cachedMonitorStroke}");
         }
         finally
         {
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
     }
+
+    [TestMethod]
+    public void ShortcutLaunchTargetAndFallbackIconPreferPortableLauncherOverTransientExtractDir()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), "ExHyperV.PortableShortcutTests." + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            string portableExe = Path.Combine(tempRoot, "ExHyperV.exe");
+            string transientDir = Path.Combine(tempRoot, "ExHyperV-8241782b7a224549b484f1dc5a5927bd");
+            string transientExe = Path.Combine(transientDir, "ExHyperV.exe");
+            string assetsDir = Path.Combine(transientDir, "Assets");
+            string bundledIco = Path.Combine(assetsDir, "AppIcon.ico");
+            Directory.CreateDirectory(assetsDir);
+            File.WriteAllBytes(portableExe, [0x4D, 0x5A]);
+            File.WriteAllBytes(transientExe, [0x4D, 0x5A]);
+            File.WriteAllBytes(bundledIco, [0x00, 0x00, 0x01, 0x00]);
+
+            Assert.AreEqual(portableExe,
+                ConsoleAppShortcutService.ResolveLaunchExecutablePath(null, portableExe, transientExe));
+            Assert.AreEqual(transientExe,
+                ConsoleAppShortcutService.ResolveLaunchExecutablePath(null, null, transientExe));
+            Assert.AreEqual(transientExe,
+                ConsoleAppShortcutService.ResolveLaunchExecutablePath(null, Path.Combine(tempRoot, "Missing.exe"), transientExe));
+            Assert.AreEqual(transientExe,
+                ConsoleAppShortcutService.ResolveLaunchExecutablePath(null, "relative\\ExHyperV.exe", transientExe));
+            Assert.AreEqual(transientExe,
+                ConsoleAppShortcutService.ResolveLaunchExecutablePath(null, Path.Combine(tempRoot, "NotExe.txt"), transientExe));
+            Assert.AreEqual(@"C:\Custom\ExHyperV.exe",
+                ConsoleAppShortcutService.ResolveLaunchExecutablePath(@"C:\Custom\ExHyperV.exe", portableExe, transientExe));
+
+            // Portable mode must not point Explorer to the admin-only transient Assets\AppIcon.ico.
+            Assert.AreEqual(portableExe,
+                ConsoleAppShortcutService.ResolveFallbackAppIconFile(null, portableExe, transientExe));
+            Assert.AreEqual(bundledIco,
+                ConsoleAppShortcutService.ResolveFallbackAppIconFile(transientDir, null, transientExe));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void ConsoleAudioAvoidsUiThreadBlocking()
+    {
+        string? dir = AppContext.BaseDirectory;
+        string? appRoot = null;
+        while (!string.IsNullOrEmpty(dir))
+        {
+            string candidate = Path.Combine(dir, "src", "ExHyperV.App");
+            if (Directory.Exists(candidate))
+            {
+                appRoot = candidate;
+                break;
+            }
+            dir = Path.GetDirectoryName(dir);
+        }
+        Assert.IsNotNull(appRoot, $"Could not locate src/ExHyperV.App from {AppContext.BaseDirectory}");
+        string consoleDir = Path.Combine(appRoot, "UI", "Pages", "VirtualMachines", "Console");
+
+        string playbackSrc = File.ReadAllText(Path.Combine(consoleDir, "ConsolePlayback.cs"));
+        Assert.IsTrue(playbackSrc.Contains("ExHyperV Console Audio Out", StringComparison.Ordinal),
+            "ConsolePlayback must run WinMM waveOut calls on a dedicated background worker thread.");
+        Assert.IsTrue(playbackSrc.Contains("private void RunLoop()", StringComparison.Ordinal),
+            "ConsolePlayback must pump audio packets on its worker loop.");
+        Assert.IsFalse(playbackSrc.Contains("postUi(() => Play(", StringComparison.Ordinal) ||
+                       playbackSrc.Contains("TryEnqueue(() =>\r\n", StringComparison.Ordinal) ||
+                       playbackSrc.Contains("TryEnqueue(() =>\n", StringComparison.Ordinal),
+            "ConsolePlayback must not enqueue WinMM Play/Reset calls onto the WinUI dispatcher thread.");
+
+        string captureSrc = File.ReadAllText(Path.Combine(consoleDir, "ConsoleCapture.cs"));
+        Assert.IsTrue(captureSrc.Contains("ScheduleReconcile()", StringComparison.Ordinal),
+            "ConsoleCapture must reconcile WinMM waveIn state off the UI thread.");
+    }
+
+    [TestMethod]
+    public void KeyboardHookNormalizesRightShiftAndPreservesTrueExtendedKeys()
+    {
+        // Windows WH_KEYBOARD_LL sets LLKHF_EXTENDED (0x01) on physical VK_RSHIFT (0xA1 / 0x36),
+        // which PS/2 Set 1 and RDP Enhanced Session require as non-extended 0x36.
+        Assert.IsTrue(ConsoleKeyboardHook.TryResolveScanCode(0xA1, 0x36, 0x11, out ushort rShiftScan, out bool rShiftExt));
+        Assert.AreEqual((ushort)0x36, rShiftScan);
+        Assert.IsFalse(rShiftExt);
+
+        // Synthetic VK_RSHIFT without hardware scancode resolves via MAPVK_VK_TO_VSC_EX -> 0x0036.
+        Assert.IsTrue(ConsoleKeyboardHook.TryResolveScanCode(0xA1, 0x0036, 0x11, out ushort synthRShiftScan, out bool synthRShiftExt));
+        Assert.AreEqual((ushort)0x36, synthRShiftScan);
+        Assert.IsFalse(synthRShiftExt);
+
+        // XAML fallback path passes VirtualKey.Shift (0x10) with scancode 0x36.
+        Assert.IsFalse(ConsoleKeyboardHook.NormalizeExtendedFlag(0x10, 0x36, true));
+        Assert.IsFalse(ConsoleKeyboardHook.NormalizeExtendedFlag(0xA0, 0x2A, false));
+
+        // Windows sets IsExtendedKey/LLKHF_EXTENDED on VK_NUMLOCK (0x90 / 0x45), whereas PS/2 Set 1 and
+        // RDP require non-extended 0x45 (0xE045 is ignored by Windows Enhanced Session guests).
+        Assert.IsFalse(ConsoleKeyboardHook.NormalizeExtendedFlag(0x90, 0x45, true));
+        Assert.IsFalse(ConsoleKeyboardHook.NormalizeExtendedFlag(0x00, 0x45, true));
+        Assert.IsTrue(ConsoleKeyboardHook.TryResolveScanCode(0x90, 0x45, 0x01, out ushort numLockScan, out bool numLockExt));
+        Assert.AreEqual((ushort)0x45, numLockScan);
+        Assert.IsFalse(numLockExt);
+        Assert.IsTrue(ConsoleKeyboardHook.TryResolveScanCode(0x90, 0xE045, 0x00, out ushort synthNumLockScan, out bool synthNumLockExt));
+        Assert.AreEqual((ushort)0x45, synthNumLockScan);
+        Assert.IsFalse(synthNumLockExt);
+        // Ctrl+Break (0xE046) must keep extended=true.
+        Assert.IsTrue(ConsoleKeyboardHook.NormalizeExtendedFlag(0x03, 0x46, true));
+
+        // Left Shift stays non-extended 0x2A.
+        Assert.IsTrue(ConsoleKeyboardHook.TryResolveScanCode(0xA0, 0x2A, 0x10, out ushort lShiftScan, out bool lShiftExt));
+        Assert.AreEqual((ushort)0x2A, lShiftScan);
+        Assert.IsFalse(lShiftExt);
+
+        // True extended keys keep extended=true from either LLKHF_EXTENDED or 0xE0xx MAPVK_VK_TO_VSC_EX.
+        Assert.IsTrue(ConsoleKeyboardHook.TryResolveScanCode(0xA3, 0x1D, 0x11, out ushort rCtrlScan, out bool rCtrlExt));
+        Assert.AreEqual((ushort)0x1D, rCtrlScan);
+        Assert.IsTrue(rCtrlExt);
+
+        Assert.IsTrue(ConsoleKeyboardHook.TryResolveScanCode(0xA3, 0xE01D, 0x00, out ushort synthRCtrlScan, out bool synthRCtrlExt));
+        Assert.AreEqual((ushort)0x1D, synthRCtrlScan);
+        Assert.IsTrue(synthRCtrlExt);
+
+        Assert.IsTrue(ConsoleKeyboardHook.TryResolveScanCode(0xA5, 0xE038, 0x00, out ushort rAltScan, out bool rAltExt));
+        Assert.AreEqual((ushort)0x38, rAltScan);
+        Assert.IsTrue(rAltExt);
+
+        Assert.IsTrue(ConsoleKeyboardHook.TryResolveScanCode(0x2C, 0x37, 0x11, out ushort prtScrScan, out bool prtScrExt));
+        Assert.AreEqual((ushort)0x37, prtScrScan);
+        Assert.IsTrue(prtScrExt);
+
+        Assert.IsTrue(ConsoleKeyboardHook.TryResolveScanCode(0x6A, 0x37, 0x10, out ushort numMulScan, out bool numMulExt));
+        Assert.AreEqual((ushort)0x37, numMulScan);
+        Assert.IsFalse(numMulExt);
+
+        Assert.IsTrue(ConsoleKeyboardHook.TryResolveScanCode(0x6F, 0xE035, 0x00, out ushort numDivScan, out bool numDivExt));
+        Assert.AreEqual((ushort)0x35, numDivScan);
+        Assert.IsTrue(numDivExt);
+
+        Assert.IsTrue(ConsoleKeyboardHook.TryResolveScanCode(0x25, 0x4B, 0x11, out ushort leftArrowScan, out bool leftArrowExt));
+        Assert.AreEqual((ushort)0x4B, leftArrowScan);
+        Assert.IsTrue(leftArrowExt);
+
+        Assert.IsTrue(ConsoleKeyboardHook.TryResolveScanCode(0x25, 0x4B, 0x10, out ushort numpad4Scan, out bool numpad4Ext));
+        Assert.AreEqual((ushort)0x4B, numpad4Scan);
+        Assert.IsFalse(numpad4Ext);
+
+        Assert.IsFalse(ConsoleKeyboardHook.TryResolveScanCode(0xFF, 0, 0, out _, out _));
+
+        string consoleDir = LocateConsoleSourceDirectory();
+        string hookSrc = File.ReadAllText(Path.Combine(consoleDir, "ConsoleKeyboardHook.cs"));
+        StringAssert.Contains(hookSrc, "MapVirtualKeyW(vk, MapVkToVscEx)");
+        string inputSrc = File.ReadAllText(Path.Combine(consoleDir, "ConsoleWindow.Input.cs"));
+        StringAssert.Contains(inputSrc, "ConsoleKeyboardHook.NormalizeExtendedFlag(");
+    }
+
+    [TestMethod]
+    public unsafe void MixedDpiNativeCursorCreationDisablesOsRescalingAndCompensatesFallback()
+    {
+        // Windows 11+: thread cursor scaling is set to NONE, so native HCURSOR keeps exact monitor factor.
+        Assert.AreEqual(1.0, ConsoleDisplayPolicy.ComputeNativeCursorCreationFactor(1.0, 32, 64, threadScalingDisabled: true), 1e-6);
+        Assert.AreEqual(1.0, ConsoleDisplayPolicy.ComputeNativeCursorCreationFactor(1.0, 32, 48, threadScalingDisabled: true), 1e-6);
+        Assert.AreEqual(2.0, ConsoleDisplayPolicy.ComputeNativeCursorCreationFactor(2.0, 64, 32, threadScalingDisabled: true), 1e-6);
+
+        // Windows 10 fallback (no SetThreadCursorCreationScaling): pre-compensate for CopyImage -> CreateDpiCursors
+        // scaling by (monitorMetricsCursorPx / systemMetricsCursorPx).
+        double win10Sec100Pri200 = ConsoleDisplayPolicy.ComputeNativeCursorCreationFactor(1.0, 32, 64, threadScalingDisabled: false);
+        Assert.AreEqual(2.0, win10Sec100Pri200, 1e-6);
+        Assert.AreEqual(32, (32 * (int)Math.Round(32 * win10Sec100Pri200)) / 64);
+
+        double win10Sec100Pri150 = ConsoleDisplayPolicy.ComputeNativeCursorCreationFactor(1.0, 32, 48, threadScalingDisabled: false);
+        Assert.AreEqual(1.5, win10Sec100Pri150, 1e-6);
+        Assert.AreEqual(32, (32 * (int)Math.Round(32 * win10Sec100Pri150)) / 48);
+
+        double win10Sec200Pri100 = ConsoleDisplayPolicy.ComputeNativeCursorCreationFactor(2.0, 64, 32, threadScalingDisabled: false);
+        Assert.AreEqual(1.0, win10Sec200Pri100, 1e-6);
+        Assert.AreEqual(64, (64 * (int)Math.Round(32 * win10Sec200Pri100)) / 32);
+
+        // Live Windows 11 Win32 check: CopyImage(IMAGE_CURSOR, LR_COPYRETURNORG) under CURSOR_CREATION_SCALING_NONE
+        // preserves exact 32x32 pixel size and hotspot without OS DPI rescaling.
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+        {
+            Assert.IsTrue(NativeLibrary.TryLoad("user32.dll", typeof(DesktopConsoleTests).Assembly, DllImportSearchPath.System32, out nint user32));
+            Assert.IsTrue(NativeLibrary.TryGetExport(user32, "SetThreadCursorCreationScaling", out nint setScalingProc));
+            var setScaling = (delegate* unmanaged[Stdcall]<uint, uint>)setScalingProc;
+
+            uint saved = setScaling(96);
+            nint colorBitmap = 0, maskBitmap = 0, created = 0, copied = 0;
+            try
+            {
+                // Verify NONE(1) blocks CreateDpiCursors during both CreateIconIndirect and CopyImage.
+                uint prevInGuard = setScaling(1);
+                try
+                {
+                    Assert.AreEqual(96u, prevInGuard);
+                    var header = new TestBitmapInfoHeader
+                    {
+                        Size = (uint)sizeof(TestBitmapInfoHeader),
+                        Width = 32,
+                        Height = -32,
+                        Planes = 1,
+                        BitCount = 32
+                    };
+                    colorBitmap = TestCreateDIBSection(0, ref header, 0, out nint bits, 0, 0);
+                    Assert.AreNotEqual((nint)0, colorBitmap);
+                    Assert.AreNotEqual((nint)0, bits);
+                    byte[] mask = new byte[4 * 32];
+                    maskBitmap = TestCreateBitmap(32, 32, 1, 1, mask);
+                    Assert.AreNotEqual((nint)0, maskBitmap);
+
+                    var info = new TestIconInfo { IconFlag = 0, HotX = 5, HotY = 7, Mask = maskBitmap, Color = colorBitmap };
+                    created = TestCreateIconIndirect(ref info);
+                    Assert.AreNotEqual((nint)0, created);
+
+                    // Exact CopyImage call made by Microsoft.UI.Input.dll::CreateFromHCursor.
+                    copied = TestCopyImage(created, 2, 0, 0, 0x4000);
+                    Assert.AreNotEqual((nint)0, copied);
+                }
+                finally
+                {
+                    setScaling(prevInGuard);
+                }
+
+                Assert.IsTrue(TestGetIconInfo(copied, out var outInfo));
+                try
+                {
+                    Assert.AreEqual(5, outInfo.HotX);
+                    Assert.AreEqual(7, outInfo.HotY);
+                    nint bmHandle = outInfo.Color != 0 ? outInfo.Color : outInfo.Mask;
+                    Assert.IsTrue(TestGetObjectBitmap(bmHandle, sizeof(TestBitmap), out var bm) > 0);
+                    int actualH = outInfo.Color != 0 ? bm.Height : bm.Height / 2;
+                    Assert.AreEqual(32, bm.Width);
+                    Assert.AreEqual(32, actualH);
+                }
+                finally
+                {
+                    if (outInfo.Color != 0) TestDeleteObject(outInfo.Color);
+                    if (outInfo.Mask != 0) TestDeleteObject(outInfo.Mask);
+                }
+            }
+            finally
+            {
+                if (copied != 0 && copied != created) TestDestroyIcon(copied);
+                if (created != 0) TestDestroyIcon(created);
+                if (maskBitmap != 0) TestDeleteObject(maskBitmap);
+                if (colorBitmap != 0) TestDeleteObject(colorBitmap);
+                if (saved != 0) setScaling(saved);
+            }
+        }
+
+        string consoleDir = LocateConsoleSourceDirectory();
+        string surfaceSrc = File.ReadAllText(Path.Combine(consoleDir, "ConsoleSurface.cs"));
+        StringAssert.Contains(surfaceSrc, "SetThreadCursorCreationScaling");
+        StringAssert.Contains(surfaceSrc, "TrySetThreadCursorCreationScaling(CursorCreationScalingNone)");
+        StringAssert.Contains(surfaceSrc, "GetNativeHostCursorFactor(");
+
+        string connectionSrc = File.ReadAllText(Path.Combine(consoleDir, "ConsoleWindow.Connection.cs"));
+        int xamlRootIdx = connectionSrc.IndexOf("Root.XamlRoot is { RasterizationScale: > 0 }", StringComparison.Ordinal);
+        int layoutScaleIdx = connectionSrc.IndexOf("if (layoutScale > 0) return layoutScale;", StringComparison.Ordinal);
+        Assert.IsTrue(xamlRootIdx >= 0 && layoutScaleIdx > xamlRootIdx,
+            "HostScaleFactor must prefer live Root.XamlRoot.RasterizationScale over cached layoutScale.");
+    }
+
+    private static string LocateConsoleSourceDirectory()
+    {
+        string? dir = AppContext.BaseDirectory;
+        while (!string.IsNullOrEmpty(dir))
+        {
+            string candidate = Path.Combine(dir, "src", "ExHyperV.App", "UI", "Pages", "VirtualMachines", "Console");
+            if (Directory.Exists(candidate)) return candidate;
+            dir = Path.GetDirectoryName(dir);
+        }
+        Assert.Fail($"Could not locate Console source directory from {AppContext.BaseDirectory}");
+        return string.Empty;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TestBitmapInfoHeader
+    {
+        public uint Size;
+        public int Width, Height;
+        public ushort Planes, BitCount;
+        public uint Compression, SizeImage;
+        public int XPelsPerMeter, YPelsPerMeter;
+        public uint ClrUsed, ClrImportant;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TestIconInfo
+    {
+        public int IconFlag, HotX, HotY;
+        public nint Mask, Color;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TestBitmap
+    {
+        public int Type, Width, Height, WidthBytes;
+        public ushort Planes, BitsPixel;
+        public nint Bits;
+    }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("gdi32.dll", EntryPoint = "CreateDIBSection")]
+    private static extern nint TestCreateDIBSection(nint hdc, ref TestBitmapInfoHeader pbmi, uint usage, out nint ppvBits, nint hSection, uint offset);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("gdi32.dll", EntryPoint = "CreateBitmap")]
+    private static extern nint TestCreateBitmap(int nWidth, int nHeight, uint nPlanes, uint nBitCount, byte[] lpBits);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("gdi32.dll", EntryPoint = "GetObjectW")]
+    private static extern int TestGetObjectBitmap(nint h, int c, out TestBitmap pv);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("gdi32.dll", EntryPoint = "DeleteObject")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TestDeleteObject(nint ho);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll", EntryPoint = "CreateIconIndirect")]
+    private static extern nint TestCreateIconIndirect(ref TestIconInfo piconinfo);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll", EntryPoint = "CopyImage")]
+    private static extern nint TestCopyImage(nint h, uint type, int cx, int cy, uint flags);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll", EntryPoint = "GetIconInfo")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TestGetIconInfo(nint hIcon, out TestIconInfo piconinfo);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll", EntryPoint = "DestroyIcon")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TestDestroyIcon(nint hIcon);
 
     private sealed class Connector : IConsoleHostExtensionConnector
     {

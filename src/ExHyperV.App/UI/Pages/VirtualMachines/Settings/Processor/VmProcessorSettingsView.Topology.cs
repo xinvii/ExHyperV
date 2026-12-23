@@ -55,7 +55,7 @@ public sealed partial class VmProcessorSettingsView
             {
                 if (updatingTopologySliders) return;
                 int vcpu = ReadVmCoreCount();
-                var counts = VmProcessorTopologyPreview.GetAchievableCounts(vcpu);
+                var counts = GetAchievableSocketCounts(vcpu, ReadCurrentSmtMode());
                 int desiredSockets = counts[Math.Clamp(pos, 0, counts.Length - 1)];
                 int curPerNuma = Math.Max(1, ReadFieldInt(procPerNumaField, vcpu));
                 int curNumas = Math.Max(1, (vcpu + curPerNuma - 1) / curPerNuma);
@@ -72,7 +72,7 @@ public sealed partial class VmProcessorSettingsView
             },
             pos =>
             {
-                var counts = VmProcessorTopologyPreview.GetAchievableCounts(ReadVmCoreCount());
+                var counts = GetAchievableSocketCounts(ReadVmCoreCount(), ReadCurrentSmtMode());
                 return L10n.Format("Cpu_Sockets_Value", counts[Math.Clamp(pos, 0, counts.Length - 1)]);
             });
         topoSocketsSlider = socketsSlider;
@@ -158,7 +158,7 @@ public sealed partial class VmProcessorSettingsView
             onSliderPosChanged: pos =>
             {
                 if (updatingTopologySliders) return;
-                l3WaysField.RestoreDraft(Math.Max(0, pos).ToString(CultureInfo.InvariantCulture));
+                l3WaysField.RestoreDraft(pos <= 0 ? (string?)null : pos.ToString(CultureInfo.InvariantCulture));
                 SyncTopologySlidersAndPreview();
             },
             pos => pos <= 0 ? L10n.Get("Common_Default") : L10n.Format("Cpu_Ways_Value", pos));
@@ -172,6 +172,10 @@ public sealed partial class VmProcessorSettingsView
             ((SettingFieldEditor)liveRow.Tag).ValueEdited += () => SyncTopologySlidersAndPreview();
 
         topologyPreview = new VmProcessorTopologyPreview();
+        topologyPreview.Loaded += (_, _) =>
+        {
+            if (snapshot != null && !IsStopped) SyncTopologySlidersAndPreview();
+        };
         SettingsFieldPanel.SetSpan2(topologyPreview, true);
 
         var grouped = new[]
@@ -219,7 +223,7 @@ public sealed partial class VmProcessorSettingsView
         actions.Children.Add(revert);
         actions.Children.Add(apply);
         sectionTrailingActions.Add(actions);
-        var content = new StackPanel { Padding = new Thickness(0, 0, 0, 12) };
+        var content = new StackPanel { Padding = new Thickness(0, 0, 0, 16) };
         content.Children.Add(grid);
         sections.Add((L10n.Get("Cpu_Group_Topology"), new Border { Child = content }));
     }
@@ -228,8 +232,9 @@ public sealed partial class VmProcessorSettingsView
         string title, string description, Action<int> onSliderPosChanged, Func<int, string>? customHintFormatter = null)
     {
         var row = new Grid();
-        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var content = new Grid { RowSpacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var valText = new TextBlock
         {
@@ -254,9 +259,10 @@ public sealed partial class VmProcessorSettingsView
 
         Grid.SetRow(header, 0);
         Grid.SetRow(slider, 1);
-        row.Children.Add(header);
-        row.Children.Add(slider);
-        StyleCardBorder(row, minHeight: 74, rowSpacing: 6, padding: new Thickness(14, 10, 14, 10));
+        content.Children.Add(header);
+        content.Children.Add(slider);
+        row.Children.Add(content);
+        StyleCardBorder(row, minHeight: 72, padding: new Thickness(12, 8, 12, 8));
         return (row, slider, valText, header, info);
     }
 
@@ -282,6 +288,21 @@ public sealed partial class VmProcessorSettingsView
         long l => (int)Math.Clamp(l, 0, int.MaxValue),
         _ => fallback
     };
+
+    private SmtMode ReadCurrentSmtMode()
+    {
+        var smtEditor = fields.FirstOrDefault(f => f.Editor.Property.Name == nameof(VmProcessorSettings.SmtMode)).Editor;
+        return smtEditor?.Read() is SmtMode s ? s : SmtMode.Inherit;
+    }
+
+    private static int[] GetAchievableSocketCounts(int vcpu, SmtMode smt)
+    {
+        var counts = VmProcessorTopologyPreview.GetAchievableCounts(vcpu);
+        if (smt != SmtMode.MultiThread) return counts;
+        int maxSockets = Math.Max(1, (vcpu + 1) / 2);
+        var limited = counts.Where(c => c <= maxSockets).ToArray();
+        return limited.Length > 0 ? limited : [1];
+    }
 
     private void SyncTopologySlidersAndPreview()
     {
@@ -313,8 +334,10 @@ public sealed partial class VmProcessorSettingsView
         int l3PerNode = maxPerL3 is > 0 ? Math.Max(1, (vpPerNode + maxPerL3.Value - 1) / maxPerL3.Value) : 1;
 
         var counts = VmProcessorTopologyPreview.GetAchievableCounts(vcpu);
+        var socketCounts = GetAchievableSocketCounts(vcpu, smt);
         int maxIdx = Math.Max(0, counts.Length - 1);
-        int sIdx = Math.Clamp(Array.IndexOf(counts, socketCount), 0, maxIdx);
+        int maxSocketIdx = Math.Max(0, socketCounts.Length - 1);
+        int sIdx = Math.Clamp(Array.IndexOf(socketCounts, socketCount), 0, maxSocketIdx);
         int nIdx = Math.Clamp(Array.IndexOf(counts, numaCount), 0, maxIdx);
 
         updatingTopologySliders = true;
@@ -324,15 +347,15 @@ public sealed partial class VmProcessorSettingsView
 
             string dynamicMemTopoTip = L10n.Get("Cpu_Cond_DynMemFoldTopology");
             bool baseSocketsOk = !uncertain && !dynamicMemoryEnabled && (procPerNumaEditor?.IsFieldEnabled ?? false) && (numaPerSocketEditor?.IsFieldEnabled ?? false);
-            bool socketsEnabled = baseSocketsOk && counts.Length > 1;
+            bool socketsEnabled = baseSocketsOk && socketCounts.Length > 1;
             string? socketsReason = uncertain ? null
                 : dynamicMemoryEnabled ? dynamicMemTopoTip
                 : !baseSocketsOk ? (procPerNumaEditor is { IsFieldEnabled: false } ? GetDisabledTip(procPerNumaEditor) : GetDisabledTip(numaPerSocketEditor))
-                : (counts.Length <= 1 ? L10n.Get("Cpu_Cond_Only1Vcpu") : null);
+                : (socketCounts.Length <= 1 ? L10n.Get("Cpu_Cond_Only1Vcpu") : null);
             if (topoSocketsSlider != null)
             {
-                topoSocketsSlider.SetRange(0, Math.Max(1, maxIdx));
-                topoSocketsSlider.Value = counts.Length > 1 ? sIdx : 0;
+                topoSocketsSlider.SetRange(0, Math.Max(1, maxSocketIdx));
+                topoSocketsSlider.Value = socketCounts.Length > 1 ? sIdx : 0;
             }
             SyncTopoCardAvailability(topoSocketsSlider, topoSocketsHeader, topoSocketsInfo, L10n.Get("Cpu_Sockets_Desc"), socketsEnabled, socketsReason);
             if (topoSocketsValText != null) topoSocketsValText.Text = L10n.Format("Cpu_Sockets_Value", socketCount);
@@ -403,7 +426,9 @@ public sealed partial class VmProcessorSettingsView
         }
         finally { updatingTopologySliders = false; }
 
-        topologyPreview.Update(vcpu, smt, effectiveMaxPerNuma, effectiveMaxNumaPerSocket, maxPerL3, maxClusters, l3Policy);
+        // Keep editor dependencies current, but build the diagram only while its section is mounted.
+        if (topologyPreview.IsLoaded)
+            topologyPreview.Update(vcpu, smt, effectiveMaxPerNuma, effectiveMaxNumaPerSocket, maxPerL3, maxClusters, l3Policy);
     }
 
     private static void SyncTopoCardAvailability(

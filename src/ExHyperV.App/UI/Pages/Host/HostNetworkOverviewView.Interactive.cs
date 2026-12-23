@@ -992,13 +992,11 @@ internal sealed partial class HostNetworkOverviewView
     private void UpdateAddButtonVisual()
     {
         bool active = IsDrawerOpen && drawerIsCreate;
-        bool light = ActualTheme == ElementTheme.Light;
-        Color accentColor = light ? Color.FromArgb(255, 0x00, 0x67, 0xC0) : Color.FromArgb(255, 0x4C, 0xC2, 0xFF);
         if (active)
         {
-            addSwitchBtn.Background = Ink(accentColor);
+            addSwitchBtn.Background = ThemeHelper.ThemeBrush(ActualTheme, "VmHeaderCheckedBrush");
             addSwitchBtn.BorderBrush = new SolidColorBrush(Colors.Transparent);
-            addSwitchIcon.Foreground = Ink(light ? Colors.White : Colors.Black);
+            addSwitchIcon.Foreground = ThemeHelper.ThemeBrush(ActualTheme, "VmHeaderForegroundBrush");
         }
         else
         {
@@ -1011,11 +1009,10 @@ internal sealed partial class HostNetworkOverviewView
     private void ApplySegmentVisual(Button btn, bool active)
     {
         bool light = ActualTheme == ElementTheme.Light;
-        Color accentColor = light ? Color.FromArgb(255, 0x00, 0x67, 0xC0) : Color.FromArgb(255, 0x4C, 0xC2, 0xFF);
         if (active)
         {
-            btn.Background = Ink(accentColor);
-            btn.Foreground = Ink(light ? Colors.White : Colors.Black);
+            btn.Background = ThemeHelper.ThemeBrush(ActualTheme, "VmHeaderCheckedBrush");
+            btn.Foreground = ThemeHelper.ThemeBrush(ActualTheme, "VmHeaderForegroundBrush");
             btn.FontWeight = FontWeights.SemiBold;
         }
         else
@@ -1030,13 +1027,11 @@ internal sealed partial class HostNetworkOverviewView
 
     private void ApplyPrimaryButtonTheme(bool enabled)
     {
-        bool light = ActualTheme == ElementTheme.Light;
-        Color accentColor = light ? Color.FromArgb(255, 0x00, 0x67, 0xC0) : Color.FromArgb(255, 0x4C, 0xC2, 0xFF);
         if (enabled)
         {
-            drawerPrimaryBtn.Background = Ink(accentColor);
+            drawerPrimaryBtn.Background = ThemeHelper.ThemeBrush(ActualTheme, "VmHeaderCheckedBrush");
             drawerPrimaryBtn.BorderBrush = new SolidColorBrush(Colors.Transparent);
-            drawerPrimaryBtn.Foreground = Ink(light ? Colors.White : Colors.Black);
+            drawerPrimaryBtn.Foreground = ThemeHelper.ThemeBrush(ActualTheme, "VmHeaderForegroundBrush");
             drawerPrimaryBtn.FontWeight = FontWeights.SemiBold;
         }
         else
@@ -2332,7 +2327,14 @@ internal sealed partial class HostNetworkOverviewView
             Wire: w,
             Key: GetWireKey(w),
             Visual: links.TryGetValue(w, out var v) ? v : null
-        )).ToList();
+        )).OrderBy(e => e.Wire.Kind == NetworkWireKind.ManagementReturn ? 1 : 0).ToList();
+
+        var bridgeCutSwitches = entries
+            .Where(e => e.Wire.Kind == NetworkWireKind.Bridge && e.Wire.To.Switch is { } s && Guid.TryParse(s.Id, out _))
+            .Select(e => Guid.Parse(e.Wire.To.Switch!.Id)).ToHashSet();
+        var mgmtCutSwitches = entries
+            .Where(e => e.Wire.Kind == NetworkWireKind.ManagementReturn && e.Wire.From.Switch is { } s && Guid.TryParse(s.Id, out _))
+            .Select(e => Guid.Parse(e.Wire.From.Switch!.Id)).ToHashSet();
 
         // Hide cut wires immediately (0 ms optimistic feedback, no snap-back while WMI runs)
         foreach (var entry in entries)
@@ -2377,14 +2379,17 @@ internal sealed partial class HostNetworkOverviewView
                         }
                         case NetworkWireKind.ManagementReturn when wire.From.Switch is { } sw && Guid.TryParse(sw.Id, out var swId):
                         {
-                            var upstream = sw.Upstream ?? sw.Uplinks.FirstOrDefault();
-                            if (upstream == null)
+                            if (!bridgeCutSwitches.Contains(swId))
                             {
-                                PopHiddenWireKey(entry.Key);
-                                settled[i] = true;
-                                continue;
+                                var upstream = sw.Upstream ?? sw.Uplinks.FirstOrDefault();
+                                if (upstream == null)
+                                {
+                                    PopHiddenWireKey(entry.Key);
+                                    settled[i] = true;
+                                    continue;
+                                }
+                                await AppBackend.Current.Host.UpdateSwitchConfigurationAsync(swId, SwitchMode.Bridge, upstream, allowManagementOS: false);
                             }
-                            await AppBackend.Current.Host.UpdateSwitchConfigurationAsync(swId, SwitchMode.Bridge, upstream, allowManagementOS: false);
                             cutCount++;
                             pendingInventoryRefresh = true;
                             if (!string.IsNullOrEmpty(entry.Key)) deferredHiddenWireKeys.Add(entry.Key);
@@ -2402,7 +2407,7 @@ internal sealed partial class HostNetworkOverviewView
                         }
                         case NetworkWireKind.Bridge when wire.To.Switch is { } sw && Guid.TryParse(sw.Id, out var swId):
                         {
-                            await AppBackend.Current.Host.UpdateSwitchConfigurationAsync(swId, SwitchMode.Isolated, null, allowManagementOS: sw.AllowManagementOS);
+                            await AppBackend.Current.Host.UpdateSwitchConfigurationAsync(swId, SwitchMode.Isolated, null, allowManagementOS: !mgmtCutSwitches.Contains(swId) && sw.AllowManagementOS);
                             cutCount++;
                             pendingInventoryRefresh = true;
                             if (!string.IsNullOrEmpty(entry.Key)) deferredHiddenWireKeys.Add(entry.Key);

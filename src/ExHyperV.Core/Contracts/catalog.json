@@ -811,28 +811,6 @@
       ],
       "group": "devices"
     },
-    "ExHyperV.Models.GpuLinuxBundleSelection": {
-      "title": "选择 Linux 部署包",
-      "role": "contract",
-      "path": [
-        "管理层面",
-        "虚拟机",
-        "修改",
-        "GPU"
-      ],
-      "group": "devices"
-    },
-    "ExHyperV.Models.GpuLinuxBundleSource": {
-      "title": "Linux 部署包来源",
-      "role": "contract",
-      "path": [
-        "管理层面",
-        "虚拟机",
-        "修改",
-        "GPU"
-      ],
-      "group": "devices"
-    },
     "ExHyperV.Models.GpuPartitionSelection": {
       "title": "部署分区选择",
       "role": "contract",
@@ -976,17 +954,6 @@
       ],
       "group": "vm"
     },
-    "ExHyperV.Models.LinuxGpuPvBundleInfo": {
-      "title": "Linux 部署包摘要",
-      "role": "contract",
-      "path": [
-        "管理层面",
-        "虚拟机",
-        "修改",
-        "GPU"
-      ],
-      "group": "devices"
-    },
     "ExHyperV.Models.LpiMode": {
       "title": "本地外设中断模式",
       "role": "contract",
@@ -1021,6 +988,28 @@
     },
     "ExHyperV.Models.PcieDeviceInfo": {
       "title": "宿主 PCIe 设备",
+      "role": "contract",
+      "path": [
+        "管理层面",
+        "宿主",
+        "查询",
+        "PCIe"
+      ],
+      "group": "devices"
+    },
+    "ExHyperV.Models.PcieHardwareRestriction": {
+      "title": "PCIe 硬件直通限制",
+      "role": "contract",
+      "path": [
+        "管理层面",
+        "宿主",
+        "查询",
+        "PCIe"
+      ],
+      "group": "devices"
+    },
+    "ExHyperV.Models.PcieResetQuirk": {
+      "title": "PCIe 已知硬件复位缺陷",
       "role": "contract",
       "path": [
         "管理层面",
@@ -2347,6 +2336,17 @@
     },
     "ExHyperV.Services.HostProductTypeSwitchResult": {
       "title": "产品类型切换结果",
+      "role": "contract",
+      "path": [
+        "管理层面",
+        "宿主",
+        "查询",
+        "系统产品类型"
+      ],
+      "group": "host"
+    },
+    "ExHyperV.Services.HostIovState": {
+      "title": "宿主机 IOV 配置状态",
       "role": "contract",
       "path": [
         "管理层面",
@@ -5279,19 +5279,6 @@
       "group": "devices",
       "readOnly": false
     },
-    "C:ExHyperV.Models.GpuLinuxBundleSelection": {
-      "title": "创建 Linux 部署包选择",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
     "C:ExHyperV.Models.GpuPartitionSelection": {
       "title": "创建部署分区选择对象",
       "paths": [
@@ -5330,19 +5317,6 @@
       ],
       "group": "devices",
       "readOnly": false
-    },
-    "C:ExHyperV.Models.LinuxGpuPvBundleInfo": {
-      "title": "创建 Linux 部署包摘要",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": true
     },
     "C:ExHyperV.Models.PerformanceSampleInfo": {
       "title": "创建采样信息对象",
@@ -6901,19 +6875,6 @@
       "group": "devices",
       "readOnly": false
     },
-    "F:ExHyperV.Models.GpuDecisionInput.LinuxBundle": {
-      "title": "LinuxBundle",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
     "F:ExHyperV.Models.GpuDecisionInput.Partition": {
       "title": "Partition",
       "paths": [
@@ -6942,19 +6903,6 @@
     },
     "F:ExHyperV.Models.GpuDecisionKind.PowerOff": {
       "title": "PowerOff",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
-    "F:ExHyperV.Models.GpuDecisionKind.SelectLinuxBundle": {
-      "title": "SelectLinuxBundle",
       "paths": [
         [
           "管理层面",
@@ -7226,34 +7174,8 @@
       "group": "devices",
       "readOnly": false
     },
-    "F:ExHyperV.Models.GpuDeploymentStepKind.DownloadBundle": {
-      "title": "DownloadBundle",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
     "F:ExHyperV.Models.GpuDeploymentStepKind.Driver": {
       "title": "Driver",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
-    "F:ExHyperV.Models.GpuDeploymentStepKind.MountIso": {
-      "title": "MountIso",
       "paths": [
         [
           "管理层面",
@@ -7280,32 +7202,6 @@
     },
     "F:ExHyperV.Models.GpuDeploymentStepKind.PowerCheck": {
       "title": "PowerCheck",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
-    "F:ExHyperV.Models.GpuDeploymentStepKind.SelectBundle": {
-      "title": "SelectBundle",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
-    "F:ExHyperV.Models.GpuDeploymentStepKind.SynthesizeBundle": {
-      "title": "SynthesizeBundle",
       "paths": [
         [
           "管理层面",
@@ -7384,32 +7280,6 @@
     },
     "F:ExHyperV.Models.GpuDriverFallbackAction.SkipDriver": {
       "title": "SkipDriver",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
-    "F:ExHyperV.Models.GpuLinuxBundleSource.LocalFile": {
-      "title": "LocalFile",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
-    "F:ExHyperV.Models.GpuLinuxBundleSource.Online": {
-      "title": "Online",
       "paths": [
         [
           "管理层面",
@@ -10399,6 +10269,71 @@
       "group": "host",
       "readOnly": false
     },
+    "F:ExHyperV.Services.HostIovState.Disabled": {
+      "title": "未开启",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "系统产品类型"
+        ]
+      ],
+      "group": "host",
+      "readOnly": false
+    },
+    "F:ExHyperV.Services.HostIovState.EnabledViaBcd": {
+      "title": "通过启动项开启",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "系统产品类型"
+        ]
+      ],
+      "group": "host",
+      "readOnly": false
+    },
+    "F:ExHyperV.Services.HostIovState.EnabledViaRegistry": {
+      "title": "通过注册表开启",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "系统产品类型"
+        ]
+      ],
+      "group": "host",
+      "readOnly": false
+    },
+    "F:ExHyperV.Services.HostIovState.NativeServer": {
+      "title": "原生服务器",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "系统产品类型"
+        ]
+      ],
+      "group": "host",
+      "readOnly": false
+    },
+    "F:ExHyperV.Services.HostIovState.Unsupported": {
+      "title": "系统不支持",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "系统产品类型"
+        ]
+      ],
+      "group": "host",
+      "readOnly": false
+    },
     "F:ExHyperV.Services.HostProductTypeSwitchState.AlreadyPending": {
       "title": "AlreadyPending",
       "paths": [
@@ -10750,8 +10685,34 @@
       "group": "host",
       "readOnly": false
     },
-    "F:ExHyperV.Models.HyperVSchedulerType.Unknown": {
-      "title": "Unknown",
+    "F:ExHyperV.Models.HyperVSchedulerType.NotRunning": {
+      "title": "NotRunning",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "调度器"
+        ]
+      ],
+      "group": "host",
+      "readOnly": false
+    },
+    "F:ExHyperV.Models.HyperVSchedulerType.LaunchFailed": {
+      "title": "LaunchFailed",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "调度器"
+        ]
+      ],
+      "group": "host",
+      "readOnly": false
+    },
+    "F:ExHyperV.Models.HyperVSchedulerType.Unreadable": {
+      "title": "Unreadable",
       "paths": [
         [
           "管理层面",
@@ -10893,6 +10854,136 @@
       "group": "devices",
       "readOnly": false
     },
+    "F:ExHyperV.Models.PcieHardwareRestriction.NoNativePciExpressControl": {
+      "title": "NoNativePciExpressControl",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
+    "F:ExHyperV.Models.PcieHardwareRestriction.RequiresReservedMemoryRegion": {
+      "title": "RequiresReservedMemoryRegion",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
+    "F:ExHyperV.Models.PcieHardwareRestriction.NotPciExpress": {
+      "title": "NotPciExpress",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
+    "F:ExHyperV.Models.PcieHardwareRestriction.NoMessageSignaledInterrupt": {
+      "title": "NoMessageSignaledInterrupt",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
+    "F:ExHyperV.Models.PcieHardwareRestriction.HostIovUnsupported": {
+      "title": "HostIovUnsupported",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
+    "F:ExHyperV.Models.PcieHardwareRestriction.PcipDriverMissing": {
+      "title": "PcipDriverMissing",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
+    "F:ExHyperV.Models.PcieHardwareRestriction.NotDisableable": {
+      "title": "NotDisableable",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
+    "F:ExHyperV.Models.PcieResetQuirk.None": {
+      "title": "None",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
+    "F:ExHyperV.Models.PcieResetQuirk.AmdResetBug": {
+      "title": "AmdResetBug",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
+    "F:ExHyperV.Models.PcieResetQuirk.BrokenReset": {
+      "title": "BrokenReset",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
     "F:ExHyperV.Services.PcieAssignmentStep.Cancelled": {
       "title": "Cancelled",
       "paths": [
@@ -10947,6 +11038,19 @@
     },
     "F:ExHyperV.Services.PcieAssignmentStep.ConfirmMmio": {
       "title": "ConfirmMmio",
+      "paths": [
+        [
+          "管理层面",
+          "虚拟机",
+          "修改",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": false
+    },
+    "F:ExHyperV.Services.PcieAssignmentStep.ConfirmInputDevices": {
+      "title": "ConfirmInputDevices",
       "paths": [
         [
           "管理层面",
@@ -17378,6 +17482,71 @@
       "group": "devices",
       "readOnly": false
     },
+    "M:ExHyperV.Services.HostGpuService.IsMultiPlaneOverlayEnabled": {
+      "title": "读取多平面叠加状态",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "GPU"
+        ]
+      ],
+      "group": "host",
+      "readOnly": true
+    },
+    "M:ExHyperV.Services.HostGpuService.SetMultiPlaneOverlayEnabled(System.Boolean)": {
+      "title": "设置多平面叠加状态",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "修改",
+          "GPU"
+        ]
+      ],
+      "group": "host",
+      "readOnly": false
+    },
+    "M:ExHyperV.Services.HostGpuService.IsHardwareGpuSchedulingSupported(System.Nullable{System.Int32})": {
+      "title": "检查硬件加速 GPU 计划版本条件",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "GPU"
+        ]
+      ],
+      "group": "host",
+      "readOnly": true
+    },
+    "M:ExHyperV.Services.HostGpuService.IsHardwareGpuSchedulingEnabled": {
+      "title": "读取硬件加速 GPU 计划状态",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "GPU"
+        ]
+      ],
+      "group": "host",
+      "readOnly": true
+    },
+    "M:ExHyperV.Services.HostGpuService.SetHardwareGpuSchedulingEnabled(System.Boolean)": {
+      "title": "设置硬件加速 GPU 计划状态",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "修改",
+          "GPU"
+        ]
+      ],
+      "group": "host",
+      "readOnly": false
+    },
     "M:ExHyperV.Services.HostNetworkService.SetDynamicMacAddressRangeAsync(System.String,System.String)": {
       "title": "动态 MAC 地址池",
       "paths": [
@@ -17599,6 +17768,19 @@
       "group": "host",
       "readOnly": true
     },
+    "M:ExHyperV.Services.HostProductTypeService.SetIovEnabled(System.Boolean)": {
+      "title": "设置 IOV 启动配置",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "修改",
+          "系统产品类型"
+        ]
+      ],
+      "group": "host",
+      "readOnly": false
+    },
     "M:ExHyperV.Services.HostProductTypeService.ApplySwitch(System.Boolean)": {
       "title": "切换系统产品类型",
       "paths": [
@@ -17625,6 +17807,19 @@
       "group": "host",
       "readOnly": false
     },
+    "M:ExHyperV.Services.HostProductTypeService.GetIovState": {
+      "title": "读取 IOV 配置状态",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "系统产品类型"
+        ]
+      ],
+      "group": "host",
+      "readOnly": true
+    },
     "M:ExHyperV.Services.HostProductTypeService.GetPendingSwitch": {
       "title": "待处理切换",
       "paths": [
@@ -17638,8 +17833,47 @@
       "group": "host",
       "readOnly": true
     },
+    "M:ExHyperV.Services.HostProductTypeService.IsGenuineServerSystem": {
+      "title": "是否为原生服务器系统",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "系统产品类型"
+        ]
+      ],
+      "group": "host",
+      "readOnly": true
+    },
+    "M:ExHyperV.Services.HostProductTypeService.IsServerSwitchApplicable": {
+      "title": "是否适用产品类型切换",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "系统产品类型"
+        ]
+      ],
+      "group": "host",
+      "readOnly": true
+    },
     "M:ExHyperV.Services.HostProductTypeService.IsServerSystem": {
       "title": "是否为服务器类型",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "系统产品类型"
+        ]
+      ],
+      "group": "host",
+      "readOnly": true
+    },
+    "M:ExHyperV.Services.HostProductTypeService.ReadEditionId": {
+      "title": "读取系统版本标识",
       "paths": [
         [
           "管理层面",
@@ -19311,19 +19545,6 @@
       "group": "devices",
       "readOnly": true
     },
-    "M:ExHyperV.Services.VmGpuService.InspectLinuxGpuPvBundleAsync(System.String,System.Threading.CancellationToken)": {
-      "title": "校验 Linux 部署包",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": true
-    },
     "M:ExHyperV.Services.VmGpuService.OptimizeVmForGpuAsync(System.Guid)": {
       "title": "配置 GPU 所需环境",
       "paths": [
@@ -20928,6 +21149,19 @@
     },
     "M:ExHyperV.Services.VmStorageService.DetachPhysicalDiskAsync(System.Guid,ExHyperV.Models.HostDiskInfo)": {
       "title": "移除物理磁盘挂接",
+      "paths": [
+        [
+          "管理层面",
+          "虚拟机",
+          "修改",
+          "存储"
+        ]
+      ],
+      "group": "vm",
+      "readOnly": false
+    },
+    "M:ExHyperV.Services.VmStorageService.CreateDifferencingDiskAsync(System.String,System.String,System.Threading.CancellationToken)": {
+      "title": "创建独立差异磁盘",
       "paths": [
         [
           "管理层面",
@@ -22612,19 +22846,6 @@
       "group": "devices",
       "readOnly": false
     },
-    "P:ExHyperV.Models.GpuDeploymentSnapshot.BundleError": {
-      "title": "部署包错误",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
     "P:ExHyperV.Models.GpuDeploymentSnapshot.CleanupError": {
       "title": "清理错误",
       "paths": [
@@ -22640,19 +22861,6 @@
     },
     "P:ExHyperV.Models.GpuDeploymentSnapshot.Error": {
       "title": "错误",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
-    "P:ExHyperV.Models.GpuDeploymentSnapshot.GuestSetupCommand": {
-      "title": "来宾安装命令",
       "paths": [
         [
           "管理层面",
@@ -22705,32 +22913,6 @@
     },
     "P:ExHyperV.Models.GpuDeploymentSnapshot.LastLog": {
       "title": "最近日志",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
-    "P:ExHyperV.Models.GpuDeploymentSnapshot.LinuxDriverVersion": {
-      "title": "Linux 驱动版本",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
-    "P:ExHyperV.Models.GpuDeploymentSnapshot.LinuxIsoPath": {
-      "title": "Linux 光盘路径",
       "paths": [
         [
           "管理层面",
@@ -22846,19 +23028,6 @@
       "group": "devices",
       "readOnly": false
     },
-    "P:ExHyperV.Models.GpuDeploymentSnapshot.StepProgressPercent": {
-      "title": "步骤进度百分比",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
     "P:ExHyperV.Models.GpuDeploymentSnapshot.Steps": {
       "title": "步骤列表",
       "paths": [
@@ -22926,32 +23095,6 @@
     },
     "P:ExHyperV.Models.GpuDriverFallbackSelection.Action": {
       "title": "回退动作",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
-    "P:ExHyperV.Models.GpuLinuxBundleSelection.LocalBundlePath": {
-      "title": "本地部署包路径",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": false
-    },
-    "P:ExHyperV.Models.GpuLinuxBundleSelection.Source": {
-      "title": "部署包来源",
       "paths": [
         [
           "管理层面",
@@ -23756,84 +23899,6 @@
       "group": "host",
       "readOnly": true
     },
-    "P:ExHyperV.Models.LinuxGpuPvBundleInfo.Architecture": {
-      "title": "目标架构",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": true
-    },
-    "P:ExHyperV.Models.LinuxGpuPvBundleInfo.FileName": {
-      "title": "文件名",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": true
-    },
-    "P:ExHyperV.Models.LinuxGpuPvBundleInfo.FilePath": {
-      "title": "文件路径",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": true
-    },
-    "P:ExHyperV.Models.LinuxGpuPvBundleInfo.FileSizeBytes": {
-      "title": "文件大小",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": true
-    },
-    "P:ExHyperV.Models.LinuxGpuPvBundleInfo.KernelCount": {
-      "title": "预编译内核数量",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": true
-    },
-    "P:ExHyperV.Models.LinuxGpuPvBundleInfo.Version": {
-      "title": "发行版本",
-      "paths": [
-        [
-          "管理层面",
-          "虚拟机",
-          "修改",
-          "GPU"
-        ]
-      ],
-      "group": "devices",
-      "readOnly": true
-    },
     "P:ExHyperV.Models.PcieDeviceInfo.Assignment": {
       "title": "当前归属",
       "paths": [
@@ -23875,6 +23940,45 @@
     },
     "P:ExHyperV.Models.PcieDeviceInfo.FriendlyName": {
       "title": "设备名称",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
+    "P:ExHyperV.Models.PcieDeviceInfo.HardwareRestrictions": {
+      "title": "硬件限制",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
+    "P:ExHyperV.Models.PcieDeviceInfo.OnPostPath": {
+      "title": "主显示输出路径",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
+    "P:ExHyperV.Models.PcieDeviceInfo.ResetQuirk": {
+      "title": "已知硬件复位缺陷",
       "paths": [
         [
           "管理层面",
@@ -26944,6 +27048,19 @@
       ],
       "group": "vm",
       "readOnly": false
+    },
+    "P:ExHyperV.Models.VmMemorySettings.HasAssignedDeviceOrGpu": {
+      "title": "已分配直通设备或 GPU 分区",
+      "paths": [
+        [
+          "管理层面",
+          "虚拟机",
+          "修改",
+          "内存"
+        ]
+      ],
+      "group": "vm",
+      "readOnly": true
     },
     "P:ExHyperV.Models.VmMemorySettings.Weight": {
       "title": "内存权重",
@@ -30099,6 +30216,19 @@
     },
     "P:ExHyperV.Services.ControllerDisk.FriendlyName": {
       "title": "设备名称",
+      "paths": [
+        [
+          "管理层面",
+          "宿主",
+          "查询",
+          "PCIe"
+        ]
+      ],
+      "group": "devices",
+      "readOnly": true
+    },
+    "P:ExHyperV.Services.ControllerDisk.HasSpecialFiles": {
+      "title": "系统特殊文件标记",
       "paths": [
         [
           "管理层面",
@@ -38733,6 +38863,38 @@
       "related": "HostGpuService.GetAssignmentRestrictionsRelaxed"
     },
     {
+      "owner": "HostGpuService",
+      "member": "IsMultiPlaneOverlayEnabled",
+      "area": "查询",
+      "category": "GPU",
+      "label": "多平面叠加",
+      "related": "HostGpuService.SetMultiPlaneOverlayEnabled"
+    },
+    {
+      "owner": "HostGpuService",
+      "member": "SetMultiPlaneOverlayEnabled",
+      "area": "修改",
+      "category": "GPU",
+      "label": "多平面叠加",
+      "related": "HostGpuService.IsMultiPlaneOverlayEnabled"
+    },
+    {
+      "owner": "HostGpuService",
+      "member": "IsHardwareGpuSchedulingEnabled",
+      "area": "查询",
+      "category": "GPU",
+      "label": "硬件加速 GPU 计划",
+      "related": "HostGpuService.SetHardwareGpuSchedulingEnabled"
+    },
+    {
+      "owner": "HostGpuService",
+      "member": "SetHardwareGpuSchedulingEnabled",
+      "area": "修改",
+      "category": "GPU",
+      "label": "硬件加速 GPU 计划",
+      "related": "HostGpuService.IsHardwareGpuSchedulingEnabled"
+    },
+    {
       "owner": "HostPcieService",
       "member": "GetPCIeInfoAsync",
       "area": "查询",
@@ -38970,10 +39132,45 @@
     },
     {
       "owner": "HostProductTypeService",
+      "member": "IsGenuineServerSystem",
+      "area": "查询",
+      "category": "系统产品类型",
+      "label": "是否为原生服务器系统"
+    },
+    {
+      "owner": "HostProductTypeService",
+      "member": "IsServerSwitchApplicable",
+      "area": "查询",
+      "category": "系统产品类型",
+      "label": "是否适用产品类型切换"
+    },
+    {
+      "owner": "HostProductTypeService",
+      "member": "ReadEditionId",
+      "area": "查询",
+      "category": "系统产品类型",
+      "label": "读取系统版本标识"
+    },
+    {
+      "owner": "HostProductTypeService",
       "member": "GetPendingSwitch",
       "area": "查询",
       "category": "系统产品类型",
       "label": "待处理切换"
+    },
+    {
+      "owner": "HostProductTypeService",
+      "member": "SetIovEnabled",
+      "area": "修改",
+      "category": "系统产品类型",
+      "label": "设置 IOV 启动配置"
+    },
+    {
+      "owner": "HostProductTypeService",
+      "member": "GetIovState",
+      "area": "查询",
+      "category": "系统产品类型",
+      "label": "读取 IOV 配置状态"
     },
     {
       "owner": "HostProductTypeService",
@@ -39116,6 +39313,13 @@
       "area": "查询",
       "category": "GPU",
       "label": "GPU 分区的版本条件"
+    },
+    {
+      "owner": "HostGpuService",
+      "member": "IsHardwareGpuSchedulingSupported",
+      "area": "查询",
+      "category": "GPU",
+      "label": "硬件加速 GPU 计划的版本条件"
     },
     {
       "owner": "ArpSnoopService",

@@ -74,7 +74,7 @@ public sealed partial class VmNetworkSettingsView
             }
             string? mac = form.IsStaticMac ? RequireStaticMac(form.MacAddress) : null;
             Guid? targetSwitch = addSwitchId;
-            string success = targetSwitch is Guid id ? L10n.Format("Net_AddedConnected", switches[id]) : L10n.Get("Net_AddedDisconnected");
+            string success = targetSwitch is Guid id ? L10n.Format("Net_AddedConnected", NoticeVmName, switches[id]) : L10n.Format("Net_AddedDisconnected", NoticeVmName);
             NetworkAdapterCreationOutcome result;
             busy.Visibility = Visibility.Visible;
             busy.IsActive = true;
@@ -140,13 +140,13 @@ public sealed partial class VmNetworkSettingsView
         Background = ThemeHelper.ThemeBrush(this, "CardBackgroundFillColorDefaultBrush"),
         BorderBrush = ThemeHelper.ThemeBrush(this, "CardStrokeColorDefaultBrush"),
         BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(8),
-        Padding = energy ? new Thickness(18, 16, 18, 16) : new Thickness(17, 14, 17, 14),
-        MinHeight = energy ? 108 : 68,
+        CornerRadius = new CornerRadius(4),
+        Padding = energy ? new Thickness(16, 16, 16, 16) : new Thickness(16, 12, 16, 12),
+        MinHeight = energy ? 112 : 64,
         Child = content
     };
 
-    private FrameworkElement SwitchRow(Guid? current, string? currentName, Action<Guid?> select)
+    private FrameworkElement SwitchRow(Guid? current, string? currentName, Action<Guid?> select, string? lockReason = null)
     {
         var combo = new ComboBox { Width = 240, Height = 32, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var disconnected = new ComboBoxItem { Content = L10n.Get("Overview_Disconnected") };
@@ -166,10 +166,11 @@ public sealed partial class VmNetworkSettingsView
             combo.SelectedItem = missing;
         }
         combo.SelectionChanged += (_, _) => select((combo.SelectedItem as ComboBoxItem)?.Tag as Guid?);
-        combo.IsEnabled = combo.Items.Count > 1;
+        combo.IsEnabled = lockReason == null && combo.Items.Count > 1;
         string noSwitch = adding ? L10n.Get("Net_NoSwitchCanCreate") : L10n.Get("Net_NoSwitch");
         string help = adding ? L10n.Get("Net_ChooseSwitchHelp") : L10n.Get("Net_ChangeSwitchHelp");
-        return PortSetting(L10n.Get("Net_VirtualSwitch"), help, combo, combo.IsEnabled ? null : noSwitch);
+        string? effectiveLock = lockReason ?? (combo.Items.Count > 1 ? null : noSwitch);
+        return PortSetting(L10n.Get("Net_VirtualSwitch"), help, combo, effectiveLock);
     }
 
     private string RequireStaticMac(string text) => NetworkAddressUtility.NormalizeStaticMac(text)

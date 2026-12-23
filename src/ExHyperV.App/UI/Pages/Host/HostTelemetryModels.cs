@@ -208,18 +208,21 @@ internal sealed record HostInventorySnapshot
     public bool CpuVirtOk { get; init; }
     public bool GpuPvSupported { get; init; }
     public bool IommuOk { get; init; }
-    public bool IsServerSystem { get; init; }
-    public string? ProductSwitchReadError { get; init; }
-    public HostProductTypePendingSwitch? PendingProductSwitch { get; init; }
+    public HostIovState? IovState { get; init; }
+    public string? IovReadError { get; init; }
+    public bool IovRestartPending { get; init; }
     public HyperVEnvironmentStatus? Diagnostics { get; init; }
-    public HyperVSchedulerType RunningScheduler { get; init; } = HyperVSchedulerType.Unknown;
-    public HyperVSchedulerType ConfiguredScheduler { get; init; } = HyperVSchedulerType.Unknown;
+    public HyperVSchedulerType RunningScheduler { get; init; } = HyperVSchedulerType.NotRunning;
+    public HyperVSchedulerType ConfiguredScheduler { get; init; } = HyperVSchedulerType.Unreadable;
     public HyperVHostSettings? HostSettings { get; init; }
     public bool? NumaSpanningEnabled { get; init; }
     public bool? VolumeAutoMountEnabled { get; init; }
     public bool? NativeNvmeEnabled { get; init; }
     public bool NativeNvmeSupported { get; init; }
     public bool? GpuRestrictionsRelaxed { get; init; }
+    public bool? MultiPlaneOverlayEnabled { get; init; }
+    public bool HardwareGpuSchedulingSupported { get; init; }
+    public bool? HardwareGpuSchedulingEnabled { get; init; }
     public bool? OpenHclFromFileEnabled { get; init; }
     public HostVmSummary? VmSummary { get; init; }
     public IReadOnlyList<HostGpuInfo> Gpus { get; init; } = [];

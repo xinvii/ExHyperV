@@ -1,10 +1,10 @@
 import { renderGpuDeployment } from './gpu-deployment.js';
-import { getVmExpectedLinuxArch, inspectLocalBundlePathOnly, inspectLocalLinuxPvBundle } from './gpu-linux-bundle.js';
 import {
   createDefaultGpuQuota,
   formatGpuQuotaListSummary,
   getSavedGpuQuota,
   hasActiveGpuQuota,
+  inferQuotaVendor,
   inspectGpuQuotaExtension,
   normalizeGpuQuota,
   renderGpuQuotaSubpage,
@@ -139,7 +139,7 @@ function resolveGpuDeployFailureSummary(stateName, rawText, outcomeUnknown) {
     return t('宿主机驱动目录异常，已停止安装');
   }
   if (/PRIMARY_PACKAGE_INVALID/i.test(text)) {
-    return t('未找到该显卡的宿主机驱动，请先重装驱动');
+    return t('宿主机上找不到此 GPU 的驱动，请先重装驱动');
   }
   if (/磁盘空间不足|空间不足|0x80070070|0x80070027|not\s+enough\s+space|disk\s+is\s+full/i.test(text)) {
     return t('虚拟机磁盘空间不足，无法安装驱动');
@@ -148,7 +148,7 @@ function resolveGpuDeployFailureSummary(stateName, rawText, outcomeUnknown) {
     return t('未找到可用的系统分区');
   }
   if (/\[GPU Partition\]|所选分区不可用|不是支持的\s*Windows\s*系统分区|磁盘身份|映像文件身份|分区身份/i.test(text)) {
-    return t('所选分区已失效，请重新尝试');
+    return t('所选分区已失效，请重新选择');
   }
   if (/下载部署包失败|获取在线部署包失败|在线发布/i.test(text)) {
     return t('驱动包下载失败');
@@ -200,7 +200,7 @@ function hasGpuAllowedAction(snap, name, numVal) {
 }
 
 function isEligibleGpuPartition(p) {
-  return Boolean(p && !p.locked && (p.osType === 'Windows' || p.osType === 'Linux'));
+  return Boolean(p && !p.locked && p.osType === 'Windows');
 }
 
 function resolveDeviceMemoryDisplay(g) {
@@ -404,10 +404,10 @@ export function renderGpuWorkbench(host, ctx) {
     }
     if (INITIAL_GPU_PARTITIONS.length === 1) {
       const only = INITIAL_GPU_PARTITIONS[0];
-      if (!only.locked && (only.osType === 'Windows' || only.osType === 'Linux')) {
+      if (!only.locked && only.osType === 'Windows') {
         state.gpuSelectedPartitionId = only.id;
-        state.gpuDeployTargetOs = only.osType === 'Linux' ? 'linux' : 'windows';
-        return only.osType === 'Linux' ? 'SelectBundle' : 'AutoWindows';
+        state.gpuDeployTargetOs = 'windows';
+        return 'AutoWindows';
       }
     }
     return 'SelectPartition';
@@ -491,9 +491,9 @@ export function renderGpuWorkbench(host, ctx) {
       if (state._gpuLastNoticeSig !== noticeSig) {
         state._gpuLastNoticeSig = noticeSig;
         const severity =
-          stateName === 'Failed' || stateName === 'CleanupRequired'
+          stateName === 'Failed' && !outcomeUnknown
             ? 'error'
-            : stateName === 'Cancelled'
+            : outcomeUnknown || stateName === 'CleanupRequired' || stateName === 'Cancelled'
               ? 'warning'
               : 'info';
         const errors = [...new Set([errText, cleanupErr].filter(Boolean))];
@@ -699,7 +699,7 @@ export function renderGpuWorkbench(host, ctx) {
         try {
           await ctx.refreshVm?.(vm.id);
         } catch (err) {
-          showNotice?.(tf('刷新 GPU 列表失败：{0}', err?.message || ''), 'warning');
+          showNotice?.({ summary: t('刷新 GPU 列表失败'), detail: err?.message }, 'error');
         }
         if (appliedOk && state.gpuLiveSession === session) {
           await session.release().catch(() => {});
@@ -709,7 +709,7 @@ export function renderGpuWorkbench(host, ctx) {
           state.gpuMode = 'list';
           renderDashboardSummary?.();
           rerender();
-          showNotice?.(action === 'remove' ? t('已移除 GPU 配额') : t('已应用 GPU 配额'));
+          showNotice?.(action === 'remove' ? tf('已移除“{0}”的 GPU 配额', vm.name) : tf('已应用“{0}”的 GPU 配额', vm.name));
           return;
         }
         state.gpuDeployQuotaNotice = buildLiveQuotaNotice(mode, action, quotaResult, snap?.error || '');
@@ -739,16 +739,7 @@ export function renderGpuWorkbench(host, ctx) {
           if (!key || !rawQ) continue;
           const q = normalizeGpuQuota(rawQ);
           if (!hasActiveGpuQuota(q)) continue;
-          const haystack = `${gpu.instanceId || ''} ${gpu.manu || ''} ${gpu.name || ''}`.toUpperCase();
-          const vendor = haystack.includes('VEN_10DE') || haystack.includes('NVIDIA')
-            ? 'nvidia'
-            : haystack.includes('VEN_1002') || haystack.includes('AMD')
-              ? 'amd'
-              : haystack.includes('VEN_8086') || haystack.includes('INTEL')
-                ? 'intel'
-                : haystack.includes('VEN_QCOM') || haystack.includes('QUALCOMM')
-                  ? 'qualcomm'
-                  : 'unknown';
+          const vendor = inferQuotaVendor(gpu);
           const item = { deviceRef: String(gpu.instanceId || gpu.partitionPath || key), vendor };
           if (q.performancePercent < 100) item.computePercent = q.performancePercent;
           if (q.memoryMiB !== null) item.memoryMiB = q.memoryMiB;
@@ -813,7 +804,7 @@ export function renderGpuWorkbench(host, ctx) {
         await ctx.refreshVm?.(vm.id);
       } catch (err) {
         refreshOk = false;
-        showNotice?.(tf('刷新 GPU 列表失败：{0}', err?.message || ''), 'warning');
+        showNotice?.({ summary: t('刷新 GPU 列表失败'), detail: err?.message }, 'error');
       }
       if (shouldAutoReturnOnCompleted(snap, refreshOk) && state.gpuLiveSession === session) {
         await session.release().catch(() => {});
@@ -828,7 +819,7 @@ export function renderGpuWorkbench(host, ctx) {
       try {
         await ctx.refreshVm?.(vm.id);
       } catch (err) {
-        showNotice?.(tf('刷新 GPU 列表失败：{0}', err?.message || ''), 'warning');
+        showNotice?.({ summary: t('刷新 GPU 列表失败'), detail: err?.message }, 'error');
       }
     }
   };
@@ -903,76 +894,12 @@ export function renderGpuWorkbench(host, ctx) {
         return;
       }
       state.gpuDeployPartitionResolved = true;
-      if (nextDec === 'SelectBundle') {
-        const linuxSteps = getDeployStepsForMode(mode, 'linux', bundleSource, isNpuTab, false);
-        state.gpuDeploySimIdx = linuxSteps.indexOf('选择部署包');
-        state.gpuDeployDecision = 'SelectBundle';
-        rerender();
-        return;
-      }
       const winSteps = getDeployStepsForMode(mode, 'windows', 'online', isNpuTab, hasQuotaStep);
       state.gpuDeploySimIdx = isQuotaOnlyMode ? winSteps.length - 1 : winSteps.indexOf(driverStepLabel);
       state.gpuDeployDecision = 'Running';
       rerender();
       advanceDeploySimulation();
       return;
-    }
-
-    if (curLabel === '下载驱动') {
-      const curPct = Number.isFinite(state.gpuDeployProgressPct) ? state.gpuDeployProgressPct : 0;
-      if (curPct < 100) {
-        state.gpuDeployProgressPhase = 'download';
-        state.gpuDeployTimer = setTimeout(() => {
-          if (state.gpuMode !== 'deploy') return;
-          state.gpuDeployProgressPct = Math.min(100, curPct + 25);
-          rerender();
-          advanceDeploySimulation();
-        }, 160);
-        return;
-      }
-    }
-
-    if (curLabel === '合成驱动') {
-      const curPct = Number.isFinite(state.gpuDeployProgressPct) ? state.gpuDeployProgressPct : 0;
-      const isOnline = bundleSource === 'online';
-      if (curPct < 100) {
-        if (!state.gpuDeployProgressPhase) {
-          state.gpuDeployProgressPhase = 'verify';
-        }
-        state.gpuDeployTimer = setTimeout(async () => {
-          if (state.gpuMode !== 'deploy') return;
-          if (!isOnline && state.gpuDeployProgressPhase === 'verify' && curPct >= 20) {
-            const expectedArch = getVmExpectedLinuxArch(vm);
-            const verifyRes = state.gpuLinuxLocalFile
-              ? await inspectLocalLinuxPvBundle(state.gpuLinuxLocalFile, expectedArch)
-              : inspectLocalBundlePathOnly(state.gpuLinuxLocalBundlePath, expectedArch);
-            if (state.gpuMode !== 'deploy') return;
-            if (!verifyRes.ok) {
-              clearDeployTimer();
-              state.gpuDeployProgressPct = null;
-              state.gpuDeployProgressPhase = null;
-              state.gpuDeployBundleError = verifyRes.error || t('部署包校验失败');
-              state.gpuDeployFailedStepIdx = curIdx;
-              state.gpuDeployDecision = 'Failed';
-              rerender();
-              showNotice?.(tf('{0}：{1}', t('部署失败'), state.gpuDeployBundleError), 'error');
-              return;
-            }
-          }
-          let nextPct = curPct;
-          if (curPct < 36) {
-            state.gpuDeployProgressPhase = 'verify';
-            nextPct = Math.min(36, curPct + 18);
-          } else {
-            state.gpuDeployProgressPhase = 'merge';
-            nextPct = Math.min(100, (curPct < 40 ? 40 : curPct) + 20);
-          }
-          state.gpuDeployProgressPct = nextPct;
-          rerender();
-          advanceDeploySimulation();
-        }, 160);
-        return;
-      }
     }
 
     state.gpuDeployTimer = setTimeout(() => {
@@ -1016,7 +943,7 @@ export function renderGpuWorkbench(host, ctx) {
             state.gpuMode = 'list';
             renderDashboardSummary();
             rerender();
-            showNotice?.(t('已移除 GPU 配额'));
+            showNotice?.(tf('已移除“{0}”的 GPU 配额', vm.name));
             return;
           }
           if (slotInfo?.usable) {
@@ -1037,7 +964,7 @@ export function renderGpuWorkbench(host, ctx) {
             state.gpuMode = 'list';
             renderDashboardSummary();
             rerender();
-            showNotice?.(mode === 'apply-quota' ? t('已应用 GPU 配额') : t('已应用'));
+            showNotice?.(mode === 'apply-quota' ? tf('已应用“{0}”的 GPU 配额', vm.name) : t('已应用'));
             return;
           }
           const isUnconfirmed = slotInfo?.authorization === 'unknown';
@@ -1148,7 +1075,7 @@ export function renderGpuWorkbench(host, ctx) {
         })();
         return;
       }
-      showNotice?.(t('当前服务端暂未提供独立 GPU 配额接口'), 'info');
+      showNotice?.(t('当前服务器不支持单独设置 GPU 配额'), 'info');
       return;
     }
     state.gpuDeployMode = mode;
@@ -1441,7 +1368,7 @@ export function renderGpuWorkbench(host, ctx) {
           showNotice(removedMsg);
         } catch (err) {
           btn.disabled = false;
-          showNotice(err?.message || tf('移除{0} 失败', isNpuTab ? ' NPU' : ' GPU'), 'error');
+          showNotice({ summary: tf('无法移除 {0}“{1}”', isNpuTab ? 'NPU' : 'GPU', removedName), detail: err?.message }, 'error');
         }
         return;
       }

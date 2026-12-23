@@ -28,6 +28,7 @@ public sealed partial class MainWindow : Window
     private bool pendingCloseAfterPrepare;
     private bool closePromptOpen;
     private WindowTrayIcon? tray;
+    private string? pendingStartupUpdate;
     private bool closed;
     private bool initialSizeApplied;
     private bool initialPaneClosed;
@@ -47,6 +48,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ExHyperV.App.UI.Shared.Feedback.WindowNoticePresenter.Install(this, Root);
         Navigation.DisplayModeChanged += OnNavigationDisplayModeChanged;
         Navigation.SizeChanged += OnNavigationSizeChanged;
         UpdateNavigationContentInset();
@@ -171,6 +173,7 @@ public sealed partial class MainWindow : Window
     {
         var appearance = ((App)Application.Current).Appearance;
         var current = (appearance.Settings.Theme, appearance.Settings.AccentEnabled, appearance.Settings.AccentColor);
+        if (!appearance.Settings.AutoCheckUpdate) pendingStartupUpdate = null;
         if (lastAppliedPalette == current) return;
         lastAppliedPalette = current;
         Root.RequestedTheme = current.Theme;
@@ -400,7 +403,6 @@ public sealed partial class MainWindow : Window
             () => DispatcherQueue.TryEnqueue(async () => await UiEvent.RunAsync(async () =>
             {
                 if (closed || closeAfterCleanup || cleanupInProgress) return;
-                RestoreWindow();
                 await CloseAfterCleanupAsync();
             })),
             SyncNativeTheme);
@@ -425,6 +427,12 @@ public sealed partial class MainWindow : Window
     private void RestoreWindow()
     {
         if (closed || closeAfterCleanup || cleanupInProgress) return;
+        ShowMainWindowCore();
+        ShowPendingStartupUpdate();
+    }
+
+    private void ShowMainWindowCore()
+    {
         ((App)Application.Current).MarkMainWindowShown();
         PerfCounterWarmup.Start();
         tray?.Dispose();
@@ -442,12 +450,18 @@ public sealed partial class MainWindow : Window
         {
             var update = await AppUpdates.CheckAsync();
             if (update == null || closed || !((App)Application.Current).Appearance.Settings.AutoCheckUpdate) return;
-            var open = new Button { Content = L10n.Get("Settings_ViewRelease") };
-            open.Click += async (_, _) => await UiEvent.RunAsync(() => AppUpdates.OpenLinkAsync(AppUpdates.ReleasePage),
-                message => ShellNotice.Show(message));
-            ShellNotice.Show(L10n.Format("Settings_UpdateFound", update), InfoBarSeverity.Informational, open);
+            pendingStartupUpdate = update;
+            ShowPendingStartupUpdate();
         }
         catch (Exception error) { Diagnostics.AppDiagnostics.Failure("Updates", "StartupCheckFailed", error); }
+    }
+
+    private void ShowPendingStartupUpdate()
+    {
+        if (pendingStartupUpdate == null || tray != null || !AppWindow.IsVisible || cleanupInProgress || closed) return;
+        string update = pendingStartupUpdate;
+        pendingStartupUpdate = null;
+        ShellNotice.Show(L10n.Format("Settings_UpdateFound", update), InfoBarSeverity.Informational);
     }
 
     private VirtualMachinesPage CreateVirtualMachinesPage()
@@ -477,7 +491,6 @@ public sealed partial class MainWindow : Window
             if (!closeAfterCleanup)
             {
                 await ConsoleWindow.CloseAllAsync();
-                await ((App)Application.Current).AppSessions.StopAllAsync();
                 foreach (var page in pages.Values.OfType<VirtualMachinesPage>().ToArray())
                 {
                     try { await page.StopAsync(); }
@@ -524,12 +537,12 @@ public sealed partial class MainWindow : Window
 
     private enum ClosePromptChoice { Cancel, MinimizeToTray, CloseAll }
 
-    /// <summary>Asks on every close while console windows or app sessions are open; otherwise follows the close setting.</summary>
+    /// <summary>Asks on every close while console windows are open; otherwise follows the close setting.</summary>
     private async Task ConfirmCloseAsync()
     {
         if (closePromptOpen) return;
         var app = (App)Application.Current;
-        if (Root.XamlRoot == null || (!ConsoleWindow.HasOpenWindows && app.AppSessions.ActiveCount == 0))
+        if (Root.XamlRoot == null || !ConsoleWindow.HasOpenWindows)
         {
             if (app.Appearance.Settings.CloseBehavior == WindowCloseBehavior.Tray) TryHideToTray();
             else await CloseAfterCleanupAsync();
@@ -631,13 +644,15 @@ public sealed partial class MainWindow : Window
             foreach (var page in active)
                 await page.PrepareCloseAsync();
             foreach (var host in hostPages)
-                await host.PrepareCloseAsync(Root.XamlRoot);
+                await host.PrepareCloseAsync(Root.XamlRoot, () =>
+                {
+                    if (!AppWindow.IsVisible) ShowMainWindowCore();
+                });
             ((App)Application.Current).ReleaseSingleInstance();
             AppWindow.Hide();
             await Task.WhenAll(active.Select(page => page.StopAsync()));
             await Task.WhenAll(hostPages.Select(page => page.StopAsync()));
             await ConsoleWindow.CloseAllAsync();
-            await ((App)Application.Current).AppSessions.StopAllAsync();
             closeAfterCleanup = true;
             AppWindow.Closing -= OnClosing;
             ConsoleAppShortcutService.ClearWindowTaskbarIdentity(WinRT.Interop.WindowNative.GetWindowHandle(this));
@@ -647,17 +662,19 @@ public sealed partial class MainWindow : Window
         {
             closeAfterCleanup = false;
             ((App)Application.Current).ResumeSingleInstanceAfterCancelledClose();
-            if (!AppWindow.IsVisible) AppWindow.Show();
             Root.IsHitTestVisible = true;
             cleanupInProgress = false;
+            if (!AppWindow.IsVisible) ShowMainWindowCore();
+            ShowPendingStartupUpdate();
         }
         catch (Exception exception)
         {
             closeAfterCleanup = false;
             ((App)Application.Current).ResumeSingleInstanceAfterCancelledClose();
-            if (!AppWindow.IsVisible) AppWindow.Show();
             Root.IsHitTestVisible = true;
             cleanupInProgress = false;
+            if (!AppWindow.IsVisible) ShowMainWindowCore();
+            ShowPendingStartupUpdate();
             var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = L10n.Get("Main_CloseFailedTitle"), Content = CoreMessageResolver.ResolveException(exception), CloseButtonText = L10n.Get("Main_CloseFailedButton") };
             await dialog.ShowAsync();
         }

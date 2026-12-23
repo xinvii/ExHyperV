@@ -10,6 +10,19 @@ internal static class HyperVFeatureInstaller
 {
     internal static Task<ApiResponse> EnableAsync() => EnableAsync(new WindowsBackend());
 
+    // 只在系统明确不认识功能且没有本地注册路径时阻止启用。读取失败不等同于组件缺失。
+    internal static async Task<string?> GetEnableBlockReasonAsync()
+    {
+        var backend = new WindowsBackend();
+        var edition = backend.ReadEdition();
+        var query = await backend.GetFeatureStateAsync(FeatureName(edition.Server)).ConfigureAwait(false);
+        if (!query.Success || !query.IsEmpty) return null;
+        if (!edition.Home || edition.Server) return SR.HyperV_FeatureUnrecognizedNoLocalPath;
+        return backend.FindPackages().Length == 0 ? SR.HyperV_InstallManifestMumNotFound : null;
+    }
+
+    private static string FeatureName(bool server) => server ? "Microsoft-Hyper-V" : "Microsoft-Hyper-V-All";
+
     internal interface IBackend
     {
         (bool Server, bool Home) ReadEdition();
@@ -28,7 +41,7 @@ internal static class HyperVFeatureInstaller
         try
         {
             var edition = backend.ReadEdition();
-            string feature = edition.Server ? "Microsoft-Hyper-V" : "Microsoft-Hyper-V-All";
+            string feature = FeatureName(edition.Server);
             var query = await backend.GetFeatureStateAsync(feature).ConfigureAwait(false);
             if (!query.Success) return Finish(QueryFailure(feature, query));
             if (query.IsEmpty)
@@ -170,6 +183,24 @@ internal static class HyperVFeatureInstaller
         "Package-base", "Package-base-merged", "Services"
     };
 
+    internal static (bool Server, bool Home) ResolveEdition(string? productType, string? editionId)
+    {
+        if (productType is not ("WinNT" or "ServerNT" or "LanmanNT"))
+            throw new InvalidOperationException(SR.HyperV_WindowsProductTypeUnknown);
+
+        string edition = (editionId ?? string.Empty).Trim();
+        if (edition.Length > 0)
+        {
+            if (HostProductTypeService.IsGenuineServerEdition(edition))
+                return (true, false);
+
+            bool home = edition.StartsWith("Core", StringComparison.OrdinalIgnoreCase);
+            return (false, home);
+        }
+
+        return (productType is "ServerNT" or "LanmanNT", false);
+    }
+
     private sealed class WindowsBackend : IBackend
     {
         public (bool Server, bool Home) ReadEdition()
@@ -177,11 +208,9 @@ internal static class HyperVFeatureInstaller
             using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
             using var product = machine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\ProductOptions");
             string? type = product?.GetValue("ProductType") as string;
-            if (type is "ServerNT" or "LanmanNT") return (true, false);
-            if (type != "WinNT") throw new InvalidOperationException(SR.HyperV_WindowsProductTypeUnknown);
             using var version = machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
             string? edition = version?.GetValue("EditionID") as string;
-            return (false, edition is "Core" or "CoreN" or "CoreSingleLanguage" or "CoreCountrySpecific" or "CoreARM");
+            return ResolveEdition(type, edition);
         }
 
         public Task<ApiResponse<DismFeatureState>> GetFeatureStateAsync(string feature) => DismApi.GetFeatureStateAsync(feature);

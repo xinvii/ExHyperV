@@ -1011,6 +1011,12 @@
   <data name="HostGpu_AssignmentPolicyKeyOpenFailed" xml:space="preserve">
     <value>无法打开 GPU 分配的主机策略项。</value>
   </data>
+  <data name="HostGpu_MultiPlaneOverlayKeyOpenFailed" xml:space="preserve">
+    <value>无法打开宿主机多平面叠加策略项。</value>
+  </data>
+  <data name="HostGpu_HardwareGpuSchedulingKeyOpenFailed" xml:space="preserve">
+    <value>无法打开宿主机硬件加速 GPU 计划策略项。</value>
+  </data>
   <data name="HostMemory_NumaSettingsNotFound" xml:space="preserve">
     <value>未找到宿主 NUMA 设置。</value>
   </data>
@@ -1446,6 +1452,9 @@
   <data name="Infra_ZipPreviewDirectoryReparsePoint" xml:space="preserve">
     <value>ZIP 预览工作目录不能经过重解析点：</value>
   </data>
+  <data name="Install_GuestStopCode" xml:space="preserve">
+    <value>来宾操作系统报告停止代码 {0}（Hyper-V 事件 18590）。</value>
+  </data>
   <data name="Install_InitialSetupTimedOut" xml:space="preserve">
     <value>等待系统完成首次配置已超过 2 小时，请连接虚拟机查看当前进度。</value>
   </data>
@@ -1847,6 +1856,21 @@
   </data>
   <data name="Power_OriginalStartErrorSuffix" xml:space="preserve">
     <value>（原启动错误：{0}）</value>
+  </data>
+  <data name="Power_RestartRemountGpuFailed" xml:space="preserve">
+    <value>虚拟机已重启，但重新挂载保存前的 GPU 分区失败：</value>
+  </data>
+  <data name="Power_ResumedRemountGpuFailed" xml:space="preserve">
+    <value>虚拟机已恢复运行，但重新挂载保存前的 GPU 分区失败：</value>
+  </data>
+  <data name="Power_SaveAndRemountGpuFailed" xml:space="preserve">
+    <value>保存虚拟机状态失败，且重新挂载 GPU 分区失败。保存错误：{0}，重挂错误：{1}</value>
+  </data>
+  <data name="Power_SavePersistGpuFailed" xml:space="preserve">
+    <value>保存前记录 GPU 分区配置失败：</value>
+  </data>
+  <data name="Power_TurnOffRemountGpuFailed" xml:space="preserve">
+    <value>虚拟机已关闭，但重新挂载保存前的 GPU 分区失败：</value>
   </data>
   <data name="Power_ShutdownConfirmationTimedOut" xml:space="preserve">
     <value>未能在限定时间内确认虚拟机已完全关机。</value>
@@ -2363,6 +2387,12 @@
   </data>
   <data name="ProductType_RecoveryDirectoryUnknown" xml:space="preserve">
     <value>无法确定持久恢复材料目录。</value>
+  </data>
+  <data name="ProductType_IovRegistryVerificationFailed" xml:space="preserve">
+    <value>EnableIov 回读校验失败。</value>
+  </data>
+  <data name="ProductType_IovUnsupportedPlatform" xml:space="preserve">
+    <value>当前平台不支持配置 IOV。</value>
   </data>
   <data name="ProductType_RecoveryFileInUse" xml:space="preserve">
     <value>恢复文件仍被占用，无法确认是否存在待重启替换，请先核对。</value>

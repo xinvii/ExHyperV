@@ -3906,19 +3906,19 @@ Remove them from storage and retry? Cancel to re-plug the device and try again.<
     <value>BitLocker protection detected on the target partition. Unlock or disable BitLocker first, or skip drivers.</value>
   </data>
   <data name="Msg_Gpu_LinuxAndBitLockerUnsupported" xml:space="preserve">
-    <value>Detected BitLocker partition (unlock or disable BitLocker first) and Linux partition.</value>
+    <value>Detected Linux and BitLocker partitions. Linux driver injection is not supported, and BitLocker partitions must be unlocked first.</value>
   </data>
   <data name="Msg_Gpu_SelectPartWithLinuxAndBitLocker" xml:space="preserve">
-    <value>Select an unencrypted Windows or Linux system partition. BitLocker partitions require disabling BitLocker first.</value>
+    <value>Select an unencrypted Windows system partition. Linux driver injection is not supported, and BitLocker partitions require disabling BitLocker first.</value>
   </data>
   <data name="Msg_Gpu_SelectPartWithLinux" xml:space="preserve">
-    <value>Select the target Windows or Linux system partition.</value>
+    <value>Select the target Windows system partition. Automatic driver injection is not supported for Linux partitions.</value>
   </data>
   <data name="Msg_Gpu_SelectPartWithBitLocker" xml:space="preserve">
     <value>Select an unencrypted Windows system partition. BitLocker-protected partitions require disabling BitLocker first.</value>
   </data>
   <data name="Msg_Gpu_NoUsableWindowsPart" xml:space="preserve">
-    <value>No usable system partition was detected. Check the disk or skip drivers.</value>
+    <value>No usable Windows system partition was detected. Check the disk or skip drivers.</value>
   </data>
   <data name="ConsoleWindow_FrameStatistics" xml:space="preserve">
     <value>Frame statistics</value>
@@ -4286,5 +4286,47 @@ Remove them from storage and retry? Cancel to re-plug the device and try again.<
   </data>
   <data name="Serial_Error_DebuggerModeUnsupported" xml:space="preserve">
     <value>This host does not support modifying serial port DebuggerMode.</value>
+  </data>
+  <data name="PCIePage_Msg_PostPathGpuWarning" xml:space="preserve">
+    <value>"{0}" is currently the host's primary display output GPU.
+Physical monitors connected to this GPU may go black after passthrough.
+Continue?</value>
+  </data>
+  <data name="PCIePage_Msg_StorageHasSpecialDisk" xml:space="preserve">
+    <value>This storage controller hosts disks with paging, hibernation, or crash dump files:
+
+{0}
+
+It cannot be dismounted from the host.</value>
+  </data>
+  <data name="PCIePage_Title_InputDeviceWarning" xml:space="preserve">
+    <value>Warning: Host may lose input control!</value>
+  </data>
+  <data name="PCIePage_Msg_InputDeviceWarning" xml:space="preserve">
+    <value>"{0}" is also connected to the following devices:
+
+{1}
+
+The host will lose access to these devices after passthrough. Continue?</value>
+  </data>
+  <data name="PCIePage_Error_DeviceBusy" xml:space="preserve">
+    <value>{0} is currently in use and cannot be disabled. Close programs using it or restart the host and try again.</value>
+  </data>
+  <data name="PCIePage_Error_FailedRestoredToHost" xml:space="preserve">
+    <value>{0} passthrough failed: {1}. Returned to host.</value>
+  </data>
+  <data name="PCIePage_Error_FailedEnableAfterReturn" xml:space="preserve">
+    <value>{0} passthrough failed: {1}. Returned to host.
+Automatic re-enable failed. Enable it in Device Manager or restart the host.</value>
+  </data>
+  <data name="PCIePage_Error_FailedReturnToHost" xml:space="preserve">
+    <value>{0} passthrough failed: {1}.
+Failed to return to host. The device remains dismounted. Mount it back manually or restart the host.</value>
+  </data>
+  <data name="PCIePage_Error_PcipLoadFailedWithReason" xml:space="preserve">
+    <value>pcip.sys failed to load ({0})</value>
+  </data>
+  <data name="PCIePage_Error_PcipLoadFailedRestart" xml:space="preserve">
+    <value>pcip.sys failed to load, restart the host and try again</value>
   </data>
 </root>

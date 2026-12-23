@@ -43,6 +43,7 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
 
     private Task UnlockAndReloadAsync()
     {
+        InvalidateCompute();
         uncertain = false;
         return RunAsync(LoadAsync);
     }
@@ -50,6 +51,10 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
     protected override bool HasPendingEdits =>
         uncertain || fields.Any(f => f.HasPendingEdit) || mmioFields.Any(f => f.HasPendingEdit);
 
+    protected override bool CanRevalidate => !HasPendingEdits;
+    protected override bool FormNeedsRefresh => !SettingsCache.IsFresh(VmId, VmSettingsCache.Memory)
+        || !SettingsCache.IsFresh(VmId, VmSettingsCache.Mmio)
+        || !SettingsCache.IsFresh(VmId, VmSettingsCache.Context);
     protected override bool CanRevalidateOnFocus => !HasPendingEdits;
 
     private Exception CreateApplyFailure(string? message, Exception? reloadFailure)
@@ -371,7 +376,7 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
         byName[property] = field;
 
         var row = EnergyFieldRow(title, description, field);
-        StyleCardBorder(row, minHeight: 114, rowSpacing: 12);
+        StyleCardBorder(row, minHeight: 112, rowSpacing: 12, padding: new Thickness(16, 16, 16, 16));
         row.Tag = field;
         return row;
     }
@@ -399,7 +404,7 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
         mmioFields.Add(field);
 
         var row = EnergyFieldRow(title, description, field);
-        StyleCardBorder(row, minHeight: 114, rowSpacing: 12);
+        StyleCardBorder(row, minHeight: 112, rowSpacing: 12, padding: new Thickness(16, 16, 16, 16));
         row.Tag = field;
         return row;
     }
@@ -414,7 +419,7 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
         byName[property] = field;
 
         var row = FieldRow(title, description, field, SettingEditorKind.Toggle);
-        StyleCardBorder(row, minHeight: 68, padding: new Thickness(17, 14, 17, 14));
+        StyleCardBorder(row, minHeight: 64, padding: new Thickness(16, 12, 16, 12));
         row.Tag = field;
         return row;
     }
@@ -432,7 +437,7 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
         field.HorizontalAlignment = HorizontalAlignment.Right;
         field.Width = width;
         if (span2) SettingsFieldPanel.SetSpan2(row, true);
-        StyleCardBorder(row, minHeight: 68, padding: new Thickness(17, 14, 17, 14));
+        StyleCardBorder(row, minHeight: 64, padding: new Thickness(16, 12, 16, 12));
         row.Tag = field;
         return row;
     }
@@ -450,7 +455,7 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
         field.HorizontalAlignment = HorizontalAlignment.Right;
         field.Width = width;
         field.TextPlaceholder = placeholder;
-        StyleCardBorder(row, minHeight: 68, padding: new Thickness(17, 14, 17, 14));
+        StyleCardBorder(row, minHeight: 64, padding: new Thickness(16, 12, 16, 12));
         row.Tag = field;
         return row;
     }
@@ -585,8 +590,12 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
             if (field.HasPendingEdit) field.Property.SetValue(draft, field.Read());
 
         bool dynOn = draft.DynamicMemoryEnabled;
-        foreach (string propName in new[] { nameof(VmMemorySettings.Minimum), nameof(VmMemorySettings.Maximum), nameof(VmMemorySettings.Buffer) })
+        foreach (string propName in new[] { nameof(VmMemorySettings.Maximum), nameof(VmMemorySettings.Buffer) })
             ApplyDependencyAvailability(propName, !dynOn, L10n.Get("Mem_Cond_NeedDynRam"), s => s.DynamicMemoryEnabled = true);
+        if (dynOn && snapshot.HasAssignedDeviceOrGpu)
+            ApplyDependencyAvailability(nameof(VmMemorySettings.Minimum), true, L10n.Get("Mem_Cond_MinLockedByAssignedDevice"), s => s.DynamicMemoryEnabled = true);
+        else
+            ApplyDependencyAvailability(nameof(VmMemorySettings.Minimum), !dynOn, L10n.Get("Mem_Cond_NeedDynRam"), s => s.DynamicMemoryEnabled = true);
 
         bool physicalBacking = draft.BackingType == 0;
         foreach (string propName in BackingFeatureProps)
@@ -636,6 +645,7 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
 
     protected override async Task LoadAsync()
     {
+        int version = FormVersion;
         if (!IsSilentLoading)
         {
             snapshot = null;
@@ -643,15 +653,16 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
             foreach (var field in fields.Concat(mmioFields)) field.SetAvailability(false, null);
         }
 
-        var memoryTask = AppBackend.Current.Settings.GetVmMemorySettingsAsync(VmId);
-        var mmioTask = AppBackend.Current.Settings.GetMmioSettingsAsync(VmId);
+        var memoryTask = ReadFormAsync(VmSettingsCache.Memory);
+        var mmioTask = ReadFormAsync(VmSettingsCache.Mmio);
         var hostTask = ReadHostCapabilitiesAsync();
-        var contextTask = ReadContextWithVersionAsync();
+        var contextTask = ReadFormAsync(VmSettingsCache.Context);
         await Task.WhenAll(memoryTask, mmioTask, hostTask, contextTask).WaitAsync(CancellationToken);
 
-        var observation = (await memoryTask).RequireData();
+        if (!CanApplyForm(version)) return;
+        var observation = await memoryTask;
         var memory = observation.Values;
-        var mmio = (await mmioTask).RequireData();
+        var mmio = (await mmioTask).Clone();
         host = await hostTask;
         var ctx = await contextTask;
         powerState = ctx.State;
@@ -701,7 +712,7 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
             {
                 AppDiagnostics.Write("UI", "MemorySettingsUnavailable",
                     $"fields={string.Join(',', unavailableFields)}", TraceEventType.Warning);
-                ShowError(L10n.Get("Err_PartialReadUnavailable"), L10n.Get("Action_RefreshStatus"), UnlockAndReloadAsync);
+                ShowRecoveryWarning(L10n.Get("Err_PartialReadUnavailable"), UnlockAndReloadAsync);
             }
         }
         finally
@@ -709,9 +720,9 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
             Updating = false;
         }
         UpdateGroupActions();
-        if (uncertain) ShowError(L10n.Get("Err_UncertainLock"), L10n.Get("Action_RefreshStatus"), UnlockAndReloadAsync);
+        if (uncertain) ShowRecoveryWarning(L10n.Get("Err_UncertainLock"), UnlockAndReloadAsync);
         else if (host is { IsIntel: false } && memory.SgxEnabled == true && unavailableFields == null)
-            ShowInformation(L10n.Get("Mem_Info_SgxUnsupportedEnabled"));
+            ShowInformation(L10n.Get("Mem_Info_SgxUnsupportedEnabled"), InfoBarSeverity.Warning);
     }
 
     private async Task<bool> ApplyMemoryAsync(SettingFieldEditor[] submitted)
@@ -728,29 +739,29 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
         }
         if (changed.Count == 0) return false;
         ValidateMemoryConstraints(proposed, changed);
+        var current = (await AppBackend.Current.Settings.GetVmMemorySettingsAsync(VmId).WaitAsync(CancellationToken)).RequireData();
+        var values = current.Values;
+        CheckEditBaseline(submitted.All(f => fieldStates.GetValueOrDefault(f.Property.Name) == current.States.GetValueOrDefault(f.Property.Name)
+            && SnapshotsEqual(f.Property.GetValue(snapshot), f.Property.GetValue(values))));
 
-        var otherDrafts = fields.Where(f => f.HasPendingEdit && !submitted.Contains(f))
+        var otherDrafts = fields.Concat(mmioFields).Where(f => f.HasPendingEdit && !submitted.Contains(f))
             .Select(f => (Field: f, Draft: f.CaptureDraft())).ToArray();
 
         BackendResult? result = null;
         Exception? failure = null;
         try
         {
+            InvalidateCompute();
             result = await AppBackend.Current.Settings.SetVmMemorySettingsAsync(VmId, proposed, changed);
             if (result.ErrorKind == BackendErrorKind.OutcomeUnknown) uncertain = true;
             if (result.Success || result.Steps.Any(s => s.State == BackendStepState.Succeeded && s.Name != "RecoverVmms")) NotifyChanged();
         }
         catch (Exception ex) { failure = ex; if (ex is BackendOperationException core && core.Result.ErrorKind == BackendErrorKind.OutcomeUnknown) uncertain = true; }
+        finally { InvalidateCompute(); }
         try { await LoadAsync(); }
         catch (Exception ex) { failure ??= ex; }
 
-        Updating = true;
-        try
-        {
-            foreach (var (field, draft) in otherDrafts)
-                if (field.IsFieldEnabled && !Equals(field.Read(), draft)) field.RestoreDraft(draft);
-        }
-        finally { Updating = false; }
+        RestoreOtherDrafts(otherDrafts);
         UpdateGroupActions();
 
         if (result is { Success: false }) throw CreateApplyFailure(CoreMessageResolver.ResolveError(result), failure);
@@ -766,13 +777,15 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
         foreach (var field in submitted)
         {
             object? value = field.Read();
-            if (value == null) throw new InvalidOperationException(L10n.Get("Mem_Err_MmioEmpty"));
+            if (value == null) throw new ArgumentException(L10n.Get("Mem_Err_MmioEmpty"));
             if (Equals(field.Property.GetValue(mmioSnapshot), value)) continue;
             field.Property.SetValue(proposed, value);
             changed.Add(field);
         }
         if (changed.Count == 0) return false;
 
+        var current = (await AppBackend.Current.Settings.GetMmioSettingsAsync(VmId).WaitAsync(CancellationToken)).RequireData();
+        CheckEditBaseline(changed.All(f => SnapshotsEqual(f.Property.GetValue(mmioSnapshot), f.Property.GetValue(current))));
         var otherMemoryDrafts = fields.Where(f => f.HasPendingEdit)
             .Select(f => (Field: f, Draft: f.CaptureDraft())).ToArray();
 
@@ -781,6 +794,7 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
         bool anySucceeded = false;
         try
         {
+            InvalidateCompute();
             foreach (var field in changed)
             {
                 result = await AppBackend.Current.Settings.SetMmioSettingAsync(VmId, proposed, field.Property.Name);
@@ -795,16 +809,11 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
             if (anySucceeded) NotifyChanged();
         }
         catch (Exception ex) { failure = ex; if (ex is BackendOperationException core && core.Result.ErrorKind == BackendErrorKind.OutcomeUnknown) uncertain = true; }
+        finally { InvalidateCompute(); }
         try { await LoadAsync(); }
         catch (Exception ex) { failure ??= ex; }
 
-        Updating = true;
-        try
-        {
-            foreach (var (field, draft) in otherMemoryDrafts)
-                if (field.IsFieldEnabled && !Equals(field.Read(), draft)) field.RestoreDraft(draft);
-        }
-        finally { Updating = false; }
+        RestoreOtherDrafts(otherMemoryDrafts);
         UpdateGroupActions();
 
         if (result is { Success: false }) throw CreateApplyFailure(CoreMessageResolver.ResolveError(result), failure);
@@ -812,28 +821,60 @@ public sealed partial class VmMemorySettingsView : VmSettingsView
         return result?.Success ?? false;
     }
 
+    private void RestoreOtherDrafts((SettingFieldEditor Field, object? Draft)[] otherDrafts)
+    {
+        if (otherDrafts.Length == 0) return;
+        static bool IsPrerequisite(SettingFieldEditor field) => field.Property.Name is
+            nameof(VmMemorySettings.DynamicMemoryEnabled) or
+            nameof(VmMemorySettings.BackingType) or
+            nameof(VmMemorySettings.MemoryAccessTrackingState) or
+            nameof(VmMemorySettings.SgxEnabled);
+
+        Updating = true;
+        try
+        {
+            foreach (var (field, draft) in otherDrafts)
+                if (IsPrerequisite(field) && field.IsFieldEnabled && !Equals(field.Read(), draft))
+                    field.RestoreDraft(draft);
+        }
+        finally { Updating = false; }
+
+        UpdateDependentAvailability();
+
+        Updating = true;
+        try
+        {
+            foreach (var (field, draft) in otherDrafts)
+                if (!IsPrerequisite(field) && field.IsFieldEnabled && !Equals(field.Read(), draft))
+                    field.RestoreDraft(draft);
+        }
+        finally { Updating = false; }
+    }
+
     private static void ValidateMemoryConstraints(VmMemorySettings proposed, IReadOnlyCollection<string> changed)
     {
         if (changed.Contains(nameof(VmMemorySettings.Startup)) && proposed.Startup <= 0)
-            throw new InvalidOperationException(L10n.Get("Mem_Val_StartupPositive"));
+            throw new ArgumentException(L10n.Get("Mem_Val_StartupPositive"));
         if (changed.Contains(nameof(VmMemorySettings.Minimum)) && proposed.Minimum <= 0)
-            throw new InvalidOperationException(L10n.Get("Mem_Val_MinPositive"));
+            throw new ArgumentException(L10n.Get("Mem_Val_MinPositive"));
         if (changed.Contains(nameof(VmMemorySettings.Maximum)) && proposed.Maximum <= 0)
-            throw new InvalidOperationException(L10n.Get("Mem_Val_MaxPositive"));
+            throw new ArgumentException(L10n.Get("Mem_Val_MaxPositive"));
         if (changed.Contains(nameof(VmMemorySettings.Weight)) && proposed.Weight > 10000)
-            throw new InvalidOperationException(L10n.Get("Mem_Val_WeightRange"));
+            throw new ArgumentException(L10n.Get("Mem_Val_WeightRange"));
         if (changed.Contains(nameof(VmMemorySettings.Buffer)) && proposed.Buffer is < 5 or > 2000)
-            throw new InvalidOperationException(L10n.Get("Mem_Val_BufferRange"));
+            throw new ArgumentException(L10n.Get("Mem_Val_BufferRange"));
 
         if (proposed.DynamicMemoryEnabled && changed.Any(p => p is nameof(VmMemorySettings.Minimum)
             or nameof(VmMemorySettings.Maximum) or nameof(VmMemorySettings.Startup) or nameof(VmMemorySettings.DynamicMemoryEnabled) or nameof(VmMemorySettings.Buffer)))
         {
+            if (proposed.HasAssignedDeviceOrGpu)
+                proposed.Minimum = proposed.Startup;
             if (proposed.Minimum > proposed.Maximum)
-                throw new InvalidOperationException(L10n.Format("Mem_Val_MinGtMax", proposed.Minimum, proposed.Maximum));
+                throw new ArgumentException(L10n.Format("Mem_Val_MinGtMax", proposed.Minimum, proposed.Maximum));
             if (proposed.Minimum > proposed.Startup)
-                throw new InvalidOperationException(L10n.Format("Mem_Val_MinGtStartup", proposed.Minimum, proposed.Startup));
+                throw new ArgumentException(L10n.Format("Mem_Val_MinGtStartup", proposed.Minimum, proposed.Startup));
             if (proposed.Startup > proposed.Maximum)
-                throw new InvalidOperationException(L10n.Format("Mem_Val_StartupGtMax", proposed.Startup, proposed.Maximum));
+                throw new ArgumentException(L10n.Format("Mem_Val_StartupGtMax", proposed.Startup, proposed.Maximum));
         }
     }
 

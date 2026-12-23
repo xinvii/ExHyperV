@@ -36,8 +36,13 @@ public sealed partial class VmPcieSettingsView
             var owner = device.Assignment;
             if (owner.VirtualMachineId == VmId || settings!.Devices.Any(d => d.Path.Length > 0 && SameId(d.Path, device.Path)))
                 return new(device, T("InUse"), false);
+            if (device.HardwareRestrictions.Count > 0)
+                return new(device, T("Unavailable"), false, ResolveHardwareRestrictionReason(device.HardwareRestrictions));
             if (snapshot.BlockedControllers.TryGetValue(device.InstanceId, out var error))
-                return new(device, T("Unavailable"), false, error == null ? T("SystemDisk") : F("DiskQueryFailed", error));
+                return new(device, T("Unavailable"), false,
+                    error == null ? T("SystemDisk")
+                    : error == PcieInventory.SpecialDiskMarker ? T("SpecialDisk")
+                    : F("DiskQueryFailed", error));
             if (owner.VirtualMachineId is Guid id)
             {
                 var state = snapshot.Owners.GetValueOrDefault(id, VmState.Unknown);
@@ -46,9 +51,15 @@ public sealed partial class VmPcieSettingsView
                 bool running = state == VmState.Running;
                 string name = owner.VirtualMachineName ?? id.ToString("D");
                 if (!off && !running) return new(device, T("Unavailable"), false, F("OwnerMustStop", name));
-                return new(device, T("OtherVm"), true, Hint: F("TransferFrom", name));
+                return new(device, T("OtherVm"), true, Reason: F("TransferFrom", name));
             }
-            return new(device, T("Available"), true);
+            string? quirkReason = device.ResetQuirk switch
+            {
+                PcieResetQuirk.AmdResetBug => T("ResetQuirk_AmdResetBug"),
+                PcieResetQuirk.BrokenReset => T("ResetQuirk_BrokenReset"),
+                _ => null
+            };
+            return new(device, T("Available"), true, Reason: quirkReason);
         }
 
         var sort = StringComparer.Create(CultureInfo.GetCultureInfo("en-US"), CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
@@ -117,4 +128,17 @@ public sealed partial class VmPcieSettingsView
         };
         return card;
     }
+
+    private string ResolveHardwareRestrictionReason(IReadOnlyList<PcieHardwareRestriction> restrictions) =>
+        string.Join("\n", restrictions.Distinct().Select(r => r switch
+        {
+            PcieHardwareRestriction.HostIovUnsupported => T("HardwareRestriction_HostIovUnsupported"),
+            PcieHardwareRestriction.PcipDriverMissing => T("HardwareRestriction_PcipDriverMissing"),
+            PcieHardwareRestriction.NoNativePciExpressControl => T("HardwareRestriction_NoNativePciExpressControl"),
+            PcieHardwareRestriction.RequiresReservedMemoryRegion => T("HardwareRestriction_RequiresReservedMemoryRegion"),
+            PcieHardwareRestriction.NotPciExpress => T("HardwareRestriction_NotPciExpress"),
+            PcieHardwareRestriction.NoMessageSignaledInterrupt => T("HardwareRestriction_NoMessageSignaledInterrupt"),
+            PcieHardwareRestriction.NotDisableable => T("HardwareRestriction_NotDisableable"),
+            _ => T("Unavailable")
+        }));
 }

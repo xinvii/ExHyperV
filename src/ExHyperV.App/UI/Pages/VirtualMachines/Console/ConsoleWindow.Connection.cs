@@ -12,7 +12,7 @@ namespace ExHyperV.App.UI.Pages.VirtualMachines.Console;
 
 public sealed partial class ConsoleWindow
 {
-    private enum View { Connecting, WaitingForFrame, Connected, Stopped, Disconnected, Disabled, AppSession }
+    private enum View { Connecting, WaitingForFrame, Connected, Stopped, Disconnected, Disabled }
     private int viewState = (int)View.Connecting;
     private View view { get => (View)Volatile.Read(ref viewState); set => Volatile.Write(ref viewState, (int)value); }
     private volatile IConsoleConnection? connection;
@@ -37,6 +37,7 @@ public sealed partial class ConsoleWindow
     private bool? hostEnhancedEnabled;
     private VmQueryRow? cachedSettingsRow;
     private bool extensionStatus;
+    private bool extensionGuestNotReady;
     private string? extensionFailureReason;
     private readonly DispatcherTimer firstFrameTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private long externalRecoveryUntil;
@@ -47,7 +48,6 @@ public sealed partial class ConsoleWindow
         if (!closing && extensionStatus && (changedVm == Guid.Empty || changedVm == vm.Id)) RefreshSoon();
     });
     private Guid connectedVmId;
-    private Guid prewarmedAppCatalogVmId;
     private readonly ConsoleSessionLifetime sessions = new();
     private CancellationTokenSource? opening;
     private Action? detachSessionEvents;
@@ -76,8 +76,8 @@ public sealed partial class ConsoleWindow
 
     private double HostScaleFactor()
     {
-        if (layoutScale > 0) return layoutScale;
         if (Root.XamlRoot is { RasterizationScale: > 0 } root) return root.RasterizationScale;
+        if (layoutScale > 0) return layoutScale;
         double hwndScale = ConsoleSurface.GetDpiScaleForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
         return hwndScale > 0 ? hwndScale : 1.0;
     }
@@ -189,11 +189,9 @@ public sealed partial class ConsoleWindow
         fastModeSwitch = false;
         busyEnableConsole = false;
         consoleEnablePending = false;
-        DetachAppSessionKeepRunning();
         ClearSwitchFreeze();
         sessionState.Clear();
         enhancedAvailable = false;
-        prewarmedAppCatalogVmId = Guid.Empty;
         liveSize = null;
         if (!Preferences.TryGetValue(vm.Id, out var preferences)) preferences = SavedDisplayPreferences(vm.Id);
         fixedSize = preferences?.FixedSize;
@@ -207,6 +205,9 @@ public sealed partial class ConsoleWindow
         openedPreferenceRevision = consolePreferenceRevision;
         sessionState.Preference = PreferredMode(vm.Id);
         extensionStatus = false;
+        extensionGuestNotReady = false;
+        guestToolsMountedHint = false;
+        guestToolsBusy = false;
         reconnect = true;
         retryPending = false;
         sessionState.ResetFallback();
@@ -222,6 +223,7 @@ public sealed partial class ConsoleWindow
         retriedExtension = false;
         ConsoleBackend.ExtensionChanged += ExtensionChanged;
         if (Appearance.Settings.ShowsConsole) _ = ConsoleBackend.InspectExtension(vm.Id);
+        if (AppBackend.Current.Extensions.HasConsoleGuestToolsIso) _ = RefreshGuestToolsHintAsync(vm.Id, pollLifetime.Token);
         monitor = MonitorAsync(vm.Id, pollLifetime.Token);
     }
 
@@ -371,7 +373,6 @@ public sealed partial class ConsoleWindow
                         if (avail)
                         {
                             hostEnhancedEnabled = true;
-                            MaybePrewarmAppCatalog(id);
                         }
                         else await RefreshHostEnhancedPolicyAsync(token);
                         await refresh.WaitAsync(TimeSpan.FromSeconds(3), token);
@@ -384,7 +385,6 @@ public sealed partial class ConsoleWindow
                         if (version != switchVersion) continue;
 
                         enhancedAvailable = false;
-                        prewarmedAppCatalogVmId = Guid.Empty;
                         cachedSettingsRow = null;
                         fastModeSwitch = false;
                         retryPending = false;
@@ -427,7 +427,6 @@ public sealed partial class ConsoleWindow
                     if (disabled || powerState != VmState.Running)
                     {
                         await DropConnectionAsync();
-                        await StopAppSessionWatchAsync();
                         token.ThrowIfCancellationRequested();
                         if (version != switchVersion) continue;
                         reconnect = true;
@@ -435,7 +434,6 @@ public sealed partial class ConsoleWindow
                         retryBudget = StartupRetryLimit;
 
                         enhancedAvailable = false;
-                        prewarmedAppCatalogVmId = Guid.Empty;
                         sessionState.ResetFallback();
                         if (disabled)
                         {
@@ -470,24 +468,6 @@ public sealed partial class ConsoleWindow
                             SetView(View.Stopped);
                         }
                     }
-                    else if (view == View.AppSession)
-                    {
-                        if (railSession is { } app && ConsoleSessionState.AppSignInTimedOut(
-                            railWindows?.ReceivedPreRailDesktop == true, appSignInConfirmed, app.IsReady,
-                            Environment.TickCount64 - appSessionConnectedAt))
-                        {
-                            Diagnostics.AppDiagnostics.Write("Rail", "SignInTimeout", "preRailDesktop=True");
-                            Notify(L10n.Get("Console_AppSessionSignInTimeout"));
-                            await StopAppSessionWatchAsync(keepLauncher: true);
-                            token.ThrowIfCancellationRequested();
-                            if (version != switchVersion) continue;
-                        }
-                        else if (appUserLaunched && !appDelayReported && AppPhase == ConsoleAppPhase.Delayed)
-                        {
-                            appDelayReported = true;
-                            Notify(L10n.Get(appSignInConfirmed ? "Console_AppSessionDelayed" : "Console_AppSessionPendingSignIn"));
-                        }
-                    }
                     else if (retryPending)
                     {
                         retryPending = false;
@@ -499,11 +479,6 @@ public sealed partial class ConsoleWindow
                         if (version != switchVersion) continue;
                         reconnect = true;
                         continue;
-                    }
-                    else if (previous == null && reconnect && enhancedAvailable && AppSessions.HasRunningSession(id))
-                    {
-                        reconnect = false;
-                        EnterAppSession();
                     }
                     else if (reconnect || previous is not (null or VmState.Running))
                     {
@@ -697,7 +672,6 @@ public sealed partial class ConsoleWindow
             frames?.Start();
             UpdateCursor();
             if (!FocusGuestSurface()) DispatcherQueue.TryEnqueue(() => FocusGuestSurface());
-            if (enhancedAvailable) MaybePrewarmAppCatalog(id);
         });
         void Login() => Post(() =>
         {
@@ -935,7 +909,7 @@ public sealed partial class ConsoleWindow
     {
         if (value != View.Connecting) manualHandshake.Stop();
         if (value != View.WaitingForFrame) firstFrameTimer.Stop();
-        if (value != View.Disconnected) { disconnectHint = null; extensionFailureReason = null; }
+        if (value != View.Disconnected) { disconnectHint = null; extensionFailureReason = null; extensionGuestNotReady = false; }
         if (value is View.Disconnected or View.Stopped or View.Disabled) ClearSwitchFreeze();
         bool keepSurface = value is View.Connected or View.WaitingForFrame;
         if (!keepSurface) StopInput();
@@ -949,6 +923,10 @@ public sealed partial class ConsoleWindow
     private void ShowExternalFailure(ConsoleExtensionSnapshot snapshot, string? hint = null)
     {
         extensionStatus = true;
+        extensionGuestNotReady =
+            snapshot.Host.Code == ConsoleExtensionStateCode.Ready &&
+            snapshot.Authorization.Code == ConsoleExtensionStateCode.Ready &&
+            snapshot.Guest.Code != ConsoleExtensionStateCode.Ready;
         extensionFailureReason = ConsoleBackendIds.IsExtensionReady(snapshot) ? null : snapshot.Reason;
         bool denied = snapshot.Authorization.Code == ConsoleExtensionStateCode.AccessDenied ||
             snapshot.Host.Code == ConsoleExtensionStateCode.AccessDenied;
@@ -1010,7 +988,6 @@ public sealed partial class ConsoleWindow
         if (closing || !switchWork.IsCompleted) return;
         if (mode == ConsoleSessionMode.RdpEnhanced && !enhancedAvailable) return;
         if (mode == ConsoleSessionMode.External && sessionState.ActiveBackend != ConsoleBackendIds.External && !CanSelectExternalSession(out _)) return;
-        CancelAppSessionWatchImmediate(releaseCatalogSession: false);
         opening?.Cancel();
         sessionState.ResetFallback();
         sessionState.Preference = mode;

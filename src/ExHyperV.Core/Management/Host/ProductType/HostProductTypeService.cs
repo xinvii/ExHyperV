@@ -85,10 +85,16 @@ public sealed class HostProductTypeSwitchResult
 
 /// <summary>读取和实验性修改宿主 Windows 产品类型，通过 SYSTEM hive 替换安排重启后生效。</summary>
 /// <remarks>此功能为实验性 Windows 产品类型修改，需要管理员及备份、还原特权。每次使用独立工作目录，恢复材料保存在当前用户的 LocalApplicationData/ExHyperV/Recovery 下。挂起替换所用文件需保留到重启完成并核对结果；同一宿主禁止并行提交。</remarks>
-public static class HostProductTypeService
+public static partial class HostProductTypeService
 {
     internal const string PendingKeyPath = @"SOFTWARE\ExHyperV\PendingSystemTypeSwitch";
     private static readonly IHostProductTypeBackend Backend = new HostProductTypeBackend();
+
+    private static string? ReadProductType()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\ProductOptions");
+        return key?.GetValue("ProductType")?.ToString();
+    }
 
     /// <summary>读取宿主是否属于服务器产品类型。</summary>
     /// <returns>ProductType 为非 WinNT 值时返回 true；工作站、未取得或读取失败时返回 false。</returns>
@@ -96,11 +102,49 @@ public static class HostProductTypeService
     {
         try
         {
-            using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\ProductOptions");
-            string? type = key?.GetValue("ProductType")?.ToString();
+            string? type = ReadProductType();
             return type != null && !type.Equals("WinNT", StringComparison.OrdinalIgnoreCase);
         }
         catch { return false; }
+    }
+
+    /// <summary>读取宿主真实系统版本标识（EditionID），不受 ProductType 切换影响。</summary>
+    /// <returns>64 位注册表中的 EditionID；无法读取时返回空字符串。</returns>
+    public static string ReadEditionId()
+    {
+        try
+        {
+            using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var key = machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+            return key?.GetValue("EditionID")?.ToString()?.Trim() ?? string.Empty;
+        }
+        catch { return string.Empty; }
+    }
+
+    /// <summary>判断宿主是否为原生 Windows Server（排除企业多会话客户端 ServerRdsh）。</summary>
+    /// <returns>真实 EditionID 属于原生 Windows Server 时返回 true，否则返回 false。</returns>
+    public static bool IsGenuineServerSystem() => IsGenuineServerEdition(ReadEditionId());
+
+    internal static bool IsGenuineServerEdition(string edition) =>
+        edition.StartsWith("Server", StringComparison.OrdinalIgnoreCase) &&
+        !edition.Equals("ServerRdsh", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>判断当前 SKU 是否适用系统服务器标识切换（WinNT 与 ServerNT 互切）。</summary>
+    /// <returns>适用于含 Hyper-V 的衍生客户端版时返回 true；原生 Windows Server（排除 ServerRdsh）、家庭版（Core*）、标准专业版与标准企业版返回 false。</returns>
+    /// <remarks>判定依据真实 EditionID 而非 ProductType，确保已切换为 ServerNT 的客户端版仍可切回 WinNT。</remarks>
+    public static bool IsServerSwitchApplicable() => IsServerSwitchApplicableEdition(ReadEditionId());
+
+    internal static bool IsServerSwitchApplicableEdition(string edition)
+    {
+        if (string.IsNullOrWhiteSpace(edition)) return false;
+        if (IsGenuineServerEdition(edition)) return false;
+        if (edition.StartsWith("Core", StringComparison.OrdinalIgnoreCase)) return false;
+        if (edition.Equals("Professional", StringComparison.OrdinalIgnoreCase) ||
+            edition.Equals("ProfessionalN", StringComparison.OrdinalIgnoreCase) ||
+            edition.Equals("Enterprise", StringComparison.OrdinalIgnoreCase) ||
+            edition.Equals("EnterpriseN", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return true;
     }
 
     /// <summary>读取此前提交的挂起标记，并检查遗留恢复文件是否仍被占用。</summary>
@@ -155,6 +199,16 @@ public static class HostProductTypeService
         }
         try
         {
+            string edition = backend.ReadEditionId();
+            if (!IsServerSwitchApplicableEdition(edition))
+            {
+                string message = IsGenuineServerEdition(edition)
+                    ? "This host is already running Windows Server and does not support ProductType switching."
+                    : string.IsNullOrWhiteSpace(edition)
+                        ? "This Windows edition does not support switching to the Server product identity."
+                        : $"This Windows edition ({edition}) does not support switching to the Server product identity.";
+                return Result(HostProductTypeSwitchState.Failed, ApiResponse.Fail(message, kind: ApiErrorKind.Unsupported));
+            }
             var acquired = backend.TryAcquire();
             if (!acquired.HasData) return Fail(ApiResponse.Fail(acquired.Error, acquired.Code, acquired.ErrorSource, acquired.Exception, acquired.ErrorKind));
             lease = acquired.Data;
@@ -237,6 +291,7 @@ internal sealed record HostProductTypeWork(string DirectoryPath, string HivePath
 
 internal interface IHostProductTypeBackend
 {
+    string ReadEditionId() => HostProductTypeService.ReadEditionId();
     ApiResponse<IDisposable> TryAcquire();
     ApiResponse<HostProductTypePendingSwitch> ReadPending();
     HostProductTypeSwitchResult RunWithPrivileges(Func<HostProductTypeSwitchResult> operation);

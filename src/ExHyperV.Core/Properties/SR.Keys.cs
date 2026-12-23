@@ -673,6 +673,10 @@ internal static partial class SR
     internal static string HostCpu_WaitingInitialKernelEvents => Get(nameof(HostCpu_WaitingInitialKernelEvents));
     /// <summary>无法打开 GPU 分配的主机策略项。</summary>
     internal static string HostGpu_AssignmentPolicyKeyOpenFailed => Get(nameof(HostGpu_AssignmentPolicyKeyOpenFailed));
+    /// <summary>无法打开宿主机多平面叠加策略项。</summary>
+    internal static string HostGpu_MultiPlaneOverlayKeyOpenFailed => Get(nameof(HostGpu_MultiPlaneOverlayKeyOpenFailed));
+    /// <summary>无法打开宿主机硬件加速 GPU 计划策略项。</summary>
+    internal static string HostGpu_HardwareGpuSchedulingKeyOpenFailed => Get(nameof(HostGpu_HardwareGpuSchedulingKeyOpenFailed));
     /// <summary>未找到宿主 NUMA 设置。</summary>
     internal static string HostMemory_NumaSettingsNotFound => Get(nameof(HostMemory_NumaSettingsNotFound));
     /// <summary>无法排除已有别名挂载：</summary>
@@ -963,6 +967,8 @@ internal static partial class SR
     internal static string Infra_ZipPreviewDirectoryNotFound => Get(nameof(Infra_ZipPreviewDirectoryNotFound));
     /// <summary>ZIP 预览工作目录不能经过重解析点：</summary>
     internal static string Infra_ZipPreviewDirectoryReparsePoint => Get(nameof(Infra_ZipPreviewDirectoryReparsePoint));
+    /// <summary>来宾操作系统报告停止代码 {0}（Hyper-V 事件 18590）。</summary>
+    internal static string Install_GuestStopCode(object? arg0) => Format(nameof(Install_GuestStopCode), arg0);
     /// <summary>等待系统完成首次配置已超过 2 小时，请连接虚拟机查看当前进度。</summary>
     internal static string Install_InitialSetupTimedOut => Get(nameof(Install_InitialSetupTimedOut));
     /// <summary>虚拟机未能从安装光盘引导（Hyper-V 固件事件 18603），请检查安装镜像架构、完整性或安全启动设置。</summary>
@@ -1230,6 +1236,16 @@ internal static partial class SR
     internal static string Power_GpuSelectionNotApplicable => Get(nameof(Power_GpuSelectionNotApplicable));
     /// <summary>（原启动错误：{0}）</summary>
     internal static string Power_OriginalStartErrorSuffix(object? arg0) => Format(nameof(Power_OriginalStartErrorSuffix), arg0);
+
+    internal static string Power_RestartRemountGpuFailed => Get(nameof(Power_RestartRemountGpuFailed));
+
+    internal static string Power_ResumedRemountGpuFailed => Get(nameof(Power_ResumedRemountGpuFailed));
+
+    internal static string Power_SaveAndRemountGpuFailed(object? arg0, object? arg1) => Format(nameof(Power_SaveAndRemountGpuFailed), arg0, arg1);
+
+    internal static string Power_SavePersistGpuFailed => Get(nameof(Power_SavePersistGpuFailed));
+
+    internal static string Power_TurnOffRemountGpuFailed => Get(nameof(Power_TurnOffRemountGpuFailed));
     /// <summary>未能在限定时间内确认虚拟机已完全关机。</summary>
     internal static string Power_ShutdownConfirmationTimedOut => Get(nameof(Power_ShutdownConfirmationTimedOut));
     /// <summary>已发送关机请求，但虚拟机未响应。</summary>
@@ -1574,6 +1590,10 @@ internal static partial class SR
     internal static string ProductType_PendingRebootRecordWriteFailed => Get(nameof(ProductType_PendingRebootRecordWriteFailed));
     /// <summary>无法确定持久恢复材料目录。</summary>
     internal static string ProductType_RecoveryDirectoryUnknown => Get(nameof(ProductType_RecoveryDirectoryUnknown));
+    /// <summary>EnableIov 回读校验失败。</summary>
+    internal static string ProductType_IovRegistryVerificationFailed => Get(nameof(ProductType_IovRegistryVerificationFailed));
+    /// <summary>当前平台不支持配置 IOV。</summary>
+    internal static string ProductType_IovUnsupportedPlatform => Get(nameof(ProductType_IovUnsupportedPlatform));
     /// <summary>恢复文件仍被占用，无法确认是否存在待重启替换，请先核对。</summary>
     internal static string ProductType_RecoveryFileInUse => Get(nameof(ProductType_RecoveryFileInUse));
     /// <summary>无法打开关机事件跟踪策略。</summary>

@@ -1011,6 +1011,12 @@
   <data name="HostGpu_AssignmentPolicyKeyOpenFailed" xml:space="preserve">
     <value>Unable to open the host policy key for GPU assignment.</value>
   </data>
+  <data name="HostGpu_MultiPlaneOverlayKeyOpenFailed" xml:space="preserve">
+    <value>Unable to open the host display policy key for Multi-Plane Overlay.</value>
+  </data>
+  <data name="HostGpu_HardwareGpuSchedulingKeyOpenFailed" xml:space="preserve">
+    <value>Unable to open the host graphics policy key for Hardware-Accelerated GPU Scheduling.</value>
+  </data>
   <data name="HostMemory_NumaSettingsNotFound" xml:space="preserve">
     <value>Host NUMA settings were not found.</value>
   </data>
@@ -1446,6 +1452,9 @@
   <data name="Infra_ZipPreviewDirectoryReparsePoint" xml:space="preserve">
     <value>ZIP preview working directory cannot traverse a reparse point: </value>
   </data>
+  <data name="Install_GuestStopCode" xml:space="preserve">
+    <value>The guest operating system stopped with code {0} (Hyper-V event 18590).</value>
+  </data>
   <data name="Install_InitialSetupTimedOut" xml:space="preserve">
     <value>Waiting for the OS to complete initial setup exceeded 2 hours. Please connect to the VM to check current progress.</value>
   </data>
@@ -1847,6 +1856,21 @@ Device restore failed: {1}</value>
   </data>
   <data name="Power_OriginalStartErrorSuffix" xml:space="preserve">
     <value> (original start error: {0})</value>
+  </data>
+  <data name="Power_RestartRemountGpuFailed" xml:space="preserve">
+    <value>The VM restarted, but reattaching the saved GPU partitions failed: </value>
+  </data>
+  <data name="Power_ResumedRemountGpuFailed" xml:space="preserve">
+    <value>The VM resumed, but reattaching the saved GPU partitions failed: </value>
+  </data>
+  <data name="Power_SaveAndRemountGpuFailed" xml:space="preserve">
+    <value>Failed to save VM state and failed to reattach GPU partitions. Save error: {0}, reattach error: {1}</value>
+  </data>
+  <data name="Power_SavePersistGpuFailed" xml:space="preserve">
+    <value>Failed to record GPU partition configuration before saving: </value>
+  </data>
+  <data name="Power_TurnOffRemountGpuFailed" xml:space="preserve">
+    <value>The VM turned off, but reattaching the saved GPU partitions failed: </value>
   </data>
   <data name="Power_ShutdownConfirmationTimedOut" xml:space="preserve">
     <value>Could not confirm that the VM was completely shut down within the time limit.</value>
@@ -2363,6 +2387,12 @@ Device restore failed: {1}</value>
   </data>
   <data name="ProductType_RecoveryDirectoryUnknown" xml:space="preserve">
     <value>Unable to determine the persistent recovery data directory.</value>
+  </data>
+  <data name="ProductType_IovRegistryVerificationFailed" xml:space="preserve">
+    <value>EnableIov verification failed.</value>
+  </data>
+  <data name="ProductType_IovUnsupportedPlatform" xml:space="preserve">
+    <value>IOV configuration is unsupported on this platform.</value>
   </data>
   <data name="ProductType_RecoveryFileInUse" xml:space="preserve">
     <value>The recovery file is still in use, so it cannot be confirmed whether a pending reboot replacement exists. Please verify first.</value>

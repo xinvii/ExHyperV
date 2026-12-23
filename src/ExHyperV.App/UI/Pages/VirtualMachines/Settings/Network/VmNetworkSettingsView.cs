@@ -19,7 +19,7 @@ public sealed partial class VmNetworkSettingsView : VmSettingsView
 {
     private static readonly ConcurrentDictionary<Guid, string> UncertainOperations = new();
     private static readonly VmNetworkCardExpansion CardExpansion = new();
-    private readonly StackPanel page = new() { Padding = new(0, 0, 0, 20) };
+    private readonly StackPanel page = new() { Padding = new(0, 0, 0, 16) };
     private readonly ScrollViewer scroll = new()
     {
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -239,14 +239,14 @@ public sealed partial class VmNetworkSettingsView : VmSettingsView
         foreach (var (adapter, read) in connected)
             VmNetworkAddressRefresh.Publish(adapter, read, success: error == null);
         ipRead = IpReadState.Finished;
-        if (error != null) ShowInformation(L10n.Get("Net_IpQueryIncomplete") + "\n" + error);
+        if (error != null) ShowInformation(L10n.Get("Net_IpQueryIncomplete") + "\n" + error, InfoBarSeverity.Warning);
         if (policy == null && !adding)
         {
             foreach (var update in updateIpTiles) update();
         }
     }
 
-    private void BeginPage(double spacing = 10)
+    private void BeginPage(double spacing = 8)
     {
         if (!adding) SetHeaderTrailingAction(null);
         switchModesChanged = null;
@@ -292,9 +292,9 @@ public sealed partial class VmNetworkSettingsView : VmSettingsView
 
         var badge = new Border
         {
-            Width = 38,
-            Height = 38,
-            CornerRadius = new(7),
+            Width = 36,
+            Height = 36,
+            CornerRadius = new(4),
             Background = ThemeHelper.ThemeBrush(this, "SubtleFillColorSecondaryBrush"),
             BorderBrush = ThemeHelper.ThemeBrush(this, "DividerStrokeColorDefaultBrush"),
             BorderThickness = new(1),
@@ -330,7 +330,7 @@ public sealed partial class VmNetworkSettingsView : VmSettingsView
             Background = ThemeHelper.ThemeBrush(this, isEmpty ? "CardBackgroundFillColorDefaultBrush" : "SubtleFillColorTertiaryBrush"),
             BorderBrush = ThemeHelper.ThemeBrush(this, "CardStrokeColorDefaultBrush"),
             BorderThickness = new(1),
-            CornerRadius = new(8),
+            CornerRadius = new(4),
             Padding = new(16, 12, 16, 12),
             MinHeight = 64,
             IsEnabled = canAdd
@@ -403,7 +403,7 @@ public sealed partial class VmNetworkSettingsView : VmSettingsView
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var iconBadge = new Border
         {
-            Width = 38, Height = 38, CornerRadius = new(7),
+            Width = 36, Height = 36, CornerRadius = new(4),
             Opacity = adapter.IsConnected ? 1 : 0.62,
             Background = ThemeHelper.ThemeBrush(this, "SubtleFillColorSecondaryBrush"),
             BorderBrush = ThemeHelper.ThemeBrush(this, "DividerStrokeColorDefaultBrush"),
@@ -427,9 +427,9 @@ public sealed partial class VmNetworkSettingsView : VmSettingsView
         var headerHost = new Border
         {
             Padding = new(16, 12, 16, 12),
-            MinHeight = 62,
+            MinHeight = 64,
             Background = transparent,
-            CornerRadius = expanded ? new CornerRadius(7, 7, 0, 0) : new CornerRadius(7),
+            CornerRadius = expanded ? new CornerRadius(4, 4, 0, 0) : new CornerRadius(4),
             Child = headerGrid
         };
 
@@ -467,7 +467,7 @@ public sealed partial class VmNetworkSettingsView : VmSettingsView
         };
         var bodyHost = new Border
         {
-            Padding = new(16, 12, 16, 14),
+            Padding = new(16, 12, 16, 12),
             Visibility = expanded ? Visibility.Visible : Visibility.Collapsed,
             Child = details
         };
@@ -477,7 +477,7 @@ public sealed partial class VmNetworkSettingsView : VmSettingsView
             expanded = next;
             CardExpansion.SetExpanded(VmId, adapter.DeviceId, next);
             chevronIcon.Glyph = next ? "\uE70E" : "\uE70D";
-            headerHost.CornerRadius = next ? new CornerRadius(7, 7, 0, 0) : new CornerRadius(7);
+            headerHost.CornerRadius = next ? new CornerRadius(4, 4, 0, 0) : new CornerRadius(4);
             divider.Visibility = next ? Visibility.Visible : Visibility.Collapsed;
             bodyHost.Visibility = next ? Visibility.Visible : Visibility.Collapsed;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chevron, next ? L10n.Get("Net_CollapseDetails") : L10n.Get("Net_ExpandDetails"));
@@ -507,7 +507,7 @@ public sealed partial class VmNetworkSettingsView : VmSettingsView
             Background = ThemeHelper.ThemeBrush(this, "CardBackgroundFillColorDefaultBrush"),
             BorderBrush = ThemeHelper.ThemeBrush(this, "CardStrokeColorDefaultBrush"),
             BorderThickness = new(1),
-            CornerRadius = new(8),
+            CornerRadius = new(4),
             Child = new StackPanel { Children = { headerHost, divider, bodyHost } }
         };
     }
@@ -554,7 +554,7 @@ public sealed partial class VmNetworkSettingsView : VmSettingsView
         await FinishWriteAsync(L10n.Format("Net_Removed", adapter.Name), result.Success ? null : CoreMessageResolver.ResolveError(result), result.ErrorKind);
     }
 
-    private async Task FinishWriteAsync(string success, string? error, BackendErrorKind kind)
+    private async Task FinishWriteAsync(string success, string? error, BackendErrorKind kind, Action? afterReload = null)
     {
         adding = false;
         if (kind == BackendErrorKind.OutcomeUnknown)
@@ -569,6 +569,7 @@ public sealed partial class VmNetworkSettingsView : VmSettingsView
             ShowError(detail, L10n.Get("Common_Reload"), () => RunAsync(LoadAsync));
             return;
         }
+        afterReload?.Invoke();
         if (UncertainOperations.TryGetValue(VmId, out var uncertainMessage))
             ShowError(uncertainMessage, L10n.Get("Common_Reload"), UnlockAndReloadAsync);
         else if (error != null) ShowError(error);

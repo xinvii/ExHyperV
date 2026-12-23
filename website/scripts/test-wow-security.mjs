@@ -637,6 +637,12 @@ test('boot-order pointer cancellation detaches handlers and resets a drag withou
 
     await dispatch(second, 'pointerdown', { pointerId: 2, button: 0, clientY: 30 });
     await dispatch(window, 'pointerup', { pointerId: 2 });
+    assert.deepEqual(appCtx.state.bootEntries, initialOrder);
+    assert.deepEqual(saves, []);
+
+    await dispatch(second, 'pointerdown', { pointerId: 3, button: 0, clientY: 30 });
+    await dispatch(window, 'pointermove', { pointerId: 3, clientY: 0 });
+    await dispatch(window, 'pointerup', { pointerId: 3 });
     const reordered = [initialOrder[1], initialOrder[0]];
     assert.deepEqual(appCtx.state.bootEntries, reordered);
     assert.deepEqual(appCtx.state.bootEntriesByVm[vm.id], reordered);
@@ -1412,14 +1418,17 @@ test('advSettings rollback, unknown key rejection, click guard, compute rollback
   }
   assert.equal(rejectPendingSave, null, 'disabled switch must not trigger live save');
 
-  // Unknown settingKey must roll back and show error (never fake 已应用)
+  // Unsupported settings roll back locally and show an informational notice.
   const unknownSw = mkSwitch('fakeUnknown');
   appCtx.bindSettingsHostControls({ querySelectorAll: (sel) => (sel === '.winui-switch' ? [unknownSw] : []) });
   unknownSw.listeners.get('click')[0]();
   assert.equal(appCtx.state.advSettings.fakeUnknown, false);
   assert.equal(appCtx.state.advSettingsByVm['vm-a'].fakeUnknown, false);
   assert.equal(unknownSw.classList.contains('on'), false);
-  assert.equal(notices.at(-1)?.severity, 'error');
+  assert.equal(appCtx.hasVmWriteInFlight('vm-a'), false);
+  assert.equal(rejectPendingSave, null);
+  assert.equal(notices.at(-1)?.severity, 'info');
+  assert.match(notices.at(-1)?.msg, /fakeUnknown/);
 
   // Cross-VM isolation: start write on VM A, switch active VM to VM B, reject VM A's write
   const liveSw = mkSwitch('batteryPassthrough');

@@ -80,25 +80,56 @@ public sealed class ApiFeed(ApiCodec codec) : IDisposable
     public void Dispose() { lock (gate) { disposed = true; while (packets.TryDequeue(out var packet)) DisposePacket(packet); } }
 }
 
-public sealed class ApiExecution(ApiCatalog catalog, ApiObjects objects, ApiCodec codec, ILogger<ApiExecution> logger, McpLaunchOptions? launch = null) : IHostedService
+public sealed class ApiExecution(ApiCatalog catalog, ApiObjects objects, ApiCodec codec, ILogger<ApiExecution> logger, McpLaunchOptions? launch = null, VmScopeGuard? guard = null) : IHostedService
 {
+    private const int MaxOperations = 256;
+    private const int MaxRetainedCompletedOperations = 128;
+    private static readonly TimeSpan CompletedOperationTtl = TimeSpan.FromMinutes(10);
     private sealed record ByRefResult(object? Value, Dictionary<string, object?> RefArguments);
     private readonly ConcurrentDictionary<Guid, ApiOperation> operations = new();
     private readonly ConcurrentDictionary<Guid, Subscription> subscriptions = new();
     private readonly object lifecycle = new();
     private readonly SemaphoreSlim concurrency = new(8);
+    private readonly SemaphoreSlim guestConcurrency = new(16);
     private readonly SemaphoreSlim stopGate = new(1, 1);
     private bool stopping;
     private bool stopCompleted;
     private sealed record Subscription(EventInfo Event, ApiObjects.Lease? Lease, Delegate Handler, ApiFeed Feed);
+    internal IReadOnlyList<string>? AllowedIsoPaths => launch?.AllowedIsoPaths;
 
-    public ApiOperation Start(Func<ApiOperation, Task<object?>> action, bool retainResult = false, string? apiId = null)
+    internal async Task<CallToolResult> RunToolAsync(string name, bool background, int seconds, CancellationToken token,
+        Func<CancellationToken, Task<CallToolResult>> work)
+    {
+        if (seconds is < 1 or > 3600) return ToolReply.Error(L.Get("Access_InvalidArgs"));
+        var op = Start(async current =>
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(current.Cancellation.Token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(seconds));
+            try
+            {
+                var result = await work(deadline.Token);
+                if (result.IsError == true) current.Cancellation.Token.ThrowIfCancellationRequested();
+                return result;
+            }
+            catch (Vm.CredentialUnavailableException) { return Vm.GuestCredentials.Unavailable(); }
+            catch (OperationCanceledException) when (!current.Cancellation.IsCancellationRequested)
+            {
+                return ToolReply.Result(new { timedOut = true, errorKind = "Timeout", error = L.Get("Guest_Timeout") }, true);
+            }
+        }, apiId: name, guest: true);
+        if (background) return ToolReply.Result(new { accepted = true, operationId = op.Id, nextTool = "core_operation_status" });
+        using var registration = token.Register(() => CancelIfRunning(op.Id));
+        return await op.Task;
+    }
+
+    public ApiOperation Start(Func<ApiOperation, Task<object?>> action, bool retainResult = false, string? apiId = null, bool guest = false)
     {
         lock (lifecycle)
         {
             if (stopping) throw new InvalidOperationException(L.Get("Exec_Stopping"));
             objects.RequireCapacity();
-            if (operations.Count >= 256) throw new InvalidOperationException(L.Get("Exec_MaxOperations"));
+            PruneCompletedOperationsLocked();
+            if (operations.Count >= MaxOperations) throw new InvalidOperationException(L.Get("Exec_MaxOperations"));
             var operation = new ApiOperation { Feed = new(codec), RetainResult = retainResult, ApiId = apiId };
             operations[operation.Id] = operation;
             operation.Task = Task.Run(async () =>
@@ -108,11 +139,12 @@ public sealed class ApiExecution(ApiCatalog catalog, ApiObjects objects, ApiCode
                     bool entered = false;
                     try
                     {
-                        await concurrency.WaitAsync(operation.Cancellation.Token);
+                        await (guest ? guestConcurrency : concurrency).WaitAsync(operation.Cancellation.Token);
                         entered = true;
                         operation.Started = true;
                         operation.Cancellation.Token.ThrowIfCancellationRequested();
                         object? rawResult = await action(operation);
+                        if (rawResult is CallToolResult direct) return direct;
                         var byRef = rawResult as ByRefResult;
                         object? value = byRef is null ? rawResult : byRef.Value;
                         bool failed = ApiCodec.Failed(value);
@@ -197,7 +229,7 @@ public sealed class ApiExecution(ApiCatalog catalog, ApiObjects objects, ApiCode
                     finally
                     {
                         lock (operation) objects.Return(operation.Held);
-                        if (entered) concurrency.Release();
+                        if (entered) (guest ? guestConcurrency : concurrency).Release();
                         operation.CompletedAt = DateTimeOffset.UtcNow;
                     }
                     });
@@ -226,10 +258,33 @@ public sealed class ApiExecution(ApiCatalog catalog, ApiObjects objects, ApiCode
         var member = catalog.Close(definition, typeArguments, methodArguments, target);
         if (member is not MethodBase callable) throw new ArgumentException(L.Get("Exec_NotCallableMember"));
         if (callable is MethodInfo { IsStatic: false } && target == null) throw new ArgumentException(L.Get("Exec_InstanceRequiresTarget"));
-        var callGate = targetId.HasValue ? objects.Calls(targetId.Value) : null;
-        if (callGate != null) await callGate.WaitAsync(operation.Cancellation.Token);
+        var inputs = arguments.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase)
+            : arguments.EnumerateObject().ToDictionary(item => item.Name, item => item.Value, StringComparer.OrdinalIgnoreCase);
+        var parameters = callable.GetParameters();
+        foreach (string name in inputs.Keys)
+            if (!parameters.Any(parameter => string.Equals(parameter.Name, name, StringComparison.OrdinalIgnoreCase))) throw new ArgumentException(L.Format("Exec_InvalidParamName", name));
+        object?[] values = parameters.Select(parameter => Argument(parameter, inputs, operation)).ToArray();
+
+        Guid[] lockIds;
+        lock (operation)
+            lockIds = operation.Held.OrderBy(id => id).ToArray();
+        var acquiredGates = new List<SemaphoreSlim>(lockIds.Length);
         try
         {
+            foreach (Guid lockId in lockIds)
+            {
+                var gate = objects.Calls(lockId);
+                await gate.WaitAsync(operation.Cancellation.Token);
+                acquiredGates.Add(gate);
+            }
+            // Re-validate mutable handle arguments after acquiring all handle call gates to eliminate TOCTOU races with core_api_set.
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                if (!parameters[i].IsOut && parameters[i].ParameterType != typeof(CancellationToken) && !ApiCatalog.IsCallback(parameters[i].ParameterType))
+                    values[i] = LocalFilePaths.NormalizeArgument(parameters[i], values[i], launch?.AllowedIsoPaths);
+            }
+            if (launch?.HasVmWriteAllowlist == true)
+                await new ApiPolicy(catalog, launch, guard).DemandCallAsync(definition, arguments, operation.Cancellation.Token);
             using var gpuProgress = target is GpuDeploymentSession gpuSession &&
                 callable.Name is nameof(GpuDeploymentSession.SubmitDecisionAsync)
                     or nameof(GpuDeploymentSession.CancelAsync)
@@ -238,18 +293,16 @@ public sealed class ApiExecution(ApiCatalog catalog, ApiObjects objects, ApiCode
                 ? gpuSession.AttachTransientObserver(snap => operation.Feed.Publish("progress", [snap]))
                 : null;
             if (targetId.HasValue && callable.Name is "Dispose" or "DisposeAsync") objects.RequireSoleUse(targetId.Value);
-            var inputs = arguments.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase)
-                : arguments.EnumerateObject().ToDictionary(item => item.Name, item => item.Value, StringComparer.OrdinalIgnoreCase);
-            var parameters = callable.GetParameters();
-            foreach (string name in inputs.Keys)
-                if (!parameters.Any(parameter => string.Equals(parameter.Name, name, StringComparison.OrdinalIgnoreCase))) throw new ArgumentException(L.Format("Exec_InvalidParamName", name));
-            object?[] values = parameters.Select(parameter => Argument(parameter, inputs, operation)).ToArray();
             object? result = await AwaitResult(InvokeMember(callable, target, values));
             var outputs = parameters.Select((parameter, index) => (parameter, index)).Where(item => item.parameter.ParameterType.IsByRef)
                 .ToDictionary(item => item.parameter.Name!, item => values[item.index]);
             return outputs.Count == 0 ? result : new ByRefResult(result, outputs);
         }
-        finally { callGate?.Release(); }
+        finally
+        {
+            for (int i = acquiredGates.Count - 1; i >= 0; i--)
+                acquiredGates[i].Release();
+        }
     }
 
     private static readonly Dictionary<MethodBase, Func<object?, object?[], object?>> SpanCalls = new()
@@ -446,6 +499,34 @@ public sealed class ApiExecution(ApiCatalog catalog, ApiObjects objects, ApiCode
         }
     }
 
+    private void PruneCompletedOperationsLocked()
+    {
+        DateTimeOffset cutoff = DateTimeOffset.UtcNow - CompletedOperationTtl;
+        var completed = operations.Values
+            .Where(op => op.Task is { IsCompleted: true })
+            .OrderBy(op => op.CompletedAt ?? op.CreatedAt)
+            .ToList();
+        if (completed.Count == 0) return;
+
+        int excessRetained = Math.Max(0, completed.Count - MaxRetainedCompletedOperations);
+        int excessTotal = Math.Max(0, operations.Count - (MaxOperations - 1));
+        int mustEvict = Math.Max(excessRetained, excessTotal);
+        int evicted = 0;
+        foreach (var op in completed)
+        {
+            DateTimeOffset finishedAt = op.CompletedAt ?? op.CreatedAt;
+            if (evicted < mustEvict || finishedAt <= cutoff)
+            {
+                if (operations.TryRemove(op.Id, out _))
+                {
+                    op.Feed.Dispose();
+                    op.Cancellation.Dispose();
+                    evicted++;
+                }
+            }
+        }
+    }
+
     public void Forget(Guid id)
     {
         var operation = Get(id);
@@ -476,8 +557,8 @@ public sealed class ApiExecution(ApiCatalog catalog, ApiObjects objects, ApiCode
         lock (lifecycle)
         {
             if (!subscriptions.TryGetValue(id, out var subscription)) throw new ArgumentException(L.Get("Exec_InvalidSubscriptionId"));
-            subscription.Event.RemoveEventHandler(subscription.Lease?.Value, subscription.Handler);
-            subscriptions.TryRemove(id, out _); subscription.Feed.Dispose(); subscription.Lease?.Dispose();
+            try { subscription.Event.RemoveEventHandler(subscription.Lease?.Value, subscription.Handler); }
+            finally { subscriptions.TryRemove(id, out _); subscription.Feed.Dispose(); subscription.Lease?.Dispose(); }
         }
     }
 

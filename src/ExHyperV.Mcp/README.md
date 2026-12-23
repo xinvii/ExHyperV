@@ -4,7 +4,7 @@
 
 Windows MCP server for local Hyper-V management and virtual machine console automation, backed by in-process `ExHyperV.Core`.
 
-**Standalone Windows download**　[x64](https://github.com/Justsenger/ExHyperV/releases/download/V2.0.0-Alpha/ExHyperV.Mcp_V2.0.0-Alpha_win-x64.zip) / [ARM64](https://github.com/Justsenger/ExHyperV/releases/download/V2.0.0-Alpha/ExHyperV.Mcp_V2.0.0-Alpha_win-arm64.zip) (public V2.0.0 Alpha). No desktop app required. This guide follows the source tree. For older builds check the included guide and `--help`.
+**Standalone Windows download**　[ExHyperV.Mcp for x64 and ARM64](https://github.com/Justsenger/ExHyperV/releases). No desktop app required. This guide follows the source tree. For older builds check the included guide and `--help`.
 
 ## First run
 
@@ -74,7 +74,7 @@ Use `--access read` for inspection. To allow changes, replace Lab with the actua
 .\ExHyperV.Mcp.exe --print-config --access manage --vm-allowlist "Lab"
 ```
 
-Ask your agent to list VMs. For other tasks, search with `capability_search` and `{"query":"memory"}`. Follow via and inputSchema. Look up the exact name only when the schema is missing. Call direct tools by name or pass e.g. `{"tool":"vm_memory_get","arguments":{"vmId":"actual GUID"}}` to `capability_query`. Unmatched keywords fall back to Core methods. Use `group=api` to search those directly.
+Default read access exposes vm_inspect for listing VMs, vm_query for batch queries, vm_memory_get and vm_processor_get for settings, vm_checkpoint_list for snapshots and host_system_info for host details. Search other tasks with capability_search, e.g. {"query":"show VM memory"}. Follow via and layout. For direct calls use the tool itself. For nested calls pass tool and arguments to the indicated gateway. Use capability_cleanup to cancel operations or release resources. Look up the exact name if the schema is missing. Unmatched keywords fall back to Core methods. Use group=api to search those directly.
 
 For per-tool approvals run `.\ExHyperV.Mcp.exe --print-config --access manage --loading all --tools vm_set_memory --vm-allowlist Lab`. This exposes only memory changes, VM inspection and receipts under their own names. Replace Lab with your VM. In auto loading without an explicit tool list, management actions share `capability_execute`. Check the nested tool, target and arguments for each approval. Avoid blanket approval.
 
@@ -120,6 +120,31 @@ Pass `--vm-allowlist` (or set `EXHYPERV_MCP_VM_ALLOWLIST`) to restrict accessibl
 ```
 
 When `--vm-allowlist` is active, direct Core reflection for `vm`, `devices`, `console`, `utilities`, and non-read-only or cross-VM `host`/`core` APIs is blocked so operations stay within the configured VM scope.
+
+### Windows guests and differencing disks
+
+With `--access manage --loading all`, `full`, `vm-manage` and `computer-use` list 119, 93 and 41 tools respectively. The 16 new tools belong to `guest` and are excluded from `computer-use`. Adapt the VM names and directories to your isolated test environment.
+
+```powershell
+.\ExHyperV.Mcp.exe --access manage --loading all --toolsets guest,vm --vm-write-allowlist "LabRun-*" --allowed-vhd-paths "D:\Lab\Disks" --allowed-iso-paths "D:\Lab\Share"
+```
+
+`--vm-write-allowlist` (`EXHYPERV_MCP_VM_WRITE_ALLOWLIST`) limits writes. If `--vm-allowlist` is also set, writes must satisfy both lists. All `console_*` tools require write access, including screenshots, clipboard and audio. With a write list, Core reflection permits changes only for power, memory and processor calls that can be scoped to one VM GUID.
+
+| Tools | Usage and limits |
+| --- | --- |
+| `guest_credential_set`, `guest_credential_list`, `guest_credential_remove` | Provision locally through a trusted client. Credentials use Windows DPAPI for the current user. The default name is `admin`. Listing returns names only. An unreadable credential returns `CredentialUnavailable`. |
+| `vm_guest_exec` | Use PowerShell Direct with `script` or `command` and `args`. The default session is `service`. `interactive` requires a single desktop session owned by the credential user and runs a scheduled task with highest privileges. Each output stream is limited to 1 MiB. |
+| `vm_guest_file_push`, `vm_guest_file_pull` | Host paths use `--allowed-iso-paths`, defaulting to `file-share` under the state directory. Set `recursive=true` for directories and `overwrite=true` to replace files. Each transfer allows 4 GiB and 10,000 entries. Both endpoints compute SHA-256 for each file. |
+| `vm_guest_status`, `vm_wait` | Check power, heartbeat, OS, IP, merge progress and guest state. Wait for `off`, `running`, `heartbeat`, `exec-ready`, `desktop-ready` or `merge-done`. Timeouts include the last observation. A `vm_power` `Stop` timeout leaves power on if shutdown is still pending. |
+| `vhd_create_differencing`, `vhd_inspect`, `vhd_delete` | Creation references the parent read-only. Keep all dependent disks in dedicated `--allowed-vhd-paths` (`EXHYPERV_MCP_VHD_ROOTS`) directories. Deletion checks creation receipts, file identity, parent chain, registered references and children in those directories. Avoid creating dependent disks elsewhere. |
+| `vm_disk_attach`, `vm_disk_detach` | Specify a SCSI location and a VHDX path or eligible offline physical disk number. Use guest commands inside the first VM for nested passthrough. |
+| `console_record` | Use an existing `sessionId` or connect temporarily with `vmId` and `backend`. Each JSONL entry contains a sequence number, host performance counter and frame dimensions. The result identifies the actual backend. `imageEvery` defaults to 30. Use 1 for every PNG or 0 for metadata only. |
+| `vhd_mount_offline`, `vhd_enable_features` | Inspect partitions read-only or enable features on an unused differencing disk with a matching creation receipt. Each call releases its own mount. Check `cleanup` for the outcome. |
+
+Commands and file transfers accept `viaVmId` and `viaCredentialRef`. Grant write access to both VMs and list the nested VM by GUID. The server permits up to 16 concurrent guest sessions. Use `vm_processor_set` with `exposeVirtualizationExtensions` for nested virtualization and `vm_network_adapters` with `adapterId` and `macSpoofingAllowed` for MAC spoofing.
+
+Reuse `requestKey` when retrying a write. Receipts store only the SHA-256 digest of a script. Use `core_operation_status`, `core_operation_cancel` and `core_operation_release` for background work, or set `background=false` to wait. Use serial and ISO tools for Linux and WinPE.
 
 ### ISO Directory Restriction
 

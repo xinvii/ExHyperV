@@ -143,7 +143,7 @@ public sealed partial class VmStorageSettingsView
         rows.Add(SettingRow(
             L10n.Get("Storage_ExportStandaloneDisk"),
             exportDesc,
-            Command(L10n.Get("Storage_Export"), () => { d.ExportOpen = !d.ExportOpen; d.MergeOpen = false; Render(); }, enabled: canExport),
+            d.ExportButton = Command(L10n.Get("Storage_Export"), () => { d.ExportOpen = !d.ExportOpen; d.MergeOpen = false; Render(); }, enabled: canExport),
             canExport,
             canExport ? null : vmPowerLocked ? disabledReason : (!complete ? exportDesc : disabledReason)));
         if (d.ExportOpen && canExport) rows.Add(ExportRow(d));
@@ -155,7 +155,7 @@ public sealed partial class VmStorageSettingsView
         rows.Add(SettingRow(
             L10n.Get("Storage_MergeIntoParent"),
             mergeDesc,
-            Command(L10n.Get("Cp_MenuMerge"), () => { d.MergeOpen = !d.MergeOpen; d.ExportOpen = false; Render(); }, enabled: canMerge),
+            d.MergeButton = Command(L10n.Get("Cp_MenuMerge"), () => { d.MergeOpen = !d.MergeOpen; d.ExportOpen = false; Render(); }, enabled: canMerge),
             canMerge,
             canMerge ? null : vmPowerLocked ? disabledReason : (!complete ? mergeDesc : disabledReason)));
         if (d.MergeOpen && canMerge) rows.Add(MergeRow(d, d.SavedChain!));
@@ -260,7 +260,7 @@ public sealed partial class VmStorageSettingsView
                 card = new Border
                 {
                     Padding = new(12, 8, 12, 8), Margin = new(0, 2, 0, 2),
-                    CornerRadius = new(6), BorderThickness = new(1),
+                    CornerRadius = new(4), BorderThickness = new(1),
                     BorderBrush = ThemeHelper.ThemeBrush(this, "CardStrokeColorDefaultBrush"),
                     Background = ThemeHelper.ThemeBrush(this, "CardBackgroundFillColorDefaultBrush"),
                     Child = line
@@ -274,7 +274,7 @@ public sealed partial class VmStorageSettingsView
                     HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     Padding = new(12, 8, 12, 8),
                     Margin = new(0, 2, 0, 2),
-                    CornerRadius = new(6),
+                    CornerRadius = new(4),
                     BorderThickness = new(1),
                     Background = isTarget ? ThemeHelper.ThemeBrush(this, "CardBackgroundFillColorDefaultBrush") : new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                     BorderBrush = ThemeHelper.ThemeBrush(this, isTarget ? "VmAccentBrush" : "CardStrokeColorDefaultBrush"),

@@ -15,6 +15,11 @@ internal interface IHostBackend
     Task<BackendResult<IReadOnlyList<HostGpuInfo>>> GetHostGpusAsync();
     bool IsGpuPartitioningVersionSupported(int? buildNumber = null);
     BackendResult SetAssignmentRestrictionsRelaxed(bool relaxed);
+    BackendResult<bool> IsMultiPlaneOverlayEnabled();
+    BackendResult SetMultiPlaneOverlayEnabled(bool enabled);
+    bool IsHardwareGpuSchedulingSupported(int? buildNumber = null);
+    BackendResult<bool> IsHardwareGpuSchedulingEnabled();
+    BackendResult SetHardwareGpuSchedulingEnabled(bool enabled);
     Task<BackendResult> SetDynamicMacAddressRangeAsync(string minimum, string maximum);
     IHostNetworkTelemetry CreateNetworkTelemetry();
     BackendResult<bool> IsNativeNvmeEnabled();
@@ -38,10 +43,9 @@ internal interface IHostBackend
     Task<BackendResult<HostCpuGroupInfo>> SetCpuGroupRelativeWeightAsync(Guid groupId, uint weight, string expectedRevision,
         CancellationToken cancellationToken = default);
 
-    HostProductTypeSwitchOutcome ApplySwitch(bool toServer);
-    bool CanApplySwitch(HostProductTypePendingSwitch? pending);
-    BackendResult<HostProductTypePendingSwitch> GetPendingSwitch();
-    bool IsServerSystem();
+    BackendResult<HostIovState> GetIovState();
+    BackendResult SetIovEnabled(bool enabled);
+    bool IovRestartPending { get; }
     Task<string> GetMemoryDisplaySpecAsync();
     Task<string> GetProcessorDisplayNameAsync();
     Task<HostSystemInfoService.SystemInfo> GetSystemInfoAsync();

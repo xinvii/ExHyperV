@@ -14,6 +14,7 @@ public sealed partial class VmProcessorSettingsView
 {
     private async Task UnlockAndReloadAsync()
     {
+        InvalidateCompute();
         uncertain = false;
         await RunAsync(LoadAsync);
     }
@@ -35,21 +36,26 @@ public sealed partial class VmProcessorSettingsView
 
     protected override async Task LoadAsync()
     {
+        int version = FormVersion;
         if (!IsSilentLoading)
         {
             snapshot = null;
             foreach (var field in fields) field.Editor.SetAvailability(false, null);
         }
-        var settingsTask = AppBackend.Current.Settings.GetVmProcessorAsync(VmId, includePreviewSettings: true);
+        var settingsTask = ReadFormAsync(VmSettingsCache.Processor);
         var hostTask = ReadHostCapabilitiesAsync();
-        var contextTask = ReadContextWithVersionAsync();
-        var maxCpuTask = AppBackend.Current.Settings.GetHostMaxVirtualCpuCountAsync(VmId);
-        var memTask = AppBackend.Current.Settings.GetVmMemorySettingsAsync(VmId);
-        await Task.WhenAll(settingsTask, hostTask, contextTask, maxCpuTask, memTask).WaitAsync(CancellationToken);
-        var observation = (await settingsTask).RequireData();
+        var contextTask = ReadFormAsync(VmSettingsCache.Context);
+        var maxCpuTask = ReadFormAsync(VmSettingsCache.MaxProcessors);
+        var memTask = ReadFormAsync(VmSettingsCache.Memory);
+        var schedulerTask = Task.Run(AppBackend.Current.Host.GetSchedulerType);
+        await Task.WhenAll(settingsTask, hostTask, contextTask, maxCpuTask, memTask, schedulerTask).WaitAsync(CancellationToken);
+        if (!CanApplyForm(version)) return;
+        var observation = await settingsTask;
         var settings = observation.Values;
         var memObs = await memTask;
-        dynamicMemoryEnabled = memObs.HasData && memObs.Data.Values.DynamicMemoryEnabled;
+        bool isRootScheduler = await schedulerTask == HyperVSchedulerType.Root;
+        dynamicMemoryEnabled = memObs.States.GetValueOrDefault(nameof(VmMemorySettings.DynamicMemoryEnabled)) != VmQueryValueState.Available
+            || memObs.Values.DynamicMemoryEnabled;
         host = await hostTask;
         var ctx = await contextTask;
         powerState = ctx.State;
@@ -80,6 +86,11 @@ public sealed partial class VmProcessorSettingsView
                         continue;
                     }
                 }
+                if (isRootScheduler && capability is VmProcessorCapability.ResourceReservation or VmProcessorCapability.ResourceLimit or VmProcessorCapability.SchedulingWeight)
+                {
+                    field.Load(value, false, null, SettingDisabledTone.NotApplicable);
+                    continue;
+                }
                 var condition = AppBackend.Current.Settings.GetProcessorModificationCondition(settings, field.Property.Name, powerState, host, vmVersion);
                 if (!condition.CanModify)
                 {
@@ -105,12 +116,12 @@ public sealed partial class VmProcessorSettingsView
         finally { Updating = false; }
         UpdateGroupActions();
         if (uncertain)
-            ShowError(L10n.Get("Err_UncertainLock"), L10n.Get("Action_RefreshStatus"), UnlockAndReloadAsync);
+            ShowRecoveryWarning(L10n.Get("Err_UncertainLock"), UnlockAndReloadAsync);
         else if (unavailableFields is { Count: > 0 })
         {
             AppDiagnostics.Write("UI", "ProcessorSettingsUnavailable",
                 $"fields={string.Join(',', unavailableFields)}", TraceEventType.Warning);
-            ShowError(L10n.Get("Err_PartialReadUnavailable"), L10n.Get("Action_RefreshStatus"), UnlockAndReloadAsync);
+            ShowRecoveryWarning(L10n.Get("Err_PartialReadUnavailable"), UnlockAndReloadAsync);
         }
     }
 
@@ -130,17 +141,30 @@ public sealed partial class VmProcessorSettingsView
         }
         if (changed.Count == 0) return false;
         ValidateProcessorSubmission(proposed, changed);
+        // A cache hit is not a write precondition. Read through to the backend before committing.
+        var cpuRead = AppBackend.Current.Settings.GetVmProcessorAsync(VmId, includePreviewSettings: true);
+        var memoryRead = AppBackend.Current.Settings.GetVmMemorySettingsAsync(VmId);
+        await Task.WhenAll(cpuRead, memoryRead).WaitAsync(CancellationToken);
+        var current = (await cpuRead).RequireData();
+        var values = current.Values;
+        var memory = (await memoryRead).RequireData();
+        CheckEditBaseline(submitted.All(f => fieldStates.GetValueOrDefault(f.Property.Name) == current.States.GetValueOrDefault(f.Property.Name)
+            && SnapshotsEqual(f.Property.GetValue(snapshot), f.Property.GetValue(values))) &&
+            dynamicMemoryEnabled == (memory.States.GetValueOrDefault(nameof(VmMemorySettings.DynamicMemoryEnabled)) != VmQueryValueState.Available
+                || memory.Values.DynamicMemoryEnabled));
         var otherDrafts = fields.Select(f => f.Editor).Where(f => f.HasPendingEdit && !submitted.Contains(f))
             .Select(f => (Field: f, Draft: f.CaptureDraft())).ToArray();
         BackendResult? result = null;
         Exception? failure = null;
         try
         {
+            InvalidateCompute();
             result = await AppBackend.Current.Settings.SetVmProcessorAsync(VmId, proposed, changed);
             if (result.ErrorKind == BackendErrorKind.OutcomeUnknown) uncertain = true;
             if (result.Success) NotifyChanged();
         }
         catch (Exception ex) { failure = ex; if (ex is BackendOperationException core && core.Result.ErrorKind == BackendErrorKind.OutcomeUnknown) uncertain = true; }
+        finally { InvalidateCompute(); }
         try { if (!IsStopped) await LoadAsync(); }
         catch (OperationCanceledException) when (IsStopped) { }
         catch (Exception ex) { failure ??= ex; }
@@ -163,16 +187,16 @@ public sealed partial class VmProcessorSettingsView
     private static void ValidateProcessorSubmission(VmProcessorSettings proposed, IReadOnlyCollection<string> changed)
     {
         if (changed.Contains(nameof(VmProcessorSettings.Count)) && proposed.Count < 1)
-            throw new InvalidOperationException(L10n.Get("Cpu_Val_CountPositive"));
+            throw new ArgumentException(L10n.Get("Cpu_Val_CountPositive"));
         if (changed.Contains(nameof(VmProcessorSettings.Reservation)) && proposed.Reservation > 100000)
-            throw new InvalidOperationException(L10n.Get("Cpu_Val_ResRange"));
+            throw new ArgumentException(L10n.Get("Cpu_Val_ResRange"));
         if (changed.Contains(nameof(VmProcessorSettings.Limit)) && proposed.Limit > 100000)
-            throw new InvalidOperationException(L10n.Get("Cpu_Val_LimRange"));
+            throw new ArgumentException(L10n.Get("Cpu_Val_LimRange"));
         if (changed.Contains(nameof(VmProcessorSettings.RelativeWeight)) && (proposed.RelativeWeight < 1 || proposed.RelativeWeight > 10000))
-            throw new InvalidOperationException(L10n.Get("Cpu_Val_WeightRange"));
+            throw new ArgumentException(L10n.Get("Cpu_Val_WeightRange"));
         if ((changed.Contains(nameof(VmProcessorSettings.Reservation)) || changed.Contains(nameof(VmProcessorSettings.Limit)))
             && proposed.Reservation > proposed.Limit)
-            throw new InvalidOperationException(L10n.Format("Cpu_Val_ResGtLim", $"{proposed.Reservation / 1000m:0.##}", $"{proposed.Limit / 1000m:0.##}"));
+            throw new ArgumentException(L10n.Format("Cpu_Val_ResGtLim", $"{proposed.Reservation / 1000m:0.##}", $"{proposed.Limit / 1000m:0.##}"));
 
         if (changed.Any(name => name is nameof(VmProcessorSettings.PerfCpuFreqCapMhz)
             or nameof(VmProcessorSettings.PerfCpuFreqMinMhz)
@@ -182,11 +206,11 @@ public sealed partial class VmProcessorSettingsView
             uint minFreq = proposed.PerfCpuFreqMinMhz ?? 0;
             uint desired = proposed.PerfCpuFreqDesiredMhz ?? 0;
             if (minFreq > 0 && cap > 0 && minFreq > cap)
-                throw new InvalidOperationException(L10n.Format("Cpu_Val_FreqMinGtCap", minFreq, cap));
+                throw new ArgumentException(L10n.Format("Cpu_Val_FreqMinGtCap", minFreq, cap));
             if (desired > 0 && cap > 0 && desired > cap)
-                throw new InvalidOperationException(L10n.Format("Cpu_Val_FreqDesiredGtCap", desired, cap));
+                throw new ArgumentException(L10n.Format("Cpu_Val_FreqDesiredGtCap", desired, cap));
             if (desired > 0 && minFreq > 0 && desired < minFreq)
-                throw new InvalidOperationException(L10n.Format("Cpu_Val_FreqDesiredLtMin", desired, minFreq));
+                throw new ArgumentException(L10n.Format("Cpu_Val_FreqDesiredLtMin", desired, minFreq));
         }
     }
 }

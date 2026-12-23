@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_type:
-        description: '发布类型（beta=替换唯一预发布版 / release=正式发布）'
+        description: '发布类型'
         required: true
         type: choice
         options:
@@ -23,6 +23,9 @@ env:
 jobs:
   prepare:
     name: 校验版本与发布状态
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.config.outputs.VERSION }}
@@ -67,8 +70,16 @@ jobs:
           if ($ver -notmatch '^[0-9A-Za-z][0-9A-Za-z.-]*$') {
             throw "Unsafe version string: $ver"
           }
-          $tag = "V$ver"
           $mode = '${{ inputs.release_type }}'
+          if ($mode -eq 'beta') {
+            # The original run creation time survives queue delays and re-runs.
+            $created = gh api "repos/$env:GH_REPO/actions/runs/$env:GITHUB_RUN_ID" --jq '.created_at'
+            if ($LASTEXITCODE -ne 0 -or !$created) { throw 'Cannot determine the workflow dispatch date.' }
+            $culture = [Globalization.CultureInfo]::InvariantCulture
+            $date = [DateTimeOffset]::Parse($created, $culture).ToOffset([TimeSpan]::FromHours(8))
+            $ver = ($ver -split '-', 2)[0] + '-Beta' + $date.ToString('MMdd', $culture)
+          }
+          $tag = "V$ver"
 
           $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
           if ($LASTEXITCODE -ne 0) { throw "Failed to query remote tags for $tag" }
@@ -111,9 +122,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
-        with:
-          dotnet-version: '11.0.100'
+      - uses: ./.github/actions/setup-publish-sdk
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
@@ -138,14 +147,12 @@ jobs:
       matrix:
         architecture: [x64, arm64]
     runs-on: windows-2025-vs2026
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
-        with:
-          dotnet-version: '11.0.100'
+      - uses: ./.github/actions/setup-publish-sdk
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
@@ -166,16 +173,29 @@ jobs:
             $proc = Start-Process -FilePath $setup -ArgumentList 'modify', '--installPath', "`"$vsPath`"", '--add', 'Microsoft.VisualStudio.Component.VC.Tools.ARM64', '--quiet', '--norestart', '--nocache' -Wait -PassThru
             if ($proc.ExitCode -notin 0, 3010) { throw "Visual Studio ARM64 C++ installation failed: $($proc.ExitCode)" }
           }
+      - name: Verify Visual Studio MSBuild resolves the pinned SDK
+        shell: pwsh
+        run: |
+          $expected = (Get-Content -Raw global.json | ConvertFrom-Json).sdk.version
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $msbuild = & $vswhere -latest -products '*' -version '[18.0,19.0)' -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\MSBuild.exe' | Select-Object -First 1
+          if (!$msbuild) { throw 'Visual Studio 2026 MSBuild.exe was not found' }
+          $actual = & $msbuild src/ExHyperV.App/ExHyperV.App.csproj /nologo /nr:false /p:Configuration=Release -getProperty:NETCoreSdkVersion
+          if ($LASTEXITCODE -ne 0 -or "$actual" -ne $expected) {
+            throw "Expected MSBuild to use .NET SDK $expected, got '$actual'."
+          }
+          Write-Host "MSBuild .NET SDK: $actual"
       - name: Build unsigned App, Server and MCP
         shell: pwsh
         run: |
           $arch = '${{ matrix.architecture }}'
           $runtime = "win-$arch"
           $version = '${{ needs.prepare.outputs.version }}'
+          $isBeta = '${{ needs.prepare.outputs.mode }}' -eq 'beta'
           $stage = ".cache/unsigned/$runtime"
-          ./.github/setup/Build-Installer.ps1 -Architecture $arch -Version $version -PublishOnly -StageDirectory $stage
-          ./src/ExHyperV.Server/Build.ps1 -Runtime $runtime -OutputDirectory "$stage/server"
-          ./src/ExHyperV.Mcp/Build.ps1 -Runtime $runtime -OutputDirectory "$stage/mcp"
+          ./.github/setup/Build-Installer.ps1 -Architecture $arch -Version $version -PublishOnly -StageDirectory $stage -EmitSymbols:$isBeta -IncludeNonAot:$isBeta
+          ./src/ExHyperV.Server/Build.ps1 -Runtime $runtime -OutputDirectory "$stage/server" -Version $version
+          ./src/ExHyperV.Mcp/Build.ps1 -Runtime $runtime -OutputDirectory "$stage/mcp" -Version $version
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: unsigned-${{ matrix.architecture }}
@@ -194,9 +214,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
-        with:
-          dotnet-version: '11.0.100'
+      - uses: ./.github/actions/setup-publish-sdk
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: unsigned-x64
@@ -302,6 +320,35 @@ jobs:
             Copy-Item $serverZip $archStage -Force
             Copy-Item $mcpZip $archStage -Force
             Copy-Item ".cache/installer-work/${runtime}/application.sha256" (Join-Path $archStage 'application.sha256') -Force
+
+            if ($fast) {
+              $nonAotDir = "$unsignedRoot/nonaot"
+              $nonAotTargets = @(Get-ChildItem -LiteralPath $nonAotDir -Recurse -File | Where-Object { $_.Name -like 'ExHyperV.*' -and $_.Extension -iin @('.exe', '.dll') })
+              if ($nonAotTargets.Count -eq 0) { throw "No ExHyperV binaries found in $nonAotDir" }
+              foreach ($file in $nonAotTargets) {
+                $global:LASTEXITCODE = 0
+                & ./.github/setup/Sign-File.ps1 -FilePath $file.FullName
+                if ($LASTEXITCODE -ne 0) { throw "Signing failed for $($file.FullName)" }
+              }
+              $nonAotNativeDir = Join-Path $nonAotDir 'native/freerdp'
+              if (Test-Path -LiteralPath $nonAotNativeDir) {
+                $nonAotNativeDlls = @(Get-ChildItem -LiteralPath $nonAotNativeDir -File -Filter '*.dll' | Sort-Object Name)
+                $nonAotNativeHashes = [ordered]@{}
+                foreach ($dll in $nonAotNativeDlls) {
+                  $global:LASTEXITCODE = 0
+                  & ./.github/setup/Sign-File.ps1 -FilePath $dll.FullName
+                  if ($LASTEXITCODE -ne 0) { throw "Console native signing failed for $($dll.FullName)" }
+                  $nonAotNativeHashes[$dll.Name] = (Get-FileHash -Algorithm SHA256 -LiteralPath $dll.FullName).Hash
+                }
+                [System.IO.File]::WriteAllText((Join-Path $nonAotNativeDir 'sha256.json'), ($nonAotNativeHashes | ConvertTo-Json))
+              }
+              $nonAotZip = ".cache/release/ExHyperV_V${version}_NonAOT_${arch}.zip"
+              $symbolsZip = ".cache/release/ExHyperV_V${version}_Symbols_${arch}.zip"
+              Compress-Archive -Path "./$nonAotDir/*" -DestinationPath $nonAotZip -CompressionLevel $zipLevel -Force
+              Compress-Archive -Path "./$unsignedRoot/symbols/*" -DestinationPath $symbolsZip -CompressionLevel $zipLevel -Force
+              Copy-Item $nonAotZip $archStage -Force
+              Copy-Item $symbolsZip $archStage -Force
+            }
           }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -502,6 +549,40 @@ jobs:
           if ($lanExit -ne 2) {
             throw "Expected exit code 2 for unauthenticated LAN HTTP bind, got $lanExit"
           }
+      - name: Verify Beta Non-AOT and AOT symbol packages
+        if: needs.prepare.outputs.mode == 'beta'
+        shell: pwsh
+        env:
+          CERTUM_CERTIFICATE_SHA1: ${{ secrets.CERTUM_CERTIFICATE_SHA1 }}
+        run: |
+          if ($env:CERTUM_CERTIFICATE_SHA1 -notmatch '\A[0-9a-fA-F]{40}\z') {
+            throw "CERTUM_CERTIFICATE_SHA1 is missing or invalid"
+          }
+          $version = '${{ needs.prepare.outputs.version }}'
+          $arch = '${{ matrix.architecture }}'
+
+          $symbolsExtract = 'verify-extract/Symbols'
+          Expand-Archive -LiteralPath "verify-assets/ExHyperV_V${version}_Symbols_${arch}.zip" -DestinationPath $symbolsExtract -Force
+          if (-not (Test-Path -LiteralPath (Join-Path $symbolsExtract 'ExHyperV.pdb'))) {
+            throw "Beta Symbols package is missing ExHyperV.pdb"
+          }
+
+          $nonAotExtract = 'verify-extract/NonAOT'
+          Expand-Archive -LiteralPath "verify-assets/ExHyperV_V${version}_NonAOT_${arch}.zip" -DestinationPath $nonAotExtract -Force
+          foreach ($required in @('ExHyperV.exe', 'ExHyperV.dll', 'ExHyperV.pdb', 'ExHyperV.Core.dll', 'ExHyperV.Core.pdb', 'coreclr.dll')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $nonAotExtract $required))) {
+              throw "Beta Non-AOT package is missing required file: $required"
+            }
+          }
+          $nonAotTargets = @(Get-ChildItem -LiteralPath $nonAotExtract -Recurse -File | Where-Object { $_.Name -like 'ExHyperV.*' -and $_.Extension -iin @('.exe', '.dll') })
+          if ($nonAotTargets.Count -eq 0) { throw "No ExHyperV binaries found in $nonAotExtract" }
+          foreach ($file in $nonAotTargets) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            if ($sig.Status -ne 'Valid') { throw "Invalid signature on $($file.FullName): $($sig.Status)" }
+            if ($sig.SignerCertificate.Thumbprint -ne $env:CERTUM_CERTIFICATE_SHA1) {
+              throw "Unexpected signing certificate on $($file.FullName)"
+            }
+          }
 
   release:
     name: 创建 GitHub Release
@@ -514,10 +595,11 @@ jobs:
         with:
           name: signed-release-assets
           path: release-assets
-      - name: Verify all 8 release assets exist
+      - name: Verify release assets exist
         shell: bash
         run: |
           VERSION='${{ needs.prepare.outputs.version }}'
+          MODE='${{ needs.prepare.outputs.mode }}'
           expected=(
             "ExHyperV_V${VERSION}_x64.exe"
             "ExHyperV_V${VERSION}_arm64.exe"
@@ -528,10 +610,62 @@ jobs:
             "ExHyperV.Mcp_V${VERSION}_win-x64.zip"
             "ExHyperV.Mcp_V${VERSION}_win-arm64.zip"
           )
+          if [ "$MODE" = "beta" ]; then
+            expected+=(
+              "ExHyperV_V${VERSION}_NonAOT_x64.zip"
+              "ExHyperV_V${VERSION}_NonAOT_arm64.zip"
+              "ExHyperV_V${VERSION}_Symbols_x64.zip"
+              "ExHyperV_V${VERSION}_Symbols_arm64.zip"
+            )
+          fi
           for file in "${expected[@]}"; do
             test -f "release-assets/$file" || { echo "Missing release asset: $file"; exit 1; }
           done
           ls -lh release-assets
+      - name: Collect all commits since the previous beta before replacing its tag
+        if: needs.prepare.outputs.mode == 'beta'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $repo = "repos/$env:GITHUB_REPOSITORY"
+          $url = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
+          $head = $env:GITHUB_SHA
+          function Read-ReleaseApi([string]$path) {
+            $json = gh api "$repo/$path" --paginate --slurp
+            if ($LASTEXITCODE -ne 0) { throw "Failed to read $path" }
+            ($json -join "`n" | ConvertFrom-Json -Depth 100) | ForEach-Object { $_ }
+          }
+
+          $releases = Read-ReleaseApi 'releases?per_page=100' | Where-Object { !$_.draft } | Sort-Object published_at -Descending
+          $previous = $releases | Where-Object { $_.prerelease -and $_.tag_name -match '^V[0-9.]+-Beta-?\d{4}$' } | Select-Object -First 1
+          if (!$previous) { $previous = $releases | Where-Object { !$_.prerelease } | Select-Object -First 1 }
+          if ($previous) {
+            $tag = [uri]::EscapeDataString($previous.tag_name)
+            $base = gh api "$repo/commits/$tag" --jq '.sha'
+            if ($LASTEXITCODE -ne 0 -or $base -notmatch '^[0-9a-f]{40}$') { throw 'Cannot resolve previous release commit' }
+            $pages = @(Read-ReleaseApi "compare/$base...${head}?per_page=100")
+            $commits = @($pages | ForEach-Object { $_.commits })
+            if (!$pages.Count -or $commits.Count -ne $pages[0].total_commits) { throw 'Incomplete commit comparison' }
+            [array]::Reverse($commits)
+            $link = "$url/compare/$base...$head"
+          } else {
+            $commits = @(Read-ReleaseApi "commits?sha=$head&per_page=100")
+            $link = "$url/commits/$head"
+          }
+          $notes = @(
+            foreach ($item in $commits) {
+              $subject = ($item.commit.message -split '\r?\n', 2)[0] -replace '([\\`*_\[\]<>])', '\$1'
+              "- [$($item.sha.Substring(0,8))]($url/commit/$($item.sha)) $subject"
+            }
+            if ($commits.Count) { '' }
+            "[完整变更 / Full changelog]($link)"
+          ) -join "`n"
+          if ($notes.Length -gt 120000) {
+            Set-Content -LiteralPath release-assets/commits.md -Value $notes -Encoding utf8NoBOM
+            $notes = "完整提交列表见附件 commits.md。`n`n[完整变更 / Full changelog]($link)"
+          }
+          Set-Content -LiteralPath beta-notes.md -Value $notes -Encoding utf8NoBOM
       - name: Delete existing prereleases before publishing beta
         if: needs.prepare.outputs.mode == 'beta'
         shell: bash
@@ -552,10 +686,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           TAG='${{ needs.prepare.outputs.tag }}'
-          BUILD_TIME=$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')
-          NOTES=$(printf '🧪 这是于 %s（UTC+8）生成的测试版本，包含预览性的功能改进或修复，随时可能被后续测试版本覆盖，具体改动请查看提交记录。\n\n🧪 This is a preview build generated at %s (UTC+8), containing preview changes that may be superseded by later test builds. Please check the commit history for details.' "$BUILD_TIME" "$BUILD_TIME")
           set +e
-          GH_DEBUG=api gh release create "$TAG" release-assets/* --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "$TAG" --notes "$NOTES" --prerelease 2>release-create.log
+          GH_DEBUG=api gh release create "$TAG" release-assets/* --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "$TAG" --notes-file beta-notes.md --prerelease 2>release-create.log
           rc=$?
           set -e
           if [ "$rc" -ne 0 ]; then

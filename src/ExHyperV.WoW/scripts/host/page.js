@@ -544,12 +544,12 @@ export function renderHostPage({ enteringHost = false } = {}) {
   const notice = hostState.notice;
   const banner = document.getElementById('hostNoticeBanner');
   if (banner && notice) {
-    notice._expiresAt ??= Date.now() + noticeDurationMs;
-    hostNoticeTimer = scheduleNoticeDismiss(banner, notice.severity || 'info', formatNoticePayload(notice).hasDetails, false, () => {
+    notice._expiresAt ??= Date.now() + noticeDurationMs(notice.severity || 'info');
+    hostNoticeTimer = scheduleNoticeDismiss(banner, notice.severity || 'info', formatNoticePayload(notice).hasDetails, () => {
       if (hostState.notice !== notice) return;
       hostState.notice = null;
       banner.hidden = true;
-    }, notice._expiresAt - Date.now());
+    }, notice._expiresAt);
   }
 
   if (focusedNode) (/** @type {HTMLElement} */ (page.querySelector(`[data-topo-node="${CSS.escape(focusedNode)}"]`)))?.focus({ preventScroll: true });
@@ -932,7 +932,9 @@ export function applyLiveHostSnapshot(snapshot) {
       'pciePolicyUnlocked',
       'nativeNvme',
       'openHclFirmware',
-      'serverProductTypeSpoof'
+      'iovEnabled',
+      'multiPlaneOverlay',
+      'hardwareGpuScheduling'
     ];
     for (const k of nullablePolicyKeys) {
       if (k in pol) {
@@ -962,12 +964,16 @@ export function applyLiveHostSnapshot(snapshot) {
   } else if ('nativeNvmeSupported' in snapshot) {
     hostState.nativeNvmeSupported = snapshot.nativeNvmeSupported === null ? null : Boolean(snapshot.nativeNvmeSupported);
   }
-  if ('pendingProductSwitch' in pol) hostState.pendingProductSwitch = pol.pendingProductSwitch || null;
-  else if ('pendingProductSwitch' in snapshot) hostState.pendingProductSwitch = snapshot.pendingProductSwitch || null;
-  if ('canApplyProductSwitch' in pol) hostState.canApplyProductSwitch = pol.canApplyProductSwitch;
-  else if ('canApplyProductSwitch' in snapshot) hostState.canApplyProductSwitch = snapshot.canApplyProductSwitch;
-  if ('productSwitchReadError' in pol) hostState.productSwitchReadError = pol.productSwitchReadError ?? null;
-  else if ('productSwitchReadError' in snapshot) hostState.productSwitchReadError = snapshot.productSwitchReadError ?? null;
+  if ('hardwareGpuSchedulingSupported' in pol) {
+    hostState.hardwareGpuSchedulingSupported = pol.hardwareGpuSchedulingSupported === null ? null : Boolean(pol.hardwareGpuSchedulingSupported);
+  } else if ('hardwareGpuSchedulingSupported' in snapshot) {
+    hostState.hardwareGpuSchedulingSupported = snapshot.hardwareGpuSchedulingSupported === null ? null : Boolean(snapshot.hardwareGpuSchedulingSupported);
+  }
+  if ('iovState' in pol) {
+    hostState.iovState = pol.iovState;
+    hostState.iovError = pol.iovError;
+    if (pol.iovState === 'Disabled') hostState.iovPending = false;
+  }
 
   if (snapshot.sys && 'hyperVDiagnostics' in snapshot.sys) hostState.hyperVDiagnostics = snapshot.sys.hyperVDiagnostics || null;
   else if ('hyperVDiagnostics' in snapshot) hostState.hyperVDiagnostics = snapshot.hyperVDiagnostics || null;
@@ -984,7 +990,6 @@ export function applyLiveHostSnapshot(snapshot) {
   if (typeof snapshot.sys?.gpuPvOk === 'boolean') hostState.gpuPvOk = snapshot.sys.gpuPvOk;
   else if (typeof snapshot.gpuPvOk === 'boolean') hostState.gpuPvOk = snapshot.gpuPvOk;
   if (typeof snapshot.iommuOk === 'boolean') hostState.iommuOk = snapshot.iommuOk;
-  if (typeof snapshot.isWindowsServer === 'boolean') hostState.isWindowsServer = snapshot.isWindowsServer;
   if (Array.isArray(snapshot.nics)) hostState.nics = snapshot.nics;
   if (Array.isArray(snapshot.switches)) hostState.switches = snapshot.switches;
   if (Array.isArray(snapshot.gpus)) hostState.gpus = snapshot.gpus;
@@ -1038,12 +1043,12 @@ export function resetHostToDemo() {
   hostState.cpuVirtOk = DEMO_HOST_SNAPSHOT.cpuVirtOk;
   hostState.gpuPvOk = DEMO_HOST_SNAPSHOT.gpuPvOk;
   hostState.iommuOk = DEMO_HOST_SNAPSHOT.iommuOk;
-  hostState.isWindowsServer = DEMO_HOST_SNAPSHOT.isWindowsServer;
+  hostState.iovState = DEMO_HOST_SNAPSHOT.iovState;
+  hostState.iovPending = false;
+  hostState.iovError = null;
   hostState.runningScheduler = DEMO_HOST_SNAPSHOT.runningScheduler;
   hostState.nativeNvmeSupported = DEMO_HOST_SNAPSHOT.nativeNvmeSupported;
-  hostState.pendingProductSwitch = null;
-  hostState.canApplyProductSwitch = true;
-  hostState.productSwitchReadError = null;
+  hostState.hardwareGpuSchedulingSupported = DEMO_HOST_SNAPSHOT.hardwareGpuSchedulingSupported;
   hostState.policyBusy = false;
   hostState.liveHostThreadReport = null;
   hostState.cpuLayoutMode = 'bars';

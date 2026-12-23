@@ -5,9 +5,12 @@
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>ExHyperV.App</RootNamespace>
     <AssemblyName>ExHyperV</AssemblyName>
-    <Version>2.0.0-Alpha</Version>
+    <Version>2.0.0-Beta1216</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <UseWinUI>true</UseWinUI>
+    <!-- IntelliSense updates .g.i.cs without regenerating the build's .g.cs files.
+         Keep its XAML timestamps separate so a real build cannot skip stale pages. -->
+    <XamlSavedStateFileName Condition="'$(DesignTimeBuild)' != 'true'">XamlBuildState.xml</XamlSavedStateFileName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SatelliteResourceLanguages>en;zh-Hans;zh-CN</SatelliteResourceLanguages>
     <Platforms>x64;ARM64</Platforms>
@@ -21,40 +24,54 @@
 
     <AllowedReferenceRelatedFileExtensions>.pdb;.pri;.dll.config;.exe.config</AllowedReferenceRelatedFileExtensions>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <!-- Debug omits PublishAot so it must not share or overwrite the Release NativeAOT packages.lock.json. -->
+    <!-- Debug and Release Non-AOT omit PublishAot so they must not share or overwrite the Release NativeAOT packages.lock.json. -->
     <NuGetLockFilePath Condition="'$(Configuration)' != 'Release'">$(BaseIntermediateOutputPath)packages.debug.lock.json</NuGetLockFilePath>
-    <RestoreLockedMode Condition="'$(Configuration)' != 'Release'">false</RestoreLockedMode>
+    <NuGetLockFilePath Condition="'$(Configuration)' == 'Release' And '$(PublishAot)' == 'false'">$(BaseIntermediateOutputPath)packages.nonaot.lock.json</NuGetLockFilePath>
+    <RestoreLockedMode Condition="'$(Configuration)' != 'Release' Or '$(PublishAot)' == 'false'">false</RestoreLockedMode>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <PublishAot>true</PublishAot>
+    <PublishAot Condition="'$(PublishAot)' == ''">true</PublishAot>
     <SelfContained>true</SelfContained>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <ProjectPriFileName>resources.pri</ProjectPriFileName>
+    <DebugType Condition="'$(DebugType)' == ''">none</DebugType>
+    <DebugSymbols Condition="'$(DebugSymbols)' == ''">false</DebugSymbols>
+    <AllowedReferenceRelatedFileExtensions Condition="'$(DebugSymbols)' != 'true'">.pri;.dll.config;.exe.config</AllowedReferenceRelatedFileExtensions>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <CopyOutputSymbolsToPublishDirectory Condition="'$(CopyOutputSymbolsToPublishDirectory)' == ''">false</CopyOutputSymbolsToPublishDirectory>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' And '$(PublishAot)' == 'true'">
     <OptimizationPreference>Size</OptimizationPreference>
     <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
     <IlcTrimMetadata>true</IlcTrimMetadata>
-    <StripSymbols>true</StripSymbols>
+    <StripSymbols Condition="'$(StripSymbols)' == ''">true</StripSymbols>
     <EventSourceSupport>false</EventSourceSupport>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
     <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
     <MvvmToolkitEnableINotifyPropertyChangingSupport>false</MvvmToolkitEnableINotifyPropertyChangingSupport>
-    <EnableMsixTooling>true</EnableMsixTooling>
-    <ProjectPriFileName>resources.pri</ProjectPriFileName>
-    <DebugType>none</DebugType>
-    <DebugSymbols>false</DebugSymbols>
-    <AllowedReferenceRelatedFileExtensions>.pri;.dll.config;.exe.config</AllowedReferenceRelatedFileExtensions>
-    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
-    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
   </PropertyGroup>
+  <!-- Match packages.lock.json even when the build host selects a newer SDK patch. -->
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler">
+      <ILCompilerPackVersion Condition="'%(TargetFramework)' == 'net11.0'">11.0.0</ILCompilerPackVersion>
+    </KnownILCompilerPack>
+    <KnownILLinkPack Update="Microsoft.NET.ILLink.Tasks">
+      <ILLinkPackVersion Condition="'%(TargetFramework)' == 'net11.0'">11.0.0</ILLinkPackVersion>
+    </KnownILLinkPack>
+  </ItemGroup>
   <ItemGroup>
     <!-- Runtime supplies WindowsAppSDK-VersionInfo.cs to the unpackaged bootstrap initializer. -->
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.6.5" />
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.6.5" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <ProjectReference Include="..\ExHyperV.Core\ExHyperV.Core.csproj">
-      <AdditionalProperties Condition="'$(PublishAot)' == 'true'">ExHyperVConsoleRuntime=$(RuntimeIdentifier)</AdditionalProperties>
+      <!-- Visual Studio builds Core separately in the solution configuration. Only request
+           the RID-specific directory-staged output when MSBuild also builds that project reference. -->
+      <AdditionalProperties Condition="'$(Configuration)' == 'Release' And '$(BuildingInsideVisualStudio)' != 'true' And '$(DesignTimeBuild)' != 'true'">ExHyperVConsoleRuntime=$(RuntimeIdentifier);ExHyperVConsolePackageMode=directory</AdditionalProperties>
     </ProjectReference>
     <EmbeddedResource Include="..\ExHyperV.Core\Contracts\ExtensionCatalog.json" LogicalName="ExHyperV.Extensions.Catalog.json" />
     <EmbeddedResource Condition="'$(Configuration)' == 'Debug'" Include="..\ExHyperV.Core\Contracts\Fixtures\extensions.json" LogicalName="ExHyperV.Extensions.Fixture.json" />
@@ -67,26 +84,6 @@
     <None Remove="Assets\Fonts\*.ttf;Assets\Fonts\*-LICENSE.txt" />
     <Content Include="Assets\Fonts\*.ttf;Assets\Fonts\*-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <!-- Use the Windows inbox framework so the sign-in launcher also works with NativeAOT releases. -->
-  <PropertyGroup>
-    <StartupLauncherDir>$(BaseIntermediateOutputPath)$(Platform)\$(Configuration)\Startup\</StartupLauncherDir>
-  </PropertyGroup>
-  <ItemGroup>
-    <Content Include="$(StartupLauncherDir)ExHyperV.Startup.exe" Link="ExHyperV.Startup.exe"
-             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-  </ItemGroup>
-  <Target Name="BuildStartupLauncher" BeforeTargets="PrepareForBuild"
-          Inputs="..\ExHyperV.Startup\Program.cs;Assets\AppIcon.ico;$(MSBuildProjectFullPath)"
-          Outputs="$(StartupLauncherDir)ExHyperV.Startup.exe">
-    <MakeDir Directories="$(StartupLauncherDir)" />
-    <PropertyGroup>
-      <_StartupFramework>$(SystemRoot)\Microsoft.NET\Framework\v4.0.30319</_StartupFramework>
-    </PropertyGroup>
-    <Csc Sources="..\ExHyperV.Startup\Program.cs" OutputAssembly="$(StartupLauncherDir)ExHyperV.Startup.exe"
-         TargetType="winexe" Platform="anycpu" Win32Icon="Assets\AppIcon.ico"
-         NoStandardLib="true" NoConfig="true" Deterministic="true" Optimize="true"
-         References="$(_StartupFramework)\mscorlib.dll;$(_StartupFramework)\System.dll" />
-  </Target>
   <Target Name="ExcludeNotificationProjections" AfterTargets="ResolvePackageAssets">
     <ItemGroup>
       <RuntimeCopyLocalItems Remove="@(RuntimeCopyLocalItems)"
@@ -108,7 +105,7 @@
   </Target>
   <Target Name="PruneSelfContainedWinUiOutputs"
           AfterTargets="CopyFilesToPublishDirectory"
-          Condition="'$(PublishAot)' == 'true' And '$(WindowsAppSDKSelfContained)' == 'true' And '$(PublishDir)' != '' And Exists('$(PublishDir)')">
+          Condition="'$(Configuration)' == 'Release' And '$(WindowsAppSDKSelfContained)' == 'true' And '$(PublishDir)' != '' And Exists('$(PublishDir)')">
     <ItemGroup>
       <_PruneWinUiFiles Include="$(PublishDir)**\*.winmd" />
       <_PruneWinUiFiles Include="$(PublishDir)Microsoft.UI.Designer.dll;
@@ -121,6 +118,33 @@
     </ItemGroup>
     <Delete Files="@(_PruneWinUiFiles);@(_PruneForeignLocaleFiles)" />
     <RemoveDir Directories="@(_PruneForeignLocaleDirs->Distinct())" />
+  </Target>
+  <Target Name="_ExtractConsoleNativeArchive"
+          Condition="'$(DesignTimeBuild)' != 'true' And ('$(RuntimeIdentifier)' == 'win-x64' Or '$(RuntimeIdentifier)' == 'win-arm64')"
+          Inputs="..\ExHyperV.Core\external\freerdp\runtimes\$(RuntimeIdentifier)\console-native.zip"
+          Outputs="$(IntermediateOutputPath)console-native\$(RuntimeIdentifier)\.stamp">
+    <Error Condition="!Exists('..\ExHyperV.Core\external\freerdp\runtimes\$(RuntimeIdentifier)\console-native.zip')"
+           Text="Missing FreeRDP console native package for $(RuntimeIdentifier)." />
+    <RemoveDir Directories="$(IntermediateOutputPath)console-native\$(RuntimeIdentifier)" />
+    <MakeDir Directories="$(IntermediateOutputPath)console-native\$(RuntimeIdentifier)" />
+    <Unzip SourceFiles="..\ExHyperV.Core\external\freerdp\runtimes\$(RuntimeIdentifier)\console-native.zip"
+           DestinationFolder="$(IntermediateOutputPath)console-native\$(RuntimeIdentifier)"
+           OverwriteReadOnlyFiles="true" />
+    <Touch Files="$(IntermediateOutputPath)console-native\$(RuntimeIdentifier)\.stamp" AlwaysCreate="true" />
+  </Target>
+  <Target Name="StageConsoleNativeForDesktop"
+          BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="_ExtractConsoleNativeArchive"
+          Condition="'$(DesignTimeBuild)' != 'true' And ('$(RuntimeIdentifier)' == 'win-x64' Or '$(RuntimeIdentifier)' == 'win-arm64')">
+    <ItemGroup>
+      <_ConsoleNativeStageFiles Include="$(IntermediateOutputPath)console-native\$(RuntimeIdentifier)\*"
+                                Exclude="$(IntermediateOutputPath)console-native\$(RuntimeIdentifier)\.stamp" />
+      <None Include="@(_ConsoleNativeStageFiles)">
+        <Link>native\freerdp\%(Filename)%(Extension)</Link>
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </None>
+    </ItemGroup>
   </Target>
   <ItemGroup>
     <TrimmerRootDescriptor Include="TrimmerRoots.xml" />

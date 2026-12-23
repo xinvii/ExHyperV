@@ -58,14 +58,12 @@ public sealed partial class VmDashboardView
         public string? NoticeText { get; private set; }
         public string? NoticeDetail { get; private set; }
         public InfoBarSeverity NoticeSeverity { get; private set; } = InfoBarSeverity.Error;
-        public Button? NoticeAction { get; private set; }
 
         public bool HasSettingsError => IsActive ? owner.HasSettingsError : !string.IsNullOrWhiteSpace(NoticeText) && NoticeSeverity == InfoBarSeverity.Error;
 
         public void ShowSuccessToast(string? text = null)
         {
             if (!IsActive || HasSettingsError) return;
-            ClearSettingsNotice();
             owner.ShowSuccessToast(text);
         }
 
@@ -74,23 +72,18 @@ public sealed partial class VmDashboardView
             if (IsActive) owner.HideSuccessToast();
         }
 
-        public void ShowSettingsNotice(string? text, InfoBarSeverity severity = InfoBarSeverity.Error, Button? actionButton = null) =>
-            ShowSettingsNotice(text, severity, actionButton, null);
-
-        public void ShowSettingsNotice(string? text, InfoBarSeverity severity, Button? actionButton, string? detail)
+        public void ShowSettingsNotice(string? text, InfoBarSeverity severity = InfoBarSeverity.Error, string? detail = null)
         {
             NoticeText = text;
             NoticeDetail = detail;
             NoticeSeverity = severity;
-            NoticeAction = actionButton;
-            if (IsActive) owner.ShowSettingsNotice(text, severity, actionButton, detail);
+            if (IsActive) owner.ShowSettingsNotice(text, severity, detail);
         }
 
         public void ClearSettingsNotice()
         {
             NoticeText = null;
             NoticeDetail = null;
-            NoticeAction = null;
             if (IsActive) owner.ClearSettingsNotice();
         }
 
@@ -111,7 +104,6 @@ public sealed partial class VmDashboardView
         public bool Busy { get; set; }
     }
 
-    private static readonly string[] PreloadableDeviceKeys = ["gpu", "storage", "network", "serial", "vtpm", "pcie", "npu"];
     private readonly Dictionary<string, CachedSubView> subViewCache = new(StringComparer.Ordinal);
     private CachedSubView? activeSubView;
     private Guid subViewCacheVmId;
@@ -127,6 +119,7 @@ public sealed partial class VmDashboardView
     private Task? closingSettings;
     private bool navigatingSettings;
     private bool selectingSettings;
+    private bool selectingTopTab;
     private string activeTopKey = "overview";
     private string activeDeviceSubKey = "gpu";
     private string activeAdvancedSubKey = "power";
@@ -134,7 +127,8 @@ public sealed partial class VmDashboardView
     private void InitializeNavigation()
     {
         RefreshTabs();
-        PageTabs.SelectionRequested += async index => await UiEvent.RunAsync(() => NavigatePageAsync(index), message => ShowError(message));
+        PageTabs.AttachHorizontalScroll(PageTabsScroll);
+        PageTabs.SelectionChanged += OnPageTabSelectionChanged;
     }
 
     private void RefreshTabs()
@@ -155,6 +149,22 @@ public sealed partial class VmDashboardView
             new("\uF0E2"),
             new("\uE1DF", AppFonts.FluentSystemName),
             new("\uEC7A"));
+        SelectTab(Math.Max(0, Array.IndexOf(topTabKeys, activeTopKey)));
+    }
+
+    private async void OnPageTabSelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) => await UiEvent.RunAsync(async () =>
+    {
+        if (selectingTopTab) return;
+        await NavigatePageAsync(sender.SelectedIndex());
+    }, message => ShowError(message));
+
+    private void SelectTab(int index)
+    {
+        if (index < 0 || index >= PageTabs.Items.Count) return;
+        bool previous = selectingTopTab;
+        selectingTopTab = true;
+        try { PageTabs.Select(index); }
+        finally { selectingTopTab = previous; }
     }
 
     private Task JumpToSettingsAsync(string topKey, string? subKey = null)
@@ -165,10 +175,15 @@ public sealed partial class VmDashboardView
 
     private async Task NavigatePageAsync(int index, string? subKey = null)
     {
-        if (navigatingSettings || current == null || index < 0 || index >= topTabKeys.Length) return;
+        int activeIndex = Math.Max(0, Array.IndexOf(topTabKeys, activeTopKey));
+        if (navigatingSettings || current == null || index < 0 || index >= topTabKeys.Length)
+        {
+            SelectTab(activeIndex);
+            return;
+        }
         string targetTopKey = topTabKeys[index];
-        if (PageTabs.SelectedIndex == index && subKey == null) return;
-        if (PageTabs.SelectedIndex == index && subKey != null)
+        if (activeIndex == index && subKey == null) return;
+        if (activeIndex == index && subKey != null)
         {
             if (targetTopKey is "processor" or "memory")
             {
@@ -191,6 +206,7 @@ public sealed partial class VmDashboardView
         PageTabs.IsEnabled = false;
         var vm = current;
         int version = selectionVersion;
+        bool accepted = false;
         try
         {
             if (!await TryCloseSettingsAsync(keepSettingsAreaVisible: index > 0 && activeTopKey != "overview")
@@ -199,12 +215,14 @@ public sealed partial class VmDashboardView
             StopDeviceAccess();
             activeTopKey = targetTopKey;
             if (index > 0) OpenTopTab(targetTopKey, subKey);
-            else PageTabs.Select(0);
+            else SelectTab(0);
+            accepted = true;
         }
         finally
         {
             navigatingSettings = false;
             PageTabs.IsEnabled = true;
+            if (!accepted) SelectTab(Math.Max(0, Array.IndexOf(topTabKeys, activeTopKey)));
         }
     }
 
@@ -328,6 +346,7 @@ public sealed partial class VmDashboardView
         if (current is not { } vm || stopSettings != null) return;
         if (activeTopKey == "overview" && topKey != "overview")
             MarkOverviewHidden();
+        cache?.Settings.Touch(vm.Id);
         activeTopKey = topKey;
 
         if (topKey == "devices")
@@ -341,7 +360,6 @@ public sealed partial class VmDashboardView
             ConfigureSubNavigation(items, subKey);
             BeginDeviceAccess(vm);
             ActivateCachedSubView(vm, "devices", subKey);
-            PreloadDeviceSubViews(vm, excludeKey: subKey);
         }
         else if (topKey == "advanced")
         {
@@ -362,7 +380,7 @@ public sealed partial class VmDashboardView
             OpenViewForKey(vm, topKey);
         }
 
-        PageTabs.Select(Array.IndexOf(topTabKeys, topKey));
+        SelectTab(Array.IndexOf(topTabKeys, topKey));
         OverviewArea.Visibility = Visibility.Collapsed;
         SettingsArea.Visibility = Visibility.Visible;
         if (topKey is "devices" or "advanced")
@@ -402,11 +420,14 @@ public sealed partial class VmDashboardView
 
         var proxy = new SubViewFeedbackProxy(this);
         if (cache != null) view.SettingsCache = cache.Settings;
+        view.VmDisplayName = vm.Name;
         view.BindFeedbackHost(proxy);
 
         void Changed(object? sender, EventArgs args)
         {
             if (viewKey == "console") return;
+            if (viewKey is "gpu" or "npu" or "pcie" or "compat" or "security")
+                cache?.Settings.InvalidateCompute(vm.Id);
             cache?.Invalidate(vm.Id);
             if (!IsLoaded || current?.Id != vm.Id) return;
             EnqueueRefreshConfiguration(vm.Id);
@@ -453,9 +474,13 @@ public sealed partial class VmDashboardView
     private void ActivateCachedSubView(VmListItem vm, string topKey, string viewKey)
     {
         if (activeSubView != null)
+        {
             activeSubView.Feedback.IsActive = false;
+            ClearSettingsNotice();
+        }
 
         var slot = GetOrCreateCachedSubView(vm, topKey, viewKey);
+        slot.View.VmDisplayName = vm.Name;
         activeSubView = slot;
         slot.Feedback.IsActive = true;
         sectionedSettings = null;
@@ -464,9 +489,10 @@ public sealed partial class VmDashboardView
 
         HideSuccessToast();
         if (!string.IsNullOrWhiteSpace(slot.Feedback.NoticeText))
-            ((IDashboardFeedbackHost)this).ShowSettingsNotice(slot.Feedback.NoticeText, slot.Feedback.NoticeSeverity, slot.Feedback.NoticeAction, slot.Feedback.NoticeDetail);
+            ((IDashboardFeedbackHost)this).ShowSettingsNotice(slot.Feedback.NoticeText, slot.Feedback.NoticeSeverity, slot.Feedback.NoticeDetail);
         else
             ClearSettingsNotice();
+        cache?.Settings.Touch(vm.Id);
         slot.View.Preload(revisit: true);
         SetSettingsBusy(slot.Busy);
         SetPageTabsTrailingAction(slot.Feedback.TrailingAction);
@@ -486,16 +512,6 @@ public sealed partial class VmDashboardView
         }
         settingsWork.RemoveAll(task => task.IsCompleted);
         settingsWork.Add(WarmAsync());
-    }
-
-    private void PreloadDeviceSubViews(VmListItem vm, string excludeKey)
-    {
-        foreach (string key in PreloadableDeviceKeys)
-        {
-            if (string.Equals(key, excludeKey, StringComparison.Ordinal)) continue;
-            var slot = GetOrCreateCachedSubView(vm, "devices", key);
-            slot.View.Preload();
-        }
     }
 
     private async Task StopCachedSubViewsAsync()
@@ -587,6 +603,7 @@ public sealed partial class VmDashboardView
         if (view is VmSettingsView settingsView)
         {
             if (cache != null) settingsView.SettingsCache = cache.Settings;
+            settingsView.VmDisplayName = vm.Name;
             settingsView.BindFeedbackHost(this);
         }
         sectionedSettings = view is VmSettingsView grouped && grouped.SectionTitles.Any() ? grouped : null;
@@ -597,6 +614,7 @@ public sealed partial class VmDashboardView
 
         void Changed(object? sender, EventArgs args)
         {
+            if (viewKey == "checkpoints") cache?.Settings.InvalidateVm(vm.Id);
             // The console page reads back its own settings. None are part of ConfigurationFields.
             if (viewKey == "console") return;
             cache?.Invalidate(vm.Id);
@@ -654,7 +672,6 @@ public sealed partial class VmDashboardView
     {
         bool edgeToEdge = settingsImmersive || string.Equals(activeTopKey, "checkpoints", StringComparison.Ordinal);
         SettingsArea.Margin = edgeToEdge ? new Thickness(0) : new Thickness(16, 0, 0, 16);
-        SyncNoticeBannerClearance();
     }
 
     internal void ExitFullscreen()
@@ -748,11 +765,11 @@ public sealed partial class VmDashboardView
                 UIElement contentElement;
                 if (hasGlyph || entry.IsNpuIcon)
                 {
-                    var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+                    var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
                     if (entry.IsNpuIcon)
                     {
                         var iconHost = new Grid { Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center };
-                        iconHost.Children.Add(AppVectorIcons.CreateNpuIcon(16));
+                        iconHost.Children.Add(AppVectorIcons.CreateNpuNavigationIcon());
                         row.Children.Add(iconHost);
                     }
                     else
@@ -935,7 +952,7 @@ public sealed partial class VmDashboardView
         try { await CloseSettings(keepSettingsAreaVisible); return true; }
         catch (Exception exception)
         {
-            if (!DashboardNoticeBanner.IsOpen)
+            if (!DashboardNoticeBanner.IsOpen && !SettingsNoticeSource.IsOpen)
                 ShowError(CoreMessageResolver.ResolveException(exception));
             return false;
         }

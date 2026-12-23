@@ -104,6 +104,45 @@ internal sealed class LocalExtensionBackend : IExtensionBackend
         BackendMapping.MapAsync(() => new VmGpuService(new VmQueryService()).ExecuteStandaloneGpuQuotaByPartitionIdAsync(
             vmId, partitionId, [], action: "remove", cancellationToken: token));
 
+    public Task<BackendResult<GpuCountersExecutionResult>> ApplyGpuCountersAsync(
+        Guid vmId,
+        string? partitionId,
+        CancellationToken token) =>
+        BackendMapping.MapAsync(() => new VmGpuService(new VmQueryService()).ExecuteStandaloneGpuCountersByPartitionIdAsync(
+            vmId, partitionId, action: "apply", cancellationToken: token));
+
+    public Task<BackendResult<GpuCountersExecutionResult>> RemoveGpuCountersAsync(
+        Guid vmId,
+        string? partitionId,
+        CancellationToken token) =>
+        BackendMapping.MapAsync(() => new VmGpuService(new VmQueryService()).ExecuteStandaloneGpuCountersByPartitionIdAsync(
+            vmId, partitionId, action: "remove", cancellationToken: token));
+
+    public Task<BackendResult<GpuCountersExecutionResult>> InspectGpuCountersAsync(
+        Guid vmId,
+        string? partitionId,
+        CancellationToken token) =>
+        BackendMapping.MapAsync(() => new VmGpuService(new VmQueryService()).ExecuteStandaloneGpuCountersByPartitionIdAsync(
+            vmId, partitionId, action: "inspect", cancellationToken: token));
+
+    public bool HasConsoleGuestToolsIso
+    {
+        get
+        {
+            var iso = new ExtensionSlotDiscovery().FindGuestToolsIso(ExtensionFeatures.ConsoleSlot);
+            return iso is not null && File.Exists(iso.Path);
+        }
+    }
+
+    public Task<BackendResult<ConsoleGuestToolsStatus>> GetConsoleGuestToolsStatusAsync(Guid vmId, CancellationToken token) =>
+        BackendMapping.MapAsync(() => ExtensionGuestToolsService.GetStatusAsync(vmId));
+
+    public Task<BackendResult> MountConsoleGuestToolsIsoAsync(Guid vmId, CancellationToken token) =>
+        BackendMapping.MapAsync(() => ExtensionGuestToolsService.MountAsync(vmId));
+
+    public Task<BackendResult> EjectConsoleGuestToolsIsoAsync(Guid vmId, CancellationToken token) =>
+        BackendMapping.MapAsync(() => ExtensionGuestToolsService.EjectAsync(vmId));
+
     public void Dispose()
     {
         directory.Changed -= Refresh;

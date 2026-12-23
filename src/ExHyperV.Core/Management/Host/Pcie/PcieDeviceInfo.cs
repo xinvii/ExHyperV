@@ -1,5 +1,35 @@
 namespace ExHyperV.Models
 {
+    /// <summary>PCIe 设备无法通过 Hyper-V 硬件直通门禁的硬性限制原因。</summary>
+    public enum PcieHardwareRestriction
+    {
+        /// <summary>所属 PCIe 根总线未获得 ACPI 原生控制权。</summary>
+        NoNativePciExpressControl = 1,
+        /// <summary>设备依赖主板固件划定的保留内存（RMRR）。</summary>
+        RequiresReservedMemoryRegion = 2,
+        /// <summary>设备为传统 PCI 或非标准 PCIe 端点，缺少标准 PCIe 能力结构。</summary>
+        NotPciExpress = 3,
+        /// <summary>设备仅支持传统线中断（INTx），不支持 MSI 或 MSI-X 消息中断。</summary>
+        NoMessageSignaledInterrupt = 4,
+        /// <summary>宿主机未开启硬件 IOMMU（Intel VT-d / AMD-Vi）。</summary>
+        HostIovUnsupported = 5,
+        /// <summary>宿主机缺少直通驱动 pcip.sys 或服务注册。</summary>
+        PcipDriverMissing = 6,
+        /// <summary>宿主机系统不允许停用该设备，不能从宿主机卸下。</summary>
+        NotDisableable = 7,
+    }
+
+    /// <summary>PCIe 设备的已知硬件复位缺陷类别，仅用于非拦截提示。</summary>
+    public enum PcieResetQuirk
+    {
+        /// <summary>无已知硬件复位缺陷。</summary>
+        None = 0,
+        /// <summary>AMD Polaris / Vega / Navi 1x 已知 Reset Bug。</summary>
+        AmdResetBug = 1,
+        /// <summary>已知假 FLR 或 SBR 后掉线缺陷。</summary>
+        BrokenReset = 2,
+    }
+
     /// <summary>宿主机当前在位观测到的复合 PCIe 非 PCI 硬件子设备摘要。</summary>
     public sealed class PcieIncludedDevice
     {
@@ -68,5 +98,23 @@ namespace ExHyperV.Models
 
         /// <summary>设备当前归属的宿主、虚拟机或未分配状态。实际转移通过 PCIe 管理服务执行。</summary>
         public PcieAssignmentTarget Assignment { get; set; } = PcieAssignmentTarget.Unassigned;
+
+        /// <summary>设备不满足的 Hyper-V PCIe 直通硬性硬件限制集合；为空表示当前已检测项全部通过。</summary>
+        /// <fielddoc>
+        /// <meaning>设备不满足的 Hyper-V PCIe 直通硬性硬件限制集合；为空表示当前已检测项全部通过。</meaning>
+        /// </fielddoc>
+        public IReadOnlyList<PcieHardwareRestriction> HardwareRestrictions { get; init; } = [];
+
+        /// <summary>显示设备是否位于宿主机主显示输出引导路径（DEVPKEY_PciDevice_OnPostPath）。</summary>
+        /// <fielddoc>
+        /// <meaning>显示设备是否位于宿主机主显示输出引导路径。</meaning>
+        /// </fielddoc>
+        public bool OnPostPath { get; init; }
+
+        /// <summary>设备命中的已知硬件复位缺陷类别，用于选择器非拦截提示。</summary>
+        /// <fielddoc>
+        /// <meaning>设备命中的已知硬件复位缺陷类别。</meaning>
+        /// </fielddoc>
+        public PcieResetQuirk ResetQuirk { get; init; }
     }
 }

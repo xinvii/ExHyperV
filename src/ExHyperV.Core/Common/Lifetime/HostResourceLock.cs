@@ -119,22 +119,36 @@ internal static class HostResourceLock
     internal static string GetMutexName(string resource) =>
         "Global\\ExHyperV.Core.Resource.v1." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(resource)));
 
-    /// <summary>供锁内实现检查当前逻辑操作仍持有指定资源；不会创建或重入任何锁。</summary>
-    internal static void AssertHeld(string resource)
+    /// <summary>检查当前逻辑操作是否已持有指定资源。</summary>
+    internal static bool IsHeld(string resource)
     {
         for (HeldScope? scope = CurrentScope.Value; scope != null; scope = scope.Parent)
             if (Volatile.Read(ref scope.Active) && Array.BinarySearch(scope.Keys, resource, StringComparer.Ordinal) >= 0)
-                return;
-        throw new InvalidOperationException(SR.Common_HostResourceLockRequired);
+                return true;
+        return false;
     }
+
+    /// <summary>供锁内实现检查当前逻辑操作仍持有指定资源；不会创建或重入任何锁。</summary>
+    internal static void AssertHeld(string resource)
+    {
+        if (!IsHeld(resource))
+            throw new InvalidOperationException(SR.Common_HostResourceLockRequired);
+    }
+
+    internal static string BuildMutexSddl(string userSid, bool elevated) =>
+        elevated
+            ? "D:P(A;;0x00100001;;;SY)(A;;0x00100001;;;BA)S:(ML;;NW;;;HI)"
+            : $"D:P(A;;0x00100001;;;SY)(A;;0x00100001;;;BA)(A;;0x00100001;;;{userSid})";
 
     private static NativeMutex OpenMutex(string resource)
     {
-        using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
+        using var identity = WindowsIdentity.GetCurrent();
         string sid = identity.User?.Value ?? throw new UnauthorizedAccessException(SR.Common_CurrentUserIdentityReadFailed);
-        // Global 名称跨登录会话一致；系统服务、管理员及创建用户可等待和释放。
+        bool elevated = identity.User.IsWellKnown(WellKnownSidType.LocalSystemSid)
+            || new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        // Global 名称跨登录会话一致；提权进程附加 High-IL 强制完整性标签，阻止同用户普通权限进程抢占或死锁。
         // 不把用户 SID、PID 或程序集版本加入名称，否则不同调用者会拿到不同的锁。
-        string sddl = $"D:P(A;;0x00100001;;;SY)(A;;0x00100001;;;BA)(A;;0x00100001;;;{sid})";
+        string sddl = BuildMutexSddl(sid, elevated);
         if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, out nint descriptor, out _))
             throw new Win32Exception(Marshal.GetLastWin32Error(), SR.Common_HostMutexSecurityDescriptorFailed);
         try

@@ -272,6 +272,15 @@ public sealed partial class VirtualMachinesPageViewModel : ObservableObject, IAs
                 // 同一虚拟机沿用原列表对象，刷新不应被视为切换虚拟机并结束设置流程。
                 var item = old ?? new VmListItem(id, id.ToString(), null, L10n.Get("VmList_UptimeUnavailable"));
                 if (name.HasValue) item.Name = name.Value!;
+                // The dashboard only monitors the selected VM. Also retire snapshots for off-screen restarts.
+                if (old != null && ((state.HasValue && old.PowerState != state.Value) ||
+                    (uptime.HasValue && TimeSpan.TryParseExact(old.Uptime, @"d\.hh\:mm\:ss",
+                        System.Globalization.CultureInfo.InvariantCulture, out var previousUptime) &&
+                     uptime.Value < previousUptime)))
+                {
+                    Cache.Invalidate(id);
+                    Cache.Settings.InvalidateVm(id);
+                }
                 if (state.HasValue) item.PowerState = state.Value;
                 if (uptime.HasValue) item.Uptime = uptime.Value.ToString(@"d\.hh\:mm\:ss");
                 if (OsIconSource.ReadName(row) is { } iconName) item.OsIconName = iconName;
@@ -341,8 +350,15 @@ public sealed partial class VirtualMachinesPageViewModel : ObservableObject, IAs
 
     private void RebuildSidebarEntries(VmListItem[] visible)
     {
-        var existingGroups = SidebarEntries.OfType<VmGroupSidebarEntry>().ToDictionary(g => g.Id);
-        var existingItems = SidebarEntries.OfType<VmItemSidebarEntry>().ToDictionary(i => i.Vm.Id);
+        var existingGroups = new Dictionary<Guid, VmGroupSidebarEntry>();
+        var existingItems = new Dictionary<(Guid? GroupId, Guid VmId), VmItemSidebarEntry>();
+        foreach (var entry in SidebarEntries)
+        {
+            if (entry is VmGroupSidebarEntry groupEntry)
+                existingGroups.TryAdd(groupEntry.Id, groupEntry);
+            else if (entry is VmItemSidebarEntry itemEntry)
+                existingItems.TryAdd((itemEntry.GroupId, itemEntry.Vm.Id), itemEntry);
+        }
         var desired = new List<VmSidebarEntry>(visible.Length + groups.Count);
 
         var visibleById = visible.ToDictionary(v => v.Id);
@@ -353,6 +369,7 @@ public sealed partial class VirtualMachinesPageViewModel : ObservableObject, IAs
         {
             if (group.Kind != VmGroupKind.VirtualMachines) continue;
             var members = group.VmIds
+                .Distinct()
                 .Where(visibleById.ContainsKey)
                 .Select(id => visibleById[id])
                 .OrderByDescending(v => v.IsRunning)
@@ -381,14 +398,8 @@ public sealed partial class VirtualMachinesPageViewModel : ObservableObject, IAs
             {
                 foreach (var member in members)
                 {
-                    if (existingItems.TryGetValue(member.Id, out var itemEntry))
-                    {
-                        itemEntry.GroupId = group.Id;
-                    }
-                    else
-                    {
+                    if (!existingItems.TryGetValue((group.Id, member.Id), out var itemEntry))
                         itemEntry = new VmItemSidebarEntry(member, group.Id);
-                    }
                     desired.Add(itemEntry);
                 }
             }
@@ -398,9 +409,7 @@ public sealed partial class VirtualMachinesPageViewModel : ObservableObject, IAs
         {
             if (!groupedIds.Contains(vm.Id))
             {
-                if (existingItems.TryGetValue(vm.Id, out var itemEntry))
-                    itemEntry.GroupId = null;
-                else
+                if (!existingItems.TryGetValue((null, vm.Id), out var itemEntry))
                     itemEntry = new VmItemSidebarEntry(vm, null);
                 desired.Add(itemEntry);
             }

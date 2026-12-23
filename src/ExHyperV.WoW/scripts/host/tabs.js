@@ -1,5 +1,5 @@
 import { t, tf } from '../i18n.js';
-import { renderNpuIconSvg } from '../ui-design-data.js';
+import { renderNpuNavigationIconSvg } from '../ui-design-data.js';
 import {
   HOST_LED_OTHER_COLOR,
   HOST_SYS,
@@ -13,14 +13,12 @@ import {
   getHostGuestColor,
   getHostVmPaletteColor,
   getRunningLedVms,
-  getSchedulerLabel,
   hostState,
   isMacPoolDefault,
   isMacPoolDirty,
   labelHtml,
   readNullableFloat,
   renderHostSegmentedBarHtml,
-  resolveEffectiveServerProductSwitch,
   sanitizeEnvDiagnosticText
 } from './state.js';
 import { buildHostStorageBreakdown, renderHostStorageOverview } from './storage.js';
@@ -581,7 +579,7 @@ function renderResourceTab() {
   const overviewNavHtml = overviewNav
     .map((item) => {
       const iconHtml = item.customIcon === 'npu'
-        ? `<span class="subnav-icon" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex-shrink:0;">${renderNpuIconSvg(16)}</span>`
+        ? `<span class="subnav-icon" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex-shrink:0;">${renderNpuNavigationIconSvg()}</span>`
         : item.rotate
           ? `<span class="subnav-icon" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex-shrink:0;"><span class="fi" style="transform:rotate(${item.rotate}deg);display:inline-block;">${item.glyph}</span></span>`
           : `<span class="fi subnav-icon" style="flex-shrink:0;">${item.glyph}</span>`;
@@ -628,7 +626,7 @@ const HOST_ENV_HYPERV_STATES = [
     get kvLabel() { return t('待重启停用'); },
     status: 'warn',
     hvActive: true,
-    get infoText() { return t('当前会话中的虚拟机监控程序仍在运行，重启宿主机后将停用'); },
+    get infoText() { return t('虚拟机监控程序仍在运行，重启宿主机后将停用'); },
     action: { get label() { return t('待重启'); }, cls: '', disabled: true, op: 'none' }
   },
   {
@@ -835,10 +833,6 @@ function renderEnvSectionHtml() {
       </div>
     `;
   };
-  const pendingSw = hostState.pendingProductSwitch;
-  const isPendingConfirmed = Boolean(pendingSw && (pendingSw.isConfirmed ?? pendingSw.IsConfirmed));
-  const pendingTarget = String(pendingSw?.targetType ?? pendingSw?.TargetType ?? '').trim();
-  const demoPending = !hostState.isLive && Boolean(hostState.saved.serverProductTypeSpoof) !== Boolean(hostState.isWindowsServer);
   const hvMeta = resolveHyperVRowFromState();
   const isArm64 = /arm64/i.test(String(HOST_SYS.arch || ''));
   const cpuVirtInfo = hostState.cpuVirtOk
@@ -850,13 +844,16 @@ function renderEnvSectionHtml() {
   const iommuInfo = hostState.iommuOk
     ? t('宿主机检测到硬件 DMA 保护，满足 PCIe 设备直通的地址隔离要求')
     : t('未检测到硬件 DMA 保护，请在宿主机固件中启用 IOMMU 或 SMMU');
-  const serverInfo = isPendingConfirmed && pendingTarget
-    ? tf('原生 PCIe 设备直通 (DDA) 需要 Windows Server。宿主机已配置切换为 {0}，重启后生效。', pendingTarget)
-    : demoPending
-      ? tf('原生 PCIe 设备直通 (DDA) 需要 Windows Server。宿主机已配置切换为 {0}，重启后生效。', hostState.saved.serverProductTypeSpoof ? 'ServerNT' : 'WinNT')
-      : hostState.isWindowsServer
-        ? t('当前宿主机属于 Windows Server 产品类型，支持原生 PCIe 设备直通 (DDA)')
-        : t('当前宿主机属于工作站产品类型，原生 PCIe 设备直通 (DDA) 需要 Windows Server');
+  const enabled = ['EnabledViaRegistry', 'EnabledViaBcd'].includes(hostState.iovState);
+  const pending = enabled && hostState.iovPending;
+  const iovStatus = hostState.iovError ? 'unknown' : pending ? 'warn' : enabled || hostState.iovState === 'NativeServer';
+  const iovInfo = hostState.iovError || (pending ? t('已配置启用，重启宿主机后生效') : {
+    NativeServer: t('Windows Server 原生支持 PCIe 设备直通 (IOV)'),
+    EnabledViaRegistry: t('已通过注册表启用 PCIe 设备直通 (IOV)'),
+    EnabledViaBcd: t('已通过启动项启用 PCIe 设备直通 (IOV)'),
+    Disabled: t('未启用，可在“设置 → 高级”中启用 PCIe 设备直通 (IOV)'),
+    Unsupported: t('当前系统版本或架构不支持 PCIe 设备直通 (IOV)')
+  }[hostState.iovState] || t('无法读取 IOV 配置'));
   const hypervActionHtml = hvMeta.action
     ? `<button type="button" class="winui-btn ${hvMeta.action.cls || ''}" id="hostToggleHyperVBtn"${hvMeta.action.disabled ? ' disabled' : ''} style="flex-shrink:0;padding:0 14px;">${esc(hvMeta.action.label)}</button>`
     : '';
@@ -881,9 +878,7 @@ function renderEnvSectionHtml() {
         ${statusRowHtml(hostState.iommuOk, isArm64 ? t('SMMU 状态') : t('IOMMU 状态'), {
           infoText: iommuInfo
         })}
-        ${statusRowHtml(hostState.isWindowsServer, t('属于 Windows Server 系统'), {
-          infoText: serverInfo
-        })}
+        ${statusRowHtml(iovStatus, t('PCIe 设备直通 (IOV)'), { infoText: iovInfo })}
       </div>
     </div>
   `;
@@ -892,13 +887,13 @@ function renderEnvSectionHtml() {
 // ============================================================================
 // Tab 4: 设置 (Left Subnav + Single-Row WinUI Settings Cards)
 // ============================================================================
-function policySwitchCardHtml(key, title, desc, { disabled = false, disabledReason = '', reasonTone = 'action', checkedOverride = undefined } = {}) {
+function policySwitchCardHtml(key, title, desc, { disabled = false, disabledReason = '', reasonTone = 'action', checkedOverride = undefined, keepLabelEnabled = false } = {}) {
   const rawVal = checkedOverride !== undefined ? checkedOverride : hostState.draft[key];
   const isUnknown = rawVal === null;
   const isDisabled = Boolean(disabled) || isUnknown || Boolean(hostState.policyBusy);
   const on = rawVal === true;
   return `
-    <div class="isa-card uniform-1row ${isDisabled ? 'is-disabled' : ''}">
+    <div class="isa-card uniform-1row ${isDisabled && !keepLabelEnabled ? 'is-disabled' : ''}">
       <div class="isa-card-row">
         ${labelHtml(title, desc, disabledReason, reasonTone)}
         <div class="winui-switch ${on ? 'on' : ''} ${isDisabled ? 'disabled' : ''}" data-host-draft-switch="${key}" role="switch" aria-checked="${on}" aria-disabled="${isDisabled}" tabindex="${isDisabled ? -1 : 0}">
@@ -946,11 +941,11 @@ function renderPolicyTab() {
             </div>
           </div>
         </div>
-        ${policySwitchCardHtml('enhancedSession', t('增强会话模式'), t('主机侧许可：允许虚拟机控制台通过增强会话连接'))}
-        ${policySwitchCardHtml('volumeAutoMount', t('插入磁盘自动挂载盘符'), t('控制 Windows 检测到新磁盘或新分区时是否自动分配盘符并挂载。关闭后，新接入的卷不会自动显示盘符，需要手动分配。'))}
+        ${policySwitchCardHtml('enhancedSession', t('允许增强会话模式'), '')}
+        ${policySwitchCardHtml('volumeAutoMount', t('自动为新卷分配盘符'), t('控制 Windows 检测到新磁盘或新分区时是否自动分配盘符并挂载。关闭后，新接入的卷不会自动显示盘符，需要手动分配。'))}
         <div class="isa-card uniform-1row">
           <div class="isa-card-row">
-            ${labelHtml(t('全局动态 MAC 地址池'), t('设置虚拟机使用动态 MAC 地址时的分配范围。局域网内有多台 Hyper-V 宿主机时，建议错开号段避免地址冲突。'))}
+            ${labelHtml(t('动态 MAC 地址范围'), t('设置虚拟机使用动态 MAC 地址时的分配范围。局域网内有多台 Hyper-V 宿主机时，建议错开号段避免地址冲突。'))}
             <div class="host-mac-row" style="flex-shrink:0;">
               <input type="text" class="winui-textbox host-mac-input" style="height:36px;font-family:inherit;text-align:left;font-size:14px;" id="hostMacMinInput" maxlength="17" placeholder="00-15-5D-01-00-00" value="${esc(hostState.draft.macMin)}" ${isBusy ? 'disabled' : ''} />
               <span class="host-mac-arrow">→</span>
@@ -963,35 +958,27 @@ function renderPolicyTab() {
       </div>
     `;
   } else if (activeSub === 'scheduler') {
-    const schedBtns = SCHEDULER_OPTIONS.map(
-      (o) => `<button type="button" class="isa-pill-btn ${hostState.draft.scheduler === o.value ? 'active' : ''}" data-host-sched="${o.value}" ${isBusy ? 'disabled' : ''}>${esc(o.label)}</button>`
-    ).join('');
-    const schedMismatch =
-      Boolean(hostState.runningScheduler) &&
-      Boolean(hostState.saved.scheduler) &&
-      String(hostState.runningScheduler).toLowerCase() !== String(hostState.saved.scheduler).toLowerCase();
-    const schedMismatchHtml = schedMismatch
-      ? `<div class="host-sched-mismatch" style="margin-top:4px;font-size:12px;color:var(--SystemFillColorCautionBrush);">${tf('下次启动配置：{0}（当前正在运行：{1}）', esc(getSchedulerLabel(hostState.saved.scheduler, true)), esc(getSchedulerLabel(hostState.runningScheduler, true)))}</div>`
-      : '';
+    const running = SCHEDULER_OPTIONS.find(o => o.value.toLowerCase() === hostState.runningScheduler?.toLowerCase());
+    const saved = SCHEDULER_OPTIONS.find(o => o.value.toLowerCase() === hostState.saved.scheduler?.toLowerCase());
+    const schedDesc = running && saved && running !== saved
+      ? tf('当前使用{0}，重启宿主机后将使用{1}', running.fullLabel, saved.fullLabel)
+      : t('经典 / 核心 / 根三种 Hyper-V CPU 调度模式，更改后需重启宿主机生效');
     const schedGuides = [
       {
         value: 'Classic',
         title: t('经典调度器'),
-        selectedCores: [0, 1, 2, 3],
         isAuto: false,
         body: t('由 Hypervisor 调度，可自由分配所有线程，多个虚拟机可能会共用同一个线程。适合个人高性能场景，支持 CPU 组、CPU 配额、权重和预留。')
       },
       {
         value: 'Core',
         title: t('核心调度器'),
-        selectedCores: [0, 2],
         isAuto: false,
         body: t('由 Hypervisor 调度，同一个物理核心的所有线程只分给同一台虚拟机。适合多机隔离、服务器场景，支持 CPU 组、CPU 配额、权重和预留。')
       },
       {
         value: 'Root',
         title: t('根调度器'),
-        selectedCores: [],
         isAuto: true,
         body: t('由系统内核调度，能识别大小核并动态调节功耗与性能。不支持 CPU 组、CPU 配额、权重和预留，核心绑定通过宿主机进程亲和性实现。')
       }
@@ -1001,56 +988,53 @@ function renderPolicyTab() {
         const tilesHtml = [0, 1, 2, 3]
           .map(
             (core) => `
-            <div class="cpu-affinity-tile is-demo ${g.selectedCores.includes(core) ? 'selected' : ''}" aria-hidden="true">
+            <span class="cpu-affinity-tile is-demo selected${g.value === 'Core' && core >= 2 ? ' second-core' : ''}" aria-hidden="true">
               <span class="cpu-affinity-num">${core}</span>
-            </div>
+            </span>
           `
           )
           .join('');
+        const active = hostState.draft.scheduler === g.value;
         return `
-        <div class="host-sched-guide-item ${hostState.draft.scheduler === g.value ? 'is-active' : ''}">
-          <div class="host-sched-guide-title">${esc(g.title)}</div>
-          <div class="host-sched-demo-wrap ${g.isAuto ? 'is-auto' : ''}">
-            <div class="host-sched-demo-grid">${tilesHtml}</div>
-            ${g.isAuto ? '<span class="host-sched-demo-auto">Auto</span>' : ''}
-          </div>
-          <p class="host-sched-guide-body">${esc(g.body)}</p>
-        </div>
+        <button type="button" class="host-sched-guide-item ${active ? 'is-active' : ''}"
+          data-host-sched="${g.value}" aria-pressed="${active}" ${isBusy ? 'disabled' : ''}>
+          <span class="host-sched-guide-title">${esc(g.title)}</span>
+          <span class="host-sched-demo-wrap ${g.isAuto ? 'is-auto' : ''}" aria-hidden="true">
+            <span class="host-sched-demo-grid">${tilesHtml}</span>
+            ${g.isAuto ? '<span class="host-sched-bubbles">' + '<span class="energy-bubble"></span>'.repeat(7) + '</span>' : ''}
+          </span>
+          <span class="host-sched-guide-body">${esc(g.body)}</span>
+        </button>
       `;
       })
       .join('');
     contentHtml = `
       <div class="proc-group-stack">
-        <div class="isa-card uniform-1row">
-          <div class="isa-card-row">
-            <div class="host-sched-label-col" style="display:flex;flex-direction:column;min-width:0;flex:1;">
-              ${labelHtml(t('调度器'), t('经典 / 核心 / 根三种 Hyper-V CPU 调度模式，更改后需重启宿主机生效'))}
-              ${schedMismatchHtml}
-            </div>
-            <div class="isa-pill-track cols-3" style="width:310px;flex-shrink:0;">${schedBtns}</div>
-          </div>
-        </div>
         <div class="isa-card">
-          <div class="host-sched-guide">${schedGuideHtml}</div>
+          ${labelHtml(t('调度器类型'), schedDesc)}
+          <div class="host-sched-guide" role="group" aria-label="${esc(t('调度器类型'))}">${schedGuideHtml}</div>
         </div>
-        ${policySwitchCardHtml('numaSpanning', t('NUMA 跨越'), t('仅对多 NUMA 节点 CPU 生效。开启后允许虚拟机跨节点分配内存，但会增加内存延迟。'))}
+        ${policySwitchCardHtml('numaSpanning', t('允许 NUMA 跨越'), t('开启后虚拟机可跨物理节点分配内存'))}
       </div>
     `;
   } else {
     const nvmeUnsupported = hostState.nativeNvmeSupported === false;
     const nvmeDisabled = nvmeUnsupported || hostState.nativeNvmeSupported === null || hostState.draft.nativeNvme === null;
     const nvmeReason = nvmeUnsupported ? t('仅支持 Windows Build 26100 及以上系统') : '';
-    const serverEffective = resolveEffectiveServerProductSwitch();
-    const serverDisabled =
-      hostState.productSwitchReadError != null ||
-      hostState.canApplyProductSwitch === false ||
-      serverEffective === null;
+    const hagsUnsupported = hostState.hardwareGpuSchedulingSupported === false;
+    const hagsDisabled = hagsUnsupported || hostState.hardwareGpuSchedulingSupported === null || hostState.draft.hardwareGpuScheduling === null;
+    const hagsReason = hagsUnsupported ? t('仅支持 Windows Build 19041 及以上系统') : '';
+    const iovReason = hostState.iovError || (hostState.iovState === 'NativeServer'
+      ? t('当前已是 Windows Server，原生支持 IOV。')
+      : hostState.iovState === 'Unsupported' ? t('当前系统版本或架构不支持。') : '');
     contentHtml = `
       <div class="proc-group-stack">
-        ${policySwitchCardHtml('pciePolicyUnlocked', t('解锁消费级硬件限制'), t('关闭安全与受支持设备分配检查，使消费级或未认证硬件也能启用 GPU 分区或设备直通'))}
-        ${policySwitchCardHtml('nativeNvme', t('主机原生 NVMe'), t('绕过传统的 SCSI 转换层，用原生 NVMe 驱动访问固态硬盘以提升随机读写性能。需重启宿主机生效，部分设备可能不兼容。'), { disabled: nvmeDisabled, disabledReason: nvmeReason, reasonTone: 'hard' })}
-        ${policySwitchCardHtml('openHclFirmware', t('从文件加载 OpenHCL 固件'), t('允许 Hyper-V 从本地文件加载自定义的 OpenHCL 或 IGVM 固件，用于自定义虚拟机引导环境'))}
-        ${policySwitchCardHtml('serverProductTypeSpoof', t('切换系统为服务器版本'), '', { disabled: serverDisabled, checkedOverride: serverEffective })}
+        ${policySwitchCardHtml('pciePolicyUnlocked', t('解锁消费级硬件限制'), t('放宽设备分配限制，允许尝试使用未经认证的硬件进行 GPU 分区或设备直通'))}
+        ${policySwitchCardHtml('nativeNvme', t('主机原生 NVMe'), t('绕过 SCSI 转换层，使用原生 NVMe 存储驱动。重启后生效，部分设备可能不兼容。'), { disabled: nvmeDisabled, disabledReason: nvmeReason, reasonTone: 'hard' })}
+        ${policySwitchCardHtml('openHclFirmware', t('从文件加载 OpenHCL 固件'), t('允许 Hyper-V 从本地文件加载 OpenHCL 固件'))}
+        ${policySwitchCardHtml('iovEnabled', t('启用 PCIe 设备直通 (IOV)'), '', { disabled: Boolean(iovReason), disabledReason: iovReason, reasonTone: 'hard' })}
+        ${policySwitchCardHtml('multiPlaneOverlay', t('禁用多平面叠加（MPO）'), t('解决虚拟机分配 GPU 后画面冻结问题，重启后生效'), { disabled: hostState.draft.multiPlaneOverlay === null, checkedOverride: hostState.draft.multiPlaneOverlay === null ? null : !hostState.draft.multiPlaneOverlay })}
+        ${policySwitchCardHtml('hardwareGpuScheduling', t('禁用硬件加速 GPU 计划（HAGS）'), t('降低虚拟机分配 GPU 后关机卡死风险，重启后生效'), { disabled: hagsDisabled, disabledReason: hagsReason, reasonTone: 'hard', checkedOverride: hagsDisabled || hostState.draft.hardwareGpuScheduling === null ? null : !hostState.draft.hardwareGpuScheduling })}
       </div>
     `;
   }
