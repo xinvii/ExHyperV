@@ -1747,6 +1747,16 @@ public sealed class DesktopConsoleTests
     }
 
     [TestMethod]
+    public void TaskbarIconSizesHaveTheirOwnIcoLayer()
+    {
+        Assert.AreEqual(24, ConsoleWindowIcon.TaskbarIconSize(144, smallButtons: true));
+        Assert.AreEqual(36, ConsoleWindowIcon.TaskbarIconSize(144, smallButtons: false));
+        foreach (uint percent in new uint[] { 100, 125, 150, 175, 200, 225, 250, 300, 400 })
+            foreach (bool small in new[] { true, false })
+                CollectionAssert.Contains(IconImaging.IcoSizes, ConsoleWindowIcon.TaskbarIconSize(percent * 96 / 100, small));
+    }
+
+    [TestMethod]
     public void IcoKeepsImportedLayersAndNeverUpscales()
     {
         static byte[] Solid(int size, byte red)
@@ -1759,12 +1769,12 @@ public sealed class DesktopConsoleTests
         CollectionAssert.AreEqual(new[] { 16, 20, 24 }, handDrawn.Keys.Order().ToArray());
 
         var merged = IconImaging.ReadIcoLayers(IconImaging.BuildIco(Solid(48, 10), 48, handDrawn));
-        CollectionAssert.AreEqual(new[] { 16, 20, 24, 28, 30, 32, 36, 40, 48 }, merged.Keys.Order().ToArray());
+        CollectionAssert.AreEqual(new[] { 16, 20, 24, 28, 30, 32, 36, 40, 42, 48 }, merged.Keys.Order().ToArray());
         CollectionAssert.AreEqual(handDrawn[24], merged[24]);
         CollectionAssert.AreNotEqual(handDrawn[24], merged[28]);
 
         // A size outside the standard list is kept as the largest layer.
-        CollectionAssert.AreEqual(new[] { 16, 20, 24, 28, 30, 32, 36, 40, 48, 50 },
+        CollectionAssert.AreEqual(new[] { 16, 20, 24, 28, 30, 32, 36, 40, 42, 48, 50 },
             IconImaging.ReadIcoLayers(IconImaging.BuildIco(Solid(50, 10), 50)).Keys.Order().ToArray());
 
         byte[] truncated = IconImaging.BuildIco(Solid(24, 200), 24)[..^10];

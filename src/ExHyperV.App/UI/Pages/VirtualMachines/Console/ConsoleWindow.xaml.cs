@@ -25,6 +25,7 @@ public sealed partial class ConsoleWindow : Window
     private VmListItem vm;
     private readonly nint windowHwnd;
     private string? appliedTaskbarIdentityKey;
+    private readonly ConsoleWindowIcon windowIcon;
     private bool autoStartWhenStopped;
     private long connectRequestedAt = System.Diagnostics.Stopwatch.GetTimestamp();
     private readonly ThemeSettings theme;
@@ -76,8 +77,10 @@ public sealed partial class ConsoleWindow : Window
         ConsoleGlowButton.SetWindowButton(CaptionMinimize);
         ExHyperV.App.UI.Shared.Feedback.WindowNoticePresenter.Install(this, Root);
         windowHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        windowIcon = new ConsoleWindowIcon(windowHwnd);
         userResizeWatch = new ConsoleUserResizeWatch(windowHwnd, OnUserResizedWindow)
         {
+            IconSizeChanged = windowIcon.Refresh,
             CaptionRightClick = OnCaptionRightClick,
             IsOverMaximizeButton = IsOverCaptionMaximize,
             MaximizeButtonPointer = OnCaptionMaximizePointer
@@ -197,10 +200,12 @@ public sealed partial class ConsoleWindow : Window
         appliedTaskbarIdentityKey = identityKey;
         var identity = ConsoleAppShortcutService.BuildConsoleIdentity(vm.Id, vm.Name, iconName);
         ConsoleAppShortcutService.ApplyWindowTaskbarIdentity(windowHwnd, identity);
-        if (!string.IsNullOrWhiteSpace(identity.IconPath) && File.Exists(identity.IconPath))
-            AppWindow.SetIcon(identity.IconPath);
-        else
-            AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
+        string iconPath = !string.IsNullOrWhiteSpace(identity.IconPath) && File.Exists(identity.IconPath)
+            ? identity.IconPath
+            : Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+        if (windowIcon.Apply(iconPath)) return;
+        AppWindow.SetIcon(iconPath);
+        windowIcon.Release();
     }
 
     private static void RestoreAndActivateWindow(ConsoleWindow existing, bool autoStartIfStopped)
@@ -376,6 +381,8 @@ public sealed partial class ConsoleWindow : Window
         fileDropHost?.Dispose();
         aspectLock?.Dispose();
         userResizeWatch?.Dispose();
+        // The window still shows the icons until it is destroyed, right after this event.
+        DispatcherQueue.TryEnqueue(windowIcon.Dispose);
         aspectLock = null;
         FlushLastDisplaySize();
         Appearance.Changed -= OnAppearance;

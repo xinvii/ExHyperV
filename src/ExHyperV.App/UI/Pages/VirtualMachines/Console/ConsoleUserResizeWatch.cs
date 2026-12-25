@@ -18,6 +18,7 @@ internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
     private const uint WmExitSizeMove = 0x0232;
     private const uint WmSysCommand = 0x0112;
     private const uint WmNcDestroy = 0x0082;
+    private const uint WmDpiChanged = 0x02E0, WmSettingChange = 0x001A;
     private const uint WmNcRButtonDown = 0x00A4, WmNcRButtonUp = 0x00A5;
     private const uint WmNcHitTest = 0x0084, WmNcLButtonDown = 0x00A1, WmNcLButtonUp = 0x00A2, WmNcLButtonDblClk = 0x00A3;
     private const nuint HtCaption = 2, HtMaxButton = 9;
@@ -33,6 +34,8 @@ internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
     // (HTMAXBUTTON), so Windows shows the snap layouts there; its left button down / up go to the window.
     internal Func<int, int, bool>? IsOverMaximizeButton { get; set; }
     internal Action<bool>? MaximizeButtonPointer { get; set; }
+    // The window moved to another scale, or a Windows setting (such as smaller taskbar buttons) changed.
+    internal Action? IconSizeChanged { get; set; }
     private (int Width, int Height) sizeAtEnter;
 
     internal static void SendMaximizeCommand(nint hwnd, bool maximize) =>
@@ -114,6 +117,9 @@ internal sealed unsafe partial class ConsoleUserResizeWatch : IDisposable
                         return 0;
                     case WmNcRButtonUp when wParam == HtCaption && host.CaptionRightClick is { } onRightClick:
                         if (onRightClick((short)(lParam & 0xFFFF), (short)((lParam >> 16) & 0xFFFF))) return 0;
+                        break;
+                    case WmDpiChanged or WmSettingChange:
+                        host.IconSizeChanged?.Invoke();
                         break;
                     case WmNcDestroy:
                         host.Dispose();

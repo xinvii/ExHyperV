@@ -11,7 +11,7 @@ internal static class IconImaging
     /// ICO 中包含的尺寸：任务栏、标题栏、桌面与资源管理器在 100%–400% 缩放下直接用到的像素大小。
     /// 缺少对应尺寸时由 Windows 临时缩放，透明边缘会变粗糙。
     /// </summary>
-    internal static readonly int[] IcoSizes = [16, 20, 24, 28, 30, 32, 36, 40, 48, 56, 60, 64, 72, 80, 96, 128, 256];
+    internal static readonly int[] IcoSizes = [16, 20, 24, 28, 30, 32, 36, 40, 42, 48, 54, 56, 60, 64, 72, 80, 96, 128, 256];
 
     private const ulong PngSignature = 0x89504E470D0A1A0A;
     private const int MaxIcoLayerSize = 256;
