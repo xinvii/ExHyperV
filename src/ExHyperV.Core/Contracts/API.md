@@ -663,7 +663,7 @@ public static async Task<ConsoleDisconnectInfo> ObserveConsoleAsync(
 
 <!-- api-reference:start -->
 
-<!-- source-sha256: 4e580281e9de5c0a432b820cb33a2e00d8fb0b4297e298858394e6d7ee916014 -->
+<!-- source-sha256: 9bed4b6fd931c21f1c83cdc5a51f8cafbe0c535f7a0d61ccf452a22810a28315 -->
 
 程序集：`ExHyperV.Core.dll`，版本：`2.0.0-Beta1216`。
 
@@ -17279,7 +17279,7 @@ public Guid VmId { get; init; } = RequireVm(VmId);
 | --- | --- |
 | [` public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(2) `](#api-7763df3391afb936) | 等待底层连接建立的最长时间。 |
 | [` public uint DesktopScale { get; init; } = 100 `](#api-83de64b0ed6709f2) | 请求的来宾桌面缩放比例。 |
-| [` public ConsoleEnhancedQuality EnhancedQuality { get; init; } = ConsoleEnhancedQuality.FrameRate `](#api-9c319c58d2a8131e) | 增强会话的宿主端画质与帧率偏好。 |
+| [` public ConsoleEnhancedQuality EnhancedQuality { get; init; } = ConsoleEnhancedQuality.Balanced `](#api-9c319c58d2a8131e) | 增强会话的宿主端画质与帧率偏好。 |
 | [` public int Height { get; init; } = 768 `](#api-9588f922040c059c) | 请求的来宾桌面高度。 |
 | [` public bool HostCursor { get; init; } `](#api-f2eee5f9aa94a329) | 是否将光标形状通过独立事件通知，而不在视频帧像素内合成。 |
 | [` public bool RedirectAudioInput { get; init; } = true `](#api-aefc2ac5d436bd6d) | 是否在增强会话中启用麦克风输入重定向。 |
@@ -17344,7 +17344,7 @@ public uint DesktopScale { get; init; } = 100;
 ##### 增强会话画质偏好（属性）
 
 ```csharp
-public ConsoleEnhancedQuality EnhancedQuality { get; init; } = ConsoleEnhancedQuality.FrameRate;
+public ConsoleEnhancedQuality EnhancedQuality { get; init; } = ConsoleEnhancedQuality.Balanced;
 ```
 
 增强会话的宿主端画质与帧率偏好。
@@ -17354,7 +17354,7 @@ public ConsoleEnhancedQuality EnhancedQuality { get; init; } = ConsoleEnhancedQu
 | 项目 | 说明 |
 | --- | --- |
 | 详细含义 | 仅对增强会话生效，控制宿主端协商的图形编码模式。 |
-| 取值与默认 | FrameRate（默认，帧率优先）、Balanced（平衡）、Quality（画质优先）。 |
+| 取值与默认 | FrameRate（帧率优先）、Balanced（默认，平衡）、Quality（画质优先）。 |
 
 <a id="api-9588f922040c059c"></a>
 

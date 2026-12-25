@@ -3,9 +3,9 @@ export const WOW_ZH_LANGUAGE_AUTONYM = "简体中文";
 
 export const WOW_CORE_METADATA = Object.freeze({
   "schemaVersion": 1,
-  "uiSchemaSha256": "f8ee444982924e6e53ba572b730fe48e31b17885dc241bf4a126d623687df8dc",
+  "uiSchemaSha256": "0ca8efe7159a1390c4cc23ff468f4042452739c943fb0838117fdf975851db37",
   "tokenGlyphCount": 37,
-  "resxEntryCount": 4711,
+  "resxEntryCount": 4753,
   "overrideEntryCount": 54,
   "coreDictCount": 1364
 });
@@ -497,7 +497,6 @@ export const CORE_EN_DICT = Object.freeze({
   "\u5DF2\u5728\u201C\u9AD8\u7EA7 \u2192 \u5B89\u5168\u201D\u5F00\u542F\u53D7\u9632\u62A4\u6A21\u5F0F\uFF0C\u9700\u5148\u5173\u95ED\u53D7\u9632\u62A4\u6A21\u5F0F\u5E76\u524D\u5F80\u201C\u8BBE\u5907 \u2192 vTPM\u201D\u5F00\u542F\u201C\u7981\u7528 VBS\u201D": "Shielded mode is enabled in Advanced → Security. Turn it off and enable Disable VBS in Devices → vTPM first.",
   "\u5DF2\u5728\u5BBF\u4E3B\u673A\u6302\u8F7D\uFF0C\u8BF7\u5148\u5378\u8F7D\u540E\u518D\u64CD\u4F5C": "Mounted on the host, dismount it before continuing",
   "\u5DF2\u590D\u5236": "Copied",
-  "\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F": "Copied to clipboard",
   "\u5DF2\u590D\u5236\u7248\u672C\u4FE1\u606F": "Version copied",
   "\u5DF2\u5B58\u5728\u540C\u540D\u4EA4\u6362\u673A\u201C{0}\u201D": "A switch named \"{0}\" already exists",
   "\u5DF2\u5B8C\u6210": "Completed",
@@ -771,6 +770,7 @@ export const CORE_EN_DICT = Object.freeze({
   "\u6700\u5C0F\u5185\u5B58\u5FC5\u987B\u5927\u4E8E 0 MiB": "Minimum memory must be greater than 0 MiB",
   "\u6700\u5C0F\u5185\u5B58\uFF08{0} MiB\uFF09\u4E0D\u80FD\u8D85\u8FC7\u542F\u52A8\u5185\u5B58\uFF08{1} MiB\uFF09": "Minimum memory ({0} MiB) cannot exceed startup memory ({1} MiB)",
   "\u6700\u5C0F\u5185\u5B58\uFF08{0} MiB\uFF09\u4E0D\u80FD\u8D85\u8FC7\u6700\u5927\u5185\u5B58\uFF08{1} MiB\uFF09": "Minimum memory ({0} MiB) cannot exceed maximum memory ({1} MiB)",
+  "\u6700\u5C0F\u5316": "Minimize",
   "\u6700\u5C0F\u5316\u5230\u6258\u76D8": "Minimize to tray",
   "\u6700\u5C0F\u7279\u5F81\u96C6": "Minimal feature set",
   "\u6700\u9AD8\u9891\u7387\uFF08MHz\uFF09": "Maximum frequency (MHz)",

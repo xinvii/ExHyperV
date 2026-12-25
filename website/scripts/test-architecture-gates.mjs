@@ -1321,24 +1321,34 @@ test('M4-1: UiSchema.json matches WoW synced copy and UiSchemaCatalog.g.cs with 
   assert.equal(escapedHtml.includes('" autofocus>'), false, 'Renderer must escape attribute quotes');
 });
 
-test('M4-2: Console toolbar (10 slots / 12 buttons) and fullscreen capsule (5 default-visible) match UiSchema with zero legacy IDs', () => {
+test('M4-2: Console toolbar (WinUI 14 buttons, web 10 slots / 12 buttons) and fullscreen capsule (5 default-visible) match UiSchema with zero legacy IDs', () => {
   const schema = JSON.parse(
     fs.readFileSync(path.join(repoRoot, 'src', 'ExHyperV.Core', 'Contracts', 'UiSchema.json'), 'utf8')
   );
   const toolbar = schema.consoleToolbar;
-  assert.equal(toolbar.titlebarSlotCount, 10);
-  assert.equal(toolbar.titlebarButtonCount, 12);
+  assert.equal(toolbar.titlebarSlotCount, 13);
+  assert.equal(toolbar.winUiTitlebarButtonCount, 14);
+  assert.equal(toolbar.wowTitlebarSlotCount, 10);
+  assert.equal(toolbar.wowTitlebarButtonCount, 12);
   assert.equal(toolbar.defaultVisibleCount, 5);
   assert.equal(toolbar.titlebarSlots.length, toolbar.titlebarSlotCount);
-  assert.equal(toolbar.fullscreenCapsuleSlots.length, 12);
+  assert.equal(toolbar.titlebarSlots.filter((slot) => slot.wowIds.length > 0).length, toolbar.wowTitlebarSlotCount);
+  assert.equal(toolbar.fullscreenCapsuleSlots.length, 15);
+  const wowCapsuleSlots = toolbar.fullscreenCapsuleSlots.filter((slot) => slot.wowId !== null);
+  assert.equal(wowCapsuleSlots.length, 12);
 
-  const expectedXamlActions = toolbar.titlebarSlots.flatMap((slot) => slot.xamlNames);
+  // The WinUI order differs from the web one, so it is declared on its own and must cover every slot button once.
+  const expectedXamlActions = toolbar.winUiActionsOrder;
+  const expectedXamlTrailing = toolbar.winUiTrailingOrder;
+  const slotXamlButtons = [toolbar.switcher.xamlName, ...toolbar.titlebarSlots.flatMap((slot) => slot.xamlNames)];
+  assert.deepEqual([...expectedXamlActions, ...expectedXamlTrailing].sort(), [...slotXamlButtons].sort());
   const expectedWowActions = toolbar.titlebarSlots.flatMap((slot) => slot.wowIds);
-  assert.equal(1 + expectedXamlActions.length, toolbar.titlebarButtonCount);
-  assert.equal(1 + expectedWowActions.length, toolbar.titlebarButtonCount);
+  assert.equal(slotXamlButtons.length, toolbar.winUiTitlebarButtonCount);
+  assert.equal(1 + expectedWowActions.length, toolbar.wowTitlebarButtonCount);
 
-  const expectedXamlCapsule = toolbar.fullscreenCapsuleSlots.map((slot) => slot.xamlName);
-  const expectedWowCapsule = toolbar.fullscreenCapsuleSlots.map((slot) => slot.wowId);
+  const expectedXamlCapsule = toolbar.winUiCapsuleOrder;
+  assert.deepEqual([...expectedXamlCapsule].sort(), toolbar.fullscreenCapsuleSlots.map((slot) => slot.xamlName).sort());
+  const expectedWowCapsule = wowCapsuleSlots.map((slot) => slot.wowId);
   const expectedDefaultVisibleCount = toolbar.fullscreenCapsuleSlots.filter((slot) => slot.defaultVisible).length;
   assert.equal(expectedDefaultVisibleCount, toolbar.defaultVisibleCount);
 
@@ -1352,8 +1362,8 @@ test('M4-2: Console toolbar (10 slots / 12 buttons) and fullscreen capsule (5 de
   assert.ok(xamlActionsBlock, 'ConsoleWindow.xaml missing <StackPanel x:Name="Actions">');
   assert.equal(
     countDirectChildElements(xamlActionsBlock.inner),
-    toolbar.titlebarSlotCount,
-    'ConsoleWindow.xaml Actions StackPanel must contain exactly 10 direct logical slots'
+    expectedXamlActions.length,
+    'ConsoleWindow.xaml Actions StackPanel must contain exactly 12 direct buttons'
   );
   const actualXamlActions = listOpeningTags(xamlActionsBlock.inner, 'Button').map((tag) => {
     const m = tag.attrs.match(/\bx:Name="([^"]+)"/);
@@ -1361,6 +1371,15 @@ test('M4-2: Console toolbar (10 slots / 12 buttons) and fullscreen capsule (5 de
     return m[1];
   });
   assert.deepEqual(actualXamlActions, expectedXamlActions, 'ConsoleWindow.xaml Actions button sequence mismatch');
+
+  const xamlTrailingBlock = extractBalancedElementBlock(xaml, 'StackPanel', /\bx:Name="TrailingActions"/);
+  assert.ok(xamlTrailingBlock, 'ConsoleWindow.xaml missing <StackPanel x:Name="TrailingActions">');
+  const actualXamlTrailing = listOpeningTags(xamlTrailingBlock.inner, 'Button').map((tag) => {
+    const m = tag.attrs.match(/\bx:Name="([^"]+)"/);
+    assert.ok(m, `Unnamed Button inside ConsoleWindow.xaml TrailingActions: ${tag.full}`);
+    return m[1];
+  });
+  assert.deepEqual(actualXamlTrailing, expectedXamlTrailing, 'ConsoleWindow.xaml TrailingActions button sequence mismatch');
 
   const xamlCapsuleBlock = extractBalancedElementBlock(xaml, 'Border', /\bx:Name="Capsule"/);
   assert.ok(xamlCapsuleBlock, 'ConsoleWindow.xaml missing <Border x:Name="Capsule">');
@@ -1375,7 +1394,7 @@ test('M4-2: Console toolbar (10 slots / 12 buttons) and fullscreen capsule (5 de
   xamlCapsuleButtons.forEach((tag, idx) => {
     const isVisible = !/\bVisibility="Collapsed"/.test(tag.attrs);
     if (isVisible) xamlCapsuleVisible += 1;
-    const slot = toolbar.fullscreenCapsuleSlots[idx];
+    const slot = toolbar.fullscreenCapsuleSlots.find((s) => s.xamlName === actualXamlCapsule[idx]);
     assert.equal(
       isVisible,
       Boolean(slot.defaultVisible),
@@ -1399,7 +1418,7 @@ test('M4-2: Console toolbar (10 slots / 12 buttons) and fullscreen capsule (5 de
   assert.ok(wowActionsBlock, 'VmConsoleView.astro missing .console-actions-bar');
   assert.equal(
     countDirectChildElements(wowActionsBlock.inner),
-    toolbar.titlebarSlotCount,
+    toolbar.wowTitlebarSlotCount,
     'VmConsoleView.astro .console-actions-bar must contain exactly 10 direct logical slots'
   );
   const actualWowActions = listOpeningTags(wowActionsBlock.inner, 'button').map((tag) => {
@@ -1422,7 +1441,7 @@ test('M4-2: Console toolbar (10 slots / 12 buttons) and fullscreen capsule (5 de
   wowCapsuleButtons.forEach((tag, idx) => {
     const isVisible = !/(?:^|\s)hidden(?:\s*=|\s|\/|$)/.test(tag.attrs);
     if (isVisible) wowCapsuleVisible += 1;
-    const slot = toolbar.fullscreenCapsuleSlots[idx];
+    const slot = wowCapsuleSlots[idx];
     assert.equal(
       isVisible,
       Boolean(slot.defaultVisible),

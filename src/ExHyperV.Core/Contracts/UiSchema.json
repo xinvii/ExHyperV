@@ -340,18 +340,52 @@
     ]
   },
   "consoleToolbar": {
-    "titlebarSlotCount": 10,
-    "titlebarButtonCount": 12,
+    "titlebarSlotCount": 13,
+    "winUiTitlebarButtonCount": 14,
+    "wowTitlebarSlotCount": 10,
+    "wowTitlebarButtonCount": 12,
     "defaultVisibleCount": 5,
     "switcher": {
       "id": "switcher",
       "xamlName": "Switcher",
       "wowId": "consoleSwitcherBtn"
     },
+    "winUiActionsOrder": [
+      "Switcher",
+      "Power",
+      "SessionMode",
+      "Quality",
+      "Resolution",
+      "Zoom",
+      "AspectLockButton",
+      "Audio",
+      "Mic",
+      "Sas",
+      "Screenshot",
+      "Fps"
+    ],
+    "winUiTrailingOrder": ["ThemeToggle", "Fullscreen"],
+    "winUiCapsuleOrder": [
+      "Pin",
+      "CapsuleSwitcher",
+      "CapsulePower",
+      "CapsuleMode",
+      "CapsuleQuality",
+      "CapsuleResolution",
+      "CapsuleZoom",
+      "CapsuleAspect",
+      "CapsuleAudio",
+      "CapsuleMic",
+      "CapsuleSas",
+      "CapsuleScreenshot",
+      "CapsuleTheme",
+      "CapsuleFps",
+      "LeaveFullscreen"
+    ],
     "titlebarSlots": [
       {
         "id": "power",
-        "xamlNames": ["Power", "PowerDrop"],
+        "xamlNames": ["Power"],
         "wowIds": ["consolePowerMainBtn", "consolePowerDropBtn"],
         "split": true,
         "glyphKey": null
@@ -374,6 +408,20 @@
         "id": "sessionMode",
         "xamlNames": ["SessionMode"],
         "wowIds": ["consoleModeBtn"],
+        "split": false,
+        "glyphKey": null
+      },
+      {
+        "id": "quality",
+        "xamlNames": ["Quality"],
+        "wowIds": [],
+        "split": false,
+        "glyphKey": null
+      },
+      {
+        "id": "aspectLock",
+        "xamlNames": ["AspectLockButton"],
+        "wowIds": [],
         "split": false,
         "glyphKey": null
       },
@@ -411,6 +459,13 @@
         "wowIds": ["consoleShotBtn"],
         "split": false,
         "glyphKey": "Screenshot"
+      },
+      {
+        "id": "theme",
+        "xamlNames": ["ThemeToggle"],
+        "wowIds": [],
+        "split": false,
+        "glyphKey": null
       },
       {
         "id": "fullscreen",
@@ -464,6 +519,20 @@
         "defaultVisible": false
       },
       {
+        "id": "quality",
+        "xamlName": "CapsuleQuality",
+        "wowId": null,
+        "glyphKey": null,
+        "defaultVisible": false
+      },
+      {
+        "id": "aspectLock",
+        "xamlName": "CapsuleAspect",
+        "wowId": null,
+        "glyphKey": null,
+        "defaultVisible": false
+      },
+      {
         "id": "audio",
         "xamlName": "CapsuleAudio",
         "wowId": "consoleFsAudioBtn",
@@ -497,6 +566,13 @@
         "wowId": "consoleFsShotBtn",
         "glyphKey": "Screenshot",
         "defaultVisible": true
+      },
+      {
+        "id": "theme",
+        "xamlName": "CapsuleTheme",
+        "wowId": null,
+        "glyphKey": null,
+        "defaultVisible": false
       },
       {
         "id": "leaveFullscreen",

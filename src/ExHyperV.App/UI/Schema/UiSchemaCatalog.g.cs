@@ -67,9 +67,11 @@ internal sealed record UiSchemaBespokeCanvas(
 internal static class UiSchemaCatalog
 {
     internal const int SchemaVersion = 1;
-    internal const string SourceSha256 = "f8ee444982924e6e53ba572b730fe48e31b17885dc241bf4a126d623687df8dc";
-    internal const int ConsoleTitlebarSlotCount = 10;
-    internal const int ConsoleTitlebarButtonCount = 12;
+    internal const string SourceSha256 = "0ca8efe7159a1390c4cc23ff468f4042452739c943fb0838117fdf975851db37";
+    internal const int ConsoleTitlebarSlotCount = 13;
+    internal const int ConsoleWinUiTitlebarButtonCount = 14;
+    internal const int ConsoleWowTitlebarSlotCount = 10;
+    internal const int ConsoleWowTitlebarButtonCount = 12;
     internal const int ConsoleCapsuleDefaultVisibleCount = 5;
 
     internal static readonly UiSchemaNavItem[] ShellNavigation = new UiSchemaNavItem[]
@@ -144,15 +146,18 @@ internal static class UiSchemaCatalog
 
     internal static readonly UiSchemaConsoleSlot[] ConsoleTitlebarSlots = new UiSchemaConsoleSlot[]
     {
-        new("power", new string[] { "Power", "PowerDrop" }, new string[] { "consolePowerMainBtn", "consolePowerDropBtn" }, true, null, true),
+        new("power", new string[] { "Power" }, new string[] { "consolePowerMainBtn", "consolePowerDropBtn" }, true, null, true),
         new("resolution", new string[] { "Resolution" }, new string[] { "consoleResBtn" }, false, "ConsoleResolution", true),
         new("zoom", new string[] { "Zoom" }, new string[] { "consoleScaleBtn" }, false, "ConsoleZoom", true),
         new("sessionMode", new string[] { "SessionMode" }, new string[] { "consoleModeBtn" }, false, null, true),
+        new("quality", new string[] { "Quality" }, System.Array.Empty<string>(), false, null, true),
+        new("aspectLock", new string[] { "AspectLockButton" }, System.Array.Empty<string>(), false, null, true),
         new("audio", new string[] { "Audio" }, new string[] { "consoleAudioBtn" }, false, null, true),
         new("mic", new string[] { "Mic" }, new string[] { "consoleMicBtn" }, false, "MicOff", true),
         new("sas", new string[] { "Sas" }, new string[] { "consoleCadBtn" }, false, "KeyboardSas", true),
         new("fps", new string[] { "Fps" }, new string[] { "consoleFpsBtn" }, false, null, true),
         new("screenshot", new string[] { "Screenshot" }, new string[] { "consoleShotBtn" }, false, "Screenshot", true),
+        new("theme", new string[] { "ThemeToggle" }, System.Array.Empty<string>(), false, null, true),
         new("fullscreen", new string[] { "Fullscreen" }, new string[] { "consoleFullscreenBtn" }, false, "FullscreenEnter", true),
     };
 
@@ -164,11 +169,14 @@ internal static class UiSchemaCatalog
         new("resolution", new string[] { "CapsuleResolution" }, new string[] { "consoleFsResBtn" }, false, "ConsoleResolution", false),
         new("zoom", new string[] { "CapsuleZoom" }, new string[] { "consoleFsZoomBtn" }, false, "ConsoleZoom", false),
         new("sessionMode", new string[] { "CapsuleMode" }, new string[] { "consoleFsModeBtn" }, false, null, false),
+        new("quality", new string[] { "CapsuleQuality" }, System.Array.Empty<string>(), false, null, false),
+        new("aspectLock", new string[] { "CapsuleAspect" }, System.Array.Empty<string>(), false, null, false),
         new("audio", new string[] { "CapsuleAudio" }, new string[] { "consoleFsAudioBtn" }, false, null, false),
         new("mic", new string[] { "CapsuleMic" }, new string[] { "consoleFsMicBtn" }, false, "MicOff", false),
         new("sas", new string[] { "CapsuleSas" }, new string[] { "consoleFsCadBtn" }, false, "KeyboardSas", true),
         new("fps", new string[] { "CapsuleFps" }, new string[] { "consoleFsFpsBtn" }, false, null, false),
         new("screenshot", new string[] { "CapsuleScreenshot" }, new string[] { "consoleFsShotBtn" }, false, "Screenshot", true),
+        new("theme", new string[] { "CapsuleTheme" }, System.Array.Empty<string>(), false, null, false),
         new("leaveFullscreen", new string[] { "LeaveFullscreen" }, new string[] { "consoleFsExitBtn" }, false, "FullscreenExit", true),
     };
 

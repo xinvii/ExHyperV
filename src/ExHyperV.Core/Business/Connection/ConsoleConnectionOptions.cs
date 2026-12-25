@@ -78,7 +78,7 @@ public sealed record ConsoleConnectionOptions
     /// <summary>增强会话的宿主端画质与帧率偏好。</summary>
     /// <fielddoc>
     /// <meaning>仅对增强会话生效，控制宿主端协商的图形编码模式。</meaning>
-    /// <values kind="options">FrameRate（默认，帧率优先）、Balanced（平衡）、Quality（画质优先）。</values>
+    /// <values kind="options">FrameRate（帧率优先）、Balanced（默认，平衡）、Quality（画质优先）。</values>
     /// </fielddoc>
     public ConsoleEnhancedQuality EnhancedQuality { get; init; } = ConsoleEnhancedQuality.Balanced;
 

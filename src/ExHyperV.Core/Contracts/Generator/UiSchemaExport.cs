@@ -66,7 +66,9 @@ internal static partial class ApiDocument
         ParsedNavItem[] HostSubNav,
         ParsedNavItem[] SettingsSubNav,
         int TitlebarSlotCount,
-        int TitlebarButtonCount,
+        int WinUiTitlebarButtonCount,
+        int WowTitlebarSlotCount,
+        int WowTitlebarButtonCount,
         int DefaultVisibleCount,
         ParsedConsoleSlot Switcher,
         ParsedConsoleSlot[] TitlebarSlots,
@@ -238,7 +240,9 @@ internal static partial class ApiDocument
         }
 
         int titlebarSlotCount = 0;
-        int titlebarButtonCount = 0;
+        int wowTitlebarSlotCount = 0;
+        int wowTitlebarButtonCount = 0;
+        int winUiTitlebarButtonCount = 0;
         int defaultVisibleCount = 0;
         ParsedConsoleSlot switcher = new("switcher", ["Switcher"], ["consoleSwitcherBtn"], false, null, true);
         ParsedConsoleSlot[] titlebarSlots = [];
@@ -252,7 +256,12 @@ internal static partial class ApiDocument
         else
         {
             titlebarSlotCount = ReadRequiredInt(tbEl, "titlebarSlotCount", "consoleToolbar", errors);
-            titlebarButtonCount = ReadRequiredInt(tbEl, "titlebarButtonCount", "consoleToolbar", errors);
+            winUiTitlebarButtonCount = ReadRequiredInt(tbEl, "winUiTitlebarButtonCount", "consoleToolbar", errors);
+            wowTitlebarSlotCount = ReadRequiredInt(tbEl, "wowTitlebarSlotCount", "consoleToolbar", errors);
+            wowTitlebarButtonCount = ReadRequiredInt(tbEl, "wowTitlebarButtonCount", "consoleToolbar", errors);
+            string[] winUiActionsOrder = ReadStringArray(tbEl, "winUiActionsOrder", "consoleToolbar", errors, requireNonEmpty: true);
+            string[] winUiTrailingOrder = ReadStringArray(tbEl, "winUiTrailingOrder", "consoleToolbar", errors, requireNonEmpty: true);
+            string[] winUiCapsuleOrder = ReadStringArray(tbEl, "winUiCapsuleOrder", "consoleToolbar", errors, requireNonEmpty: true);
             defaultVisibleCount = ReadRequiredInt(tbEl, "defaultVisibleCount", "consoleToolbar", errors);
 
             var tbIds = new HashSet<string>(StringComparer.Ordinal);
@@ -288,13 +297,14 @@ internal static partial class ApiDocument
                     string id = ReadRequiredString(slot, "id", slotPath, errors);
                     if (id.Length > 0 && !tbIds.Add(id))
                         errors.Add($"{slotPath} 存在重复槽位 id：{id}");
-                    string[] xamlNames = ReadStringArray(slot, "xamlNames", slotPath, errors, requireNonEmpty: true);
-                    string[] wowIds = ReadStringArray(slot, "wowIds", slotPath, errors, requireNonEmpty: true);
-                    if (xamlNames.Length != wowIds.Length)
-                        errors.Add($"{slotPath} xamlNames 与 wowIds 数量不一致。");
+                    string[] xamlNames = ReadStringArray(slot, "xamlNames", slotPath, errors, requireNonEmpty: false);
+                    string[] wowIds = ReadStringArray(slot, "wowIds", slotPath, errors, requireNonEmpty: false);
                     bool split = ReadOptionalBool(slot, "split", slotPath, errors, defaultValue: false);
-                    if (split && xamlNames.Length != 2)
-                        errors.Add($"{slotPath} split 槽位必须包含 2 个按钮。");
+                    // split 只描述网页端的主按钮与下拉按钮，WinUI 端是一个按钮。单端独有的槽位把另一端写成空数组。
+                    if (split && (xamlNames.Length != 1 || wowIds.Length != 2))
+                        errors.Add($"{slotPath} split 槽位必须包含 1 个 XAML 按钮和 2 个 WoW 按钮。");
+                    if (!split && (xamlNames.Length > 1 || wowIds.Length > 1 || xamlNames.Length + wowIds.Length == 0))
+                        errors.Add($"{slotPath} 普通槽位每端最多 1 个按钮，且至少一端存在。");
                     foreach (string x in xamlNames)
                         if (!tbXamlNames.Add(x)) errors.Add($"{slotPath} 存在重复 xamlName：{x}");
                     foreach (string w in wowIds)
@@ -306,12 +316,18 @@ internal static partial class ApiDocument
                 titlebarSlots = list.ToArray();
             }
 
-            if (titlebarSlotCount != 10 || titlebarSlots.Length != 10)
-                errors.Add($"consoleToolbar.titlebarSlots 必须为 10 项（声明={titlebarSlotCount}，实际={titlebarSlots.Length}）。");
+            if (titlebarSlotCount != 13 || titlebarSlots.Length != 13)
+                errors.Add($"consoleToolbar.titlebarSlots 必须为 13 项（声明={titlebarSlotCount}，实际={titlebarSlots.Length}）。");
+            int wowTbSlots = titlebarSlots.Count(s => s.WowIds.Length > 0);
+            if (wowTitlebarSlotCount != 10 || wowTbSlots != 10)
+                errors.Add($"consoleToolbar 网页端标题栏槽位必须为 10 项（声明={wowTitlebarSlotCount}，实际={wowTbSlots}）。");
             int totalTbButtons = 1 + titlebarSlots.Sum(s => s.XamlNames.Length);
             int totalWowTbButtons = 1 + titlebarSlots.Sum(s => s.WowIds.Length);
-            if (titlebarButtonCount != 12 || totalTbButtons != 12 || totalWowTbButtons != 12)
-                errors.Add($"consoleToolbar 标题栏按钮总数必须为 12（声明={titlebarButtonCount}，XAML={totalTbButtons}，WoW={totalWowTbButtons}）。");
+            if (winUiTitlebarButtonCount != 14 || totalTbButtons != 14)
+                errors.Add($"consoleToolbar WinUI 标题栏按钮总数必须为 14（声明={winUiTitlebarButtonCount}，实际={totalTbButtons}）。");
+            if (wowTitlebarButtonCount != 12 || totalWowTbButtons != 12)
+                errors.Add($"consoleToolbar 网页端标题栏按钮总数必须为 12（声明={wowTitlebarButtonCount}，实际={totalWowTbButtons}）。");
+            CheckConsoleOrder([.. winUiActionsOrder, .. winUiTrailingOrder], tbXamlNames, "consoleToolbar.winUiActionsOrder 与 winUiTrailingOrder", errors);
 
             var capIds = new HashSet<string>(StringComparer.Ordinal);
             var capXamlNames = new HashSet<string>(StringComparer.Ordinal);
@@ -331,7 +347,9 @@ internal static partial class ApiDocument
                     if (id.Length > 0 && !capIds.Add(id))
                         errors.Add($"{slotPath} 存在重复胶囊槽位 id：{id}");
                     string xamlName = ReadRequiredString(slot, "xamlName", slotPath, errors);
-                    string wowId = ReadRequiredString(slot, "wowId", slotPath, errors);
+                    string wowId = slot.TryGetProperty("wowId", out var wowEl) && wowEl.ValueKind == JsonValueKind.Null
+                        ? string.Empty
+                        : ReadRequiredString(slot, "wowId", slotPath, errors);
                     if (xamlName.Length > 0 && !capXamlNames.Add(xamlName))
                         errors.Add($"{slotPath} 存在重复 xamlName：{xamlName}");
                     if (wowId.Length > 0 && !capWowIds.Add(wowId))
@@ -339,16 +357,19 @@ internal static partial class ApiDocument
                     string? glyphKey = ReadOptionalString(slot, "glyphKey", slotPath, errors);
                     CheckGlyph(glyphKey, $"{slotPath}.glyphKey");
                     bool defaultVisible = ReadRequiredBool(slot, "defaultVisible", slotPath, errors);
-                    list.Add(new(id, [xamlName], [wowId], false, glyphKey, defaultVisible));
+                    list.Add(new(id, [xamlName], wowId.Length > 0 ? [wowId] : [], false, glyphKey, defaultVisible));
                 }
                 capsuleSlots = list.ToArray();
             }
 
             int actualDefaultVisible = capsuleSlots.Count(s => s.DefaultVisible);
-            if (capsuleSlots.Length != 12)
-                errors.Add($"consoleToolbar.fullscreenCapsuleSlots 必须为 12 项，实际为 {capsuleSlots.Length}。");
-            if (defaultVisibleCount != 5 || actualDefaultVisible != 5)
-                errors.Add($"consoleToolbar 全屏胶囊默认可见槽位必须为 5 项（声明={defaultVisibleCount}，实际={actualDefaultVisible}）。");
+            int wowCapsuleSlots = capsuleSlots.Count(s => s.WowIds.Length > 0);
+            int wowDefaultVisible = capsuleSlots.Count(s => s.DefaultVisible && s.WowIds.Length > 0);
+            if (capsuleSlots.Length != 15 || wowCapsuleSlots != 12)
+                errors.Add($"consoleToolbar.fullscreenCapsuleSlots 必须为 15 项且网页端 12 项，实际为 {capsuleSlots.Length} 项，网页端 {wowCapsuleSlots} 项。");
+            if (defaultVisibleCount != 5 || actualDefaultVisible != 5 || wowDefaultVisible != 5)
+                errors.Add($"consoleToolbar 全屏胶囊两端默认可见槽位必须为 5 项（声明={defaultVisibleCount}，WinUI={actualDefaultVisible}，网页端={wowDefaultVisible}）。");
+            CheckConsoleOrder(winUiCapsuleOrder, capXamlNames, "consoleToolbar.winUiCapsuleOrder", errors);
 
             forbiddenLegacyIds = ReadStringArray(tbEl, "forbiddenLegacyIds", "consoleToolbar", errors, requireNonEmpty: true);
             var seenForbidden = new HashSet<string>(StringComparer.Ordinal);
@@ -525,7 +546,9 @@ internal static partial class ApiDocument
             HostSubNav: hostSubNav,
             SettingsSubNav: settingsSubNav,
             TitlebarSlotCount: titlebarSlotCount,
-            TitlebarButtonCount: titlebarButtonCount,
+            WinUiTitlebarButtonCount: winUiTitlebarButtonCount,
+            WowTitlebarSlotCount: wowTitlebarSlotCount,
+            WowTitlebarButtonCount: wowTitlebarButtonCount,
             DefaultVisibleCount: defaultVisibleCount,
             Switcher: switcher,
             TitlebarSlots: titlebarSlots,
@@ -649,6 +672,13 @@ internal static partial class ApiDocument
             }
         }
         return set;
+    }
+
+    /// <summary>WinUI 顺序必须与槽位里登记的 XAML 按钮一一对应，不多、不少、不重复。</summary>
+    private static void CheckConsoleOrder(string[] order, HashSet<string> declared, string path, List<string> errors)
+    {
+        if (order.Length != declared.Count || !declared.SetEquals(order))
+            errors.Add($"{path} 必须与槽位的 XAML 按钮一一对应（顺序=[{string.Join(", ", order)}]，槽位=[{string.Join(", ", declared)}]）。");
     }
 
     private static string ReadRequiredString(JsonElement obj, string propName, string path, List<string> errors)
@@ -844,7 +874,9 @@ internal static partial class ApiDocument
         sb.Append($"    internal const int SchemaVersion = {schema.SchemaVersion};\n");
         sb.Append($"    internal const string SourceSha256 = {CsLiteral(schema.SourceSha256)};\n");
         sb.Append($"    internal const int ConsoleTitlebarSlotCount = {schema.TitlebarSlotCount};\n");
-        sb.Append($"    internal const int ConsoleTitlebarButtonCount = {schema.TitlebarButtonCount};\n");
+        sb.Append($"    internal const int ConsoleWinUiTitlebarButtonCount = {schema.WinUiTitlebarButtonCount};\n");
+        sb.Append($"    internal const int ConsoleWowTitlebarSlotCount = {schema.WowTitlebarSlotCount};\n");
+        sb.Append($"    internal const int ConsoleWowTitlebarButtonCount = {schema.WowTitlebarButtonCount};\n");
         sb.Append($"    internal const int ConsoleCapsuleDefaultVisibleCount = {schema.DefaultVisibleCount};\n\n");
 
         void EmitNav(string fieldName, ParsedNavItem[] items)

@@ -1015,27 +1015,40 @@ public sealed class ArchitectureContractGateTests
 
         using var schemaDoc = JsonDocument.Parse(File.ReadAllText(schemaPath, Encoding.UTF8));
         var toolbar = schemaDoc.RootElement.GetProperty("consoleToolbar");
-        Assert.AreEqual(10, toolbar.GetProperty("titlebarSlotCount").GetInt32());
-        Assert.AreEqual(12, toolbar.GetProperty("titlebarButtonCount").GetInt32());
+        Assert.AreEqual(13, toolbar.GetProperty("titlebarSlotCount").GetInt32());
+        Assert.AreEqual(14, toolbar.GetProperty("winUiTitlebarButtonCount").GetInt32());
+        Assert.AreEqual(10, toolbar.GetProperty("wowTitlebarSlotCount").GetInt32());
+        Assert.AreEqual(12, toolbar.GetProperty("wowTitlebarButtonCount").GetInt32());
         Assert.AreEqual(5, toolbar.GetProperty("defaultVisibleCount").GetInt32());
 
         string expectedXamlSwitcher = toolbar.GetProperty("switcher").GetProperty("xamlName").GetString()!;
         string expectedWowSwitcher = toolbar.GetProperty("switcher").GetProperty("wowId").GetString()!;
 
         var slots = toolbar.GetProperty("titlebarSlots").EnumerateArray().ToList();
-        Assert.AreEqual(10, slots.Count, "Expected exactly 10 console titlebar action slots.");
+        Assert.AreEqual(13, slots.Count, "Expected exactly 13 console titlebar action slots.");
+        Assert.AreEqual(10, slots.Count(s => s.GetProperty("wowIds").GetArrayLength() > 0), "Expected exactly 10 WoW console titlebar action slots.");
 
-        var expectedXamlActionBtns = slots.SelectMany(s => s.GetProperty("xamlNames").EnumerateArray().Select(e => e.GetString()!)).ToList();
+        // The WinUI toolbar order differs from the web one, so it is declared on its own.
+        var expectedXamlActionBtns = ReadStrings(toolbar, "winUiActionsOrder");
+        var expectedXamlTrailingBtns = ReadStrings(toolbar, "winUiTrailingOrder");
+        var slotXamlBtns = slots.SelectMany(s => s.GetProperty("xamlNames").EnumerateArray().Select(e => e.GetString()!)).Prepend(expectedXamlSwitcher).ToList();
+        CollectionAssert.AreEquivalent(slotXamlBtns, expectedXamlActionBtns.Concat(expectedXamlTrailingBtns).ToList(), "WinUI titlebar order must list every slot button exactly once.");
         var expectedWowActionBtns = slots.SelectMany(s => s.GetProperty("wowIds").EnumerateArray().Select(e => e.GetString()!)).ToList();
-        Assert.AreEqual(12, expectedXamlActionBtns.Count + 1, "Expected 12 total WinUI console titlebar button IDs including Switcher.");
+        Assert.AreEqual(14, slotXamlBtns.Count, "Expected 14 total WinUI console titlebar button IDs including Switcher.");
         Assert.AreEqual(12, expectedWowActionBtns.Count + 1, "Expected 12 total WoW console titlebar button IDs including consoleSwitcherBtn.");
 
         var capsuleSlots = toolbar.GetProperty("fullscreenCapsuleSlots").EnumerateArray().ToList();
-        var expectedXamlCapsule = capsuleSlots.Select(s => s.GetProperty("xamlName").GetString()!).ToList();
-        var expectedWowCapsule = capsuleSlots.Select(s => s.GetProperty("wowId").GetString()!).ToList();
-        var expectedXamlCapsuleVisible = capsuleSlots.Where(s => s.GetProperty("defaultVisible").GetBoolean()).Select(s => s.GetProperty("xamlName").GetString()!).ToList();
-        var expectedWowCapsuleVisible = capsuleSlots.Where(s => s.GetProperty("defaultVisible").GetBoolean()).Select(s => s.GetProperty("wowId").GetString()!).ToList();
+        Assert.AreEqual(15, capsuleSlots.Count, "Expected exactly 15 fullscreen capsule slots.");
+        var wowCapsuleSlots = capsuleSlots.Where(s => s.GetProperty("wowId").ValueKind != JsonValueKind.Null).ToList();
+        Assert.AreEqual(12, wowCapsuleSlots.Count, "Expected exactly 12 WoW fullscreen capsule slots.");
+        var expectedXamlCapsule = ReadStrings(toolbar, "winUiCapsuleOrder");
+        CollectionAssert.AreEquivalent(capsuleSlots.Select(s => s.GetProperty("xamlName").GetString()!).ToList(), expectedXamlCapsule, "WinUI capsule order must list every slot button exactly once.");
+        var expectedWowCapsule = wowCapsuleSlots.Select(s => s.GetProperty("wowId").GetString()!).ToList();
+        var xamlCapsuleVisibleSet = capsuleSlots.Where(s => s.GetProperty("defaultVisible").GetBoolean()).Select(s => s.GetProperty("xamlName").GetString()!).ToHashSet(StringComparer.Ordinal);
+        var expectedXamlCapsuleVisible = expectedXamlCapsule.Where(xamlCapsuleVisibleSet.Contains).ToList();
+        var expectedWowCapsuleVisible = wowCapsuleSlots.Where(s => s.GetProperty("defaultVisible").GetBoolean()).Select(s => s.GetProperty("wowId").GetString()!).ToList();
         Assert.AreEqual(5, expectedXamlCapsuleVisible.Count, "Expected exactly 5 default-visible fullscreen capsule slots.");
+        Assert.AreEqual(5, expectedWowCapsuleVisible.Count, "Expected exactly 5 default-visible WoW fullscreen capsule slots.");
 
         // Parse ConsoleWindow.xaml
         XNamespace xamlNs = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
@@ -1049,6 +1062,12 @@ public sealed class ArchitectureContractGateTests
             .Select(b => b.Attribute(xNs + "Name")?.Value ?? string.Empty)
             .ToList();
         CollectionAssert.AreEqual(expectedXamlActionBtns, actualXamlActionBtns, "ConsoleWindow.xaml Actions button order drifted from UiSchema.json.");
+
+        var trailingPanel = xamlDoc.Descendants().First(el => el.Attribute(xNs + "Name")?.Value == "TrailingActions");
+        var actualXamlTrailingBtns = trailingPanel.Descendants(xamlNs + "Button")
+            .Select(b => b.Attribute(xNs + "Name")?.Value ?? string.Empty)
+            .ToList();
+        CollectionAssert.AreEqual(expectedXamlTrailingBtns, actualXamlTrailingBtns, "ConsoleWindow.xaml TrailingActions button order drifted from UiSchema.json.");
 
         var capsuleBorder = xamlDoc.Descendants().First(el => el.Attribute(xNs + "Name")?.Value == "Capsule");
         var capsuleButtons = capsuleBorder.Descendants(xamlNs + "Button").ToList();
@@ -1117,6 +1136,9 @@ public sealed class ArchitectureContractGateTests
             }
         }
         Assert.AreEqual(0, legacyHits.Count, $"Forbidden legacy console IDs found:\n{string.Join("\n", legacyHits)}");
+
+        static List<string> ReadStrings(JsonElement parent, string name) =>
+            parent.GetProperty(name).EnumerateArray().Select(e => e.GetString()!).ToList();
     }
 
     [TestMethod]
