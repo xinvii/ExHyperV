@@ -1773,6 +1773,11 @@ public sealed class DesktopConsoleTests
         CollectionAssert.AreEqual(handDrawn[24], merged[24]);
         CollectionAssert.AreNotEqual(handDrawn[24], merged[28]);
 
+        // In-app icons: an imported layer is used as is, other sizes are scaled from the source, never up.
+        CollectionAssert.AreEqual(Solid(24, 200), IconImaging.RenderAtSize(Solid(48, 10), 48, handDrawn, 24));
+        CollectionAssert.AreEqual(Solid(36, 10), IconImaging.RenderAtSize(Solid(48, 10), 48, handDrawn, 36));
+        Assert.IsNull(IconImaging.RenderAtSize(Solid(48, 10), 48, handDrawn, 96));
+
         // A size outside the standard list is kept as the largest layer.
         CollectionAssert.AreEqual(new[] { 16, 20, 24, 28, 30, 32, 36, 40, 42, 48, 50 },
             IconImaging.ReadIcoLayers(IconImaging.BuildIco(Solid(50, 10), 50)).Keys.Order().ToArray());

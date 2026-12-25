@@ -129,14 +129,15 @@ internal sealed class OsPickerFlyout
                 Spacing = 6,
                 HorizontalAlignment = HorizontalAlignment.Center
             };
-            content.Children.Add(new Image
+            var icon = new Image
             {
-                Source = OsIconSource.Get(osName),
                 Width = 24,
                 Height = 24,
                 Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Center
-            });
+            };
+            OsIconSource.Show(icon, osName);
+            content.Children.Add(icon);
             content.Children.Add(new TextBlock
             {
                 Text = label,

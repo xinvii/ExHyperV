@@ -117,6 +117,13 @@ internal static class IconImaging
         return layers;
     }
 
+    /// <summary>取图标在指定边长下的像素：图层中有该尺寸时直接使用，否则由源图缩小；源图不够大时返回 null。</summary>
+    internal static byte[]? RenderAtSize(byte[] rgba, int sourceSize, IReadOnlyDictionary<int, byte[]>? layers, int size)
+    {
+        if (layers != null && layers.TryGetValue(size, out byte[]? layer) && DecodeLayer(layer, size) is { } pixels) return pixels;
+        return size <= sourceSize ? Downscale(rgba, sourceSize, sourceSize, size, size) : null;
+    }
+
     internal static byte[] EncodePng(byte[] rgba, int width, int height)
     {
         using var output = new MemoryStream(width * height);
@@ -249,6 +256,23 @@ internal static class IconImaging
             }
         }
         return dib;
+    }
+
+    // layer 来自 ReadIcoLayers，DIB 的格式和长度已经检查过。
+    private static byte[]? DecodeLayer(byte[] layer, int size)
+    {
+        if (TryReadPngHeader(layer, out _, out _)) return TryDecodePng(layer, out byte[] decoded, out _, out _) ? decoded : null;
+        var rgba = new byte[size * size * 4];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int source = 40 + ((size - 1 - y) * size + x) * 4, target = (y * size + x) * 4;
+                rgba[target] = layer[source + 2];
+                rgba[target + 1] = layer[source + 1];
+                rgba[target + 2] = layer[source];
+                rgba[target + 3] = layer[source + 3];
+            }
+        return rgba;
     }
 
     private static int ReadLayerSize(byte[] data)

@@ -155,7 +155,8 @@ public sealed partial class ConsoleWindow
         bool connecting = view is View.Connecting or View.WaitingForFrame;
         Title = L10n.Format("Console_Title", vm.Name);
         SwitchName.Text = CapsuleName.Text = vm.Name;
-        SwitchIcon.Source = StateIcon.Source = OsIconSource.Get(vm.OsIconName);
+        OsIconSource.Show(SwitchIcon, vm.OsIconName);
+        OsIconSource.Show(StateIcon, vm.OsIconName);
         Tip(Switcher, vm.Name);
         Tip(CapsuleSwitcher, vm.Name);
         // \u8FD0\u884C\u4E2D\u7535\u6E90\u6309\u94AE\u53EA\u5F39\u51FA\u7535\u6E90\u83DC\u5355\uFF0C\u4E0D\u76F4\u63A5\u6267\u884C\u5173\u673A / \u4FDD\u5B58\uFF0C\u907F\u514D\u8BEF\u89E6\uFF1B\u672A\u8FD0\u884C\u65F6\u4ECD\u4E3A\u4E00\u952E\u542F\u52A8\u3002
@@ -1715,7 +1716,9 @@ public sealed partial class ConsoleWindow
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16 + statusColumn) });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8 + 24) });
-            content.Children.Add(new Image { Width = 16, Height = 16, Source = OsIconSource.Get(target.OsIconName), VerticalAlignment = VerticalAlignment.Center });
+            var icon = new Image { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+            OsIconSource.Show(icon, target.OsIconName);
+            content.Children.Add(icon);
             var name = new TextBlock { Text = target.Name, FontSize = MenuFontSize, Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(name, 1);

@@ -428,7 +428,11 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
         lastMemoryKvState = null;
         ClearPreviewSignal();
         if (vm.OsIconName is { } knownOs) ApplyOperatingSystem(knownOs);
-        else OsImage.Source = null;
+        else
+        {
+            OsIconSource.Clear(OsImage);
+            OsIconSource.Clear(OsBadgeIcon);
+        }
         ShowVmArtwork(vm.IsRunning);
         transientServiceBanner = false;
         HideSuccessToast();
@@ -1056,9 +1060,9 @@ public sealed partial class VmDashboardView : UserControl, IDashboardFeedbackHos
     private void ApplyOperatingSystem(string? osType)
     {
         var name = OsIconSource.GetResourceName(osType);
-        var image = OsIconSource.Get(name);
         OsText.Text = OsIconSource.GetDisplayName(name);
-        OsImage.Source = image;
+        OsIconSource.Show(OsImage, name);
+        OsIconSource.Show(OsBadgeIcon, name);
         if (current != null)
         {
             current.OsIconName = name;
