@@ -965,7 +965,9 @@ If no such option exists in BIOS, this device does not support passthrough.</val
     <value>Custom…</value>
   </data>
   <data name="Dash_CustomOsIconAddTooltip" xml:space="preserve">
-    <value>Import a local image as this VM's icon (PNG, JPG, BMP, GIF, ICO, SVG). Applies to this PC only and does not change the OS type.</value>
+    <value>Import a local image as this VM's icon. Applies to this PC only and does not change the OS type.
+Recommended: SVG, an ICO with multiple sizes, or a square transparent PNG of 256×256 or larger.
+JPG, BMP and GIF are also supported.</value>
   </data>
   <data name="Dash_CustomOsIconDelete" xml:space="preserve">
     <value>Delete from icon library</value>
@@ -981,6 +983,9 @@ If no such option exists in BIOS, this device does not support passthrough.</val
   </data>
   <data name="Dash_CustomOsIconTooLarge" xml:space="preserve">
     <value>The image file is too large (limit {0}).</value>
+  </data>
+  <data name="Dash_CustomOsIconSmallImage" xml:space="preserve">
+    <value>Imported, but the image is only {0}×{1} and may look blurry when enlarged. Use an image of 256×256 or larger, or an SVG.</value>
   </data>
   <data name="Dash_CustomOsIconImportFailed" xml:space="preserve">
     <value>Failed to import the custom icon: {0}</value>

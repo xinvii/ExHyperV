@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -45,27 +44,13 @@ internal static unsafe class ConsoleAppShortcutService
     private const ushort VtEmpty = 0;
     private const ushort VtLpwstr = 31;
     private const uint ClsCtxInprocServer = 1;
-    private const int OsIconRasterSize = 256;
-    private const string ConsoleOsIconStyleTag = "console-monitor-badge-v1";
-    private const string ConsoleMonitorBadgeSvg = """
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-          <defs>
-            <linearGradient id="exhyperv_badge_bg" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#253042"/>
-              <stop offset="100%" stop-color="#111722"/>
-            </linearGradient>
-          </defs>
-          <circle cx="190" cy="190" r="62" fill="#090D14" fill-opacity="0.65"/>
-          <circle cx="190" cy="190" r="57" fill="url(#exhyperv_badge_bg)" stroke="#E2E8F0" stroke-opacity="0.85" stroke-width="5"/>
-          <rect x="157" y="164" width="66" height="42" rx="7" fill="none" stroke="#FFFFFF" stroke-width="8"/>
-          <line x1="190" y1="208" x2="190" y2="219" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
-          <line x1="173" y1="221" x2="207" y2="221" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
-        </svg>
-        """;
+    // SVG is rendered once at this size and every ICO layer is area-averaged down from it.
+    private const int OsIconRasterSize = 1024;
+    // Appended after the ICO images (ignored by icon loaders) to tell current cache files from older styles.
+    private const string OsIconStyleTag = "multi-size-v2";
 
     private static readonly object SvgRasterLock = new();
-    private static readonly byte[] ConsoleOsIconStyleMarker = Encoding.ASCII.GetBytes("ExHyperVStyle\0" + ConsoleOsIconStyleTag);
-    private static readonly uint[] Crc32Table = BuildCrc32Table();
+    private static readonly byte[] OsIconStyleMarker = Encoding.ASCII.GetBytes("ExHyperVStyle\0" + OsIconStyleTag);
     private static readonly Regex SvgOpenTagRegex = new(@"<svg\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
     private static readonly Regex SvgWidthAttrRegex = new(@"\bwidth\s*=\s*""([^""]*)""", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex SvgHeightAttrRegex = new(@"\bheight\s*=\s*""([^""]*)""", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -202,7 +187,7 @@ internal static unsafe class ConsoleAppShortcutService
         string baseDir = string.IsNullOrWhiteSpace(assetsRootDirectory) ? AppContext.BaseDirectory : assetsRootDirectory;
         string normalized;
         string svgPath;
-        // Custom icon ("custom:file"): an imported 256px PNG or an SVG under %LOCALAPPDATA%\ExHyperV\CustomIcons.
+        // Custom icon ("custom:file"): an imported PNG or SVG under %LOCALAPPDATA%\ExHyperV\CustomIcons.
         if (CustomOsIcons.GetPath(osIconName) is { } customPath && File.Exists(customPath))
         {
             normalized = "Custom_" + Path.GetFileNameWithoutExtension(customPath);
@@ -230,17 +215,13 @@ internal static unsafe class ConsoleAppShortcutService
             if (TryFindCurrentCachedOsIcon(iconDir, normalized, svgInfo.LastWriteTimeUtc, out string existingPath))
                 return existingPath;
 
-            byte[] pngBytes = [];
-            bool rendered = svgPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
-                ? (pngBytes = File.ReadAllBytes(svgPath)).Length > 0
-                : TryRasterizeConsoleOsIconToPng(svgPath, OsIconRasterSize, out pngBytes);
-            if (rendered && TryBuildIcoFromPng(pngBytes, out byte[] icoBytes))
+            if (TryBuildOsIconIco(svgPath, out byte[] icoBytes))
             {
                 Directory.CreateDirectory(iconDir);
                 string contentHash = ComputeShortContentHash(icoBytes);
                 string versionedPath = Path.Combine(iconDir, $"{normalized}.{contentHash}.ico");
                 WriteFileAtomicIfChanged(versionedPath, icoBytes);
-                CleanupStaleVersionedIcons(iconDir, normalized + ".*.ico", versionedPath);
+                RefreshStaleVersionedIcons(iconDir, normalized + ".*.ico", versionedPath, icoBytes);
                 if (File.Exists(legacyCachePath))
                 {
                     try { WriteFileAtomicIfChanged(legacyCachePath, icoBytes); } catch { }
@@ -271,6 +252,33 @@ internal static unsafe class ConsoleAppShortcutService
         string appIcon = Path.Combine(baseDir, "Assets", "AppIcon.ico");
         if (File.Exists(appIcon)) return appIcon;
         return IsValidPortableLauncherPath(portableLauncherPath) ? portableLauncherPath! : (processPath ?? "");
+    }
+
+    /// <summary>
+    /// Builds the multi-size taskbar / shortcut icon from a built-in or imported SVG, or from an imported PNG.
+    /// Layers of an imported ICO (kept next to its PNG) are used as they are; only missing sizes are generated.
+    /// </summary>
+    private static bool TryBuildOsIconIco(string imagePath, out byte[] ico)
+    {
+        ico = [];
+        if (imagePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+        {
+            byte[] png = File.ReadAllBytes(imagePath);
+            if (IconImaging.TryDecodePng(png, out byte[] pixels, out int width, out int height) && width == height)
+            {
+                string layersPath = CustomOsIcons.GetIcoLayersPath(imagePath);
+                var layers = File.Exists(layersPath) ? IconImaging.ReadIcoLayers(File.ReadAllBytes(layersPath)) : null;
+                ico = IconImaging.BuildIco(pixels, width, layers);
+            }
+            else if (!TryBuildIcoFromPng(png, out ico)) return false;
+        }
+        else
+        {
+            if (!TryRasterizeSvgToRgba(imagePath, OsIconRasterSize, out byte[] pixels)) return false;
+            ico = IconImaging.BuildIco(pixels, OsIconRasterSize);
+        }
+        ico = [.. ico, .. OsIconStyleMarker];
+        return true;
     }
 
     internal static bool TryBuildIcoFromPng(byte[] png, out byte[] ico)
@@ -552,14 +560,15 @@ internal static unsafe class ConsoleAppShortcutService
         }
     }
 
-    private static void CleanupStaleVersionedIcons(string dir, string searchPattern, string keepPath)
+    // Shortcuts keep the .ico path they were created with, so older files get the new image instead of being deleted.
+    private static void RefreshStaleVersionedIcons(string dir, string searchPattern, string currentPath, byte[] icoBytes)
     {
         try
         {
             foreach (string candidate in Directory.GetFiles(dir, searchPattern))
             {
-                if (string.Equals(candidate, keepPath, StringComparison.OrdinalIgnoreCase)) continue;
-                try { File.Delete(candidate); } catch { }
+                if (string.Equals(candidate, currentPath, StringComparison.OrdinalIgnoreCase)) continue;
+                try { WriteFileAtomicIfChanged(candidate, icoBytes); } catch { }
             }
         }
         catch { }
@@ -576,7 +585,7 @@ internal static unsafe class ConsoleAppShortcutService
                 var info = new FileInfo(candidate);
                 if (info.Length > 22 &&
                     info.LastWriteTimeUtc >= svgLastWriteUtc &&
-                    HasCurrentConsoleIconStyle(candidate))
+                    IsCurrentVersionedIcon(candidate))
                 {
                     path = candidate;
                     return true;
@@ -614,12 +623,14 @@ internal static unsafe class ConsoleAppShortcutService
         }
     }
 
-    private static bool HasCurrentConsoleIconStyle(string icoPath)
+    // The name must match the content: refreshed older files hold the same image, but Explorer may still cache their old one.
+    private static bool IsCurrentVersionedIcon(string icoPath)
     {
         try
         {
             byte[] bytes = File.ReadAllBytes(icoPath);
-            return bytes.AsSpan().IndexOf(ConsoleOsIconStyleMarker) >= 0;
+            return bytes.AsSpan().EndsWith(OsIconStyleMarker) &&
+                icoPath.EndsWith("." + ComputeShortContentHash(bytes) + ".ico", StringComparison.OrdinalIgnoreCase);
         }
         catch
         {
@@ -627,30 +638,23 @@ internal static unsafe class ConsoleAppShortcutService
         }
     }
 
-    internal static bool TryRasterizeSvgToPng(string svgPath, int size, out byte[] png) =>
-        TryRasterizeSvgCore(svgPath, size, includeConsoleMonitorBadge: false, out png);
-
-    internal static bool TryRasterizeConsoleOsIconToPng(string svgPath, int size, out byte[] png) =>
-        TryRasterizeSvgCore(svgPath, size, includeConsoleMonitorBadge: true, out png);
-
-    private static bool TryRasterizeSvgCore(string svgPath, int size, bool includeConsoleMonitorBadge, out byte[] png)
+    internal static bool TryRasterizeSvgToPng(string svgPath, int size, out byte[] png)
     {
         png = [];
-        if (size is <= 0 or > 256 || !File.Exists(svgPath)) return false;
+        if (!TryRasterizeSvgToRgba(svgPath, size, out byte[] rgba)) return false;
+        png = IconImaging.EncodePng(rgba, size, size);
+        return true;
+    }
+
+    private static bool TryRasterizeSvgToRgba(string svgPath, int size, out byte[] rgba)
+    {
+        rgba = [];
+        if (size is <= 0 or > OsIconRasterSize || !File.Exists(svgPath)) return false;
 
         string svgText = File.ReadAllText(svgPath, Encoding.UTF8);
-        int mainSize = includeConsoleMonitorBadge ? Math.Max(1, (int)Math.Round(size * 202.0 / 256.0)) : size;
-        float mainOffset = includeConsoleMonitorBadge ? (float)(size * 10.0 / 256.0) : 0f;
-        string normalizedSvg = NormalizeSvgViewport(svgText, mainSize);
+        string normalizedSvg = NormalizeSvgViewport(svgText, size);
         byte[] svgBytes = Encoding.UTF8.GetBytes(normalizedSvg);
         if (svgBytes.Length == 0) return false;
-
-        byte[]? badgeSvgBytes = null;
-        if (includeConsoleMonitorBadge)
-        {
-            string normalizedBadge = NormalizeSvgViewport(ConsoleMonitorBadgeSvg, size);
-            badgeSvgBytes = Encoding.UTF8.GetBytes(normalizedBadge);
-        }
 
         lock (SvgRasterLock)
         {
@@ -664,8 +668,6 @@ internal static unsafe class ConsoleAppShortcutService
             nint stagingBitmap = 0;
             nint stream = 0;
             nint svgDoc = 0;
-            nint badgeStream = 0;
-            nint badgeSvgDoc = 0;
             try
             {
                 const uint D3dDriverTypeWarp = 5;
@@ -735,38 +737,17 @@ internal static unsafe class ConsoleAppShortcutService
                     stream = SHCreateMemStream(pSvg, (uint)svgBytes.Length);
                 if (stream == 0) return false;
 
-                var mainViewport = new D2D1SizeF { Width = mainSize, Height = mainSize };
+                var viewport = new D2D1SizeF { Width = size, Height = size };
                 hr = ((delegate* unmanaged[Stdcall]<nint, nint, D2D1SizeF, nint*, int>)dc5Vtbl[115])(
-                    dc5, stream, mainViewport, &svgDoc);
+                    dc5, stream, viewport, &svgDoc);
                 if (hr < 0 || svgDoc == 0) return false;
-
-                if (badgeSvgBytes is { Length: > 0 })
-                {
-                    fixed (byte* pBadge = badgeSvgBytes)
-                        badgeStream = SHCreateMemStream(pBadge, (uint)badgeSvgBytes.Length);
-                    if (badgeStream == 0) return false;
-
-                    var fullViewport = new D2D1SizeF { Width = size, Height = size };
-                    hr = ((delegate* unmanaged[Stdcall]<nint, nint, D2D1SizeF, nint*, int>)dc5Vtbl[115])(
-                        dc5, badgeStream, fullViewport, &badgeSvgDoc);
-                    if (hr < 0 || badgeSvgDoc == 0) return false;
-                }
 
                 ((delegate* unmanaged[Stdcall]<nint, nint, void>)dc5Vtbl[74])(dc5, targetBitmap); // SetTarget
                 ((delegate* unmanaged[Stdcall]<nint, void>)dc5Vtbl[48])(dc5); // BeginDraw
                 var clearColor = new D2D1ColorF();
                 ((delegate* unmanaged[Stdcall]<nint, D2D1ColorF*, void>)dc5Vtbl[47])(dc5, &clearColor); // Clear
 
-                var mainTransform = new D2D1Matrix3x2F { M11 = 1f, M22 = 1f, Dx = mainOffset, Dy = mainOffset };
-                ((delegate* unmanaged[Stdcall]<nint, D2D1Matrix3x2F*, void>)dc5Vtbl[30])(dc5, &mainTransform); // SetTransform
                 ((delegate* unmanaged[Stdcall]<nint, nint, void>)dc5Vtbl[116])(dc5, svgDoc); // DrawSvgDocument
-
-                if (badgeSvgDoc != 0)
-                {
-                    var identityTransform = new D2D1Matrix3x2F { M11 = 1f, M22 = 1f };
-                    ((delegate* unmanaged[Stdcall]<nint, D2D1Matrix3x2F*, void>)dc5Vtbl[30])(dc5, &identityTransform); // SetTransform
-                    ((delegate* unmanaged[Stdcall]<nint, nint, void>)dc5Vtbl[116])(dc5, badgeSvgDoc); // DrawSvgDocument
-                }
 
                 ulong tag1 = 0, tag2 = 0;
                 hr = ((delegate* unmanaged[Stdcall]<nint, ulong*, ulong*, int>)dc5Vtbl[49])(dc5, &tag1, &tag2); // EndDraw
@@ -781,7 +762,7 @@ internal static unsafe class ConsoleAppShortcutService
                 hr = ((delegate* unmanaged[Stdcall]<nint, uint, D2D1MappedRect*, int>)stagingVtbl[14])(stagingBitmap, 1u, &mapped); // Map(READ)
                 if (hr < 0 || mapped.Bits == 0) return false;
 
-                byte[] rgba = new byte[size * size * 4];
+                byte[] pixels = new byte[size * size * 4];
                 try
                 {
                     for (int y = 0; y < size; y++)
@@ -797,24 +778,24 @@ internal static unsafe class ConsoleAppShortcutService
                             int dst = dstRow + x * 4;
                             if (a == 0)
                             {
-                                rgba[dst + 0] = 0;
-                                rgba[dst + 1] = 0;
-                                rgba[dst + 2] = 0;
-                                rgba[dst + 3] = 0;
+                                pixels[dst + 0] = 0;
+                                pixels[dst + 1] = 0;
+                                pixels[dst + 2] = 0;
+                                pixels[dst + 3] = 0;
                             }
                             else if (a == 255)
                             {
-                                rgba[dst + 0] = r;
-                                rgba[dst + 1] = g;
-                                rgba[dst + 2] = b;
-                                rgba[dst + 3] = 255;
+                                pixels[dst + 0] = r;
+                                pixels[dst + 1] = g;
+                                pixels[dst + 2] = b;
+                                pixels[dst + 3] = 255;
                             }
                             else
                             {
-                                rgba[dst + 0] = (byte)Math.Min(255, (r * 255 + a / 2) / a);
-                                rgba[dst + 1] = (byte)Math.Min(255, (g * 255 + a / 2) / a);
-                                rgba[dst + 2] = (byte)Math.Min(255, (b * 255 + a / 2) / a);
-                                rgba[dst + 3] = a;
+                                pixels[dst + 0] = (byte)Math.Min(255, (r * 255 + a / 2) / a);
+                                pixels[dst + 1] = (byte)Math.Min(255, (g * 255 + a / 2) / a);
+                                pixels[dst + 2] = (byte)Math.Min(255, (b * 255 + a / 2) / a);
+                                pixels[dst + 3] = a;
                             }
                         }
                     }
@@ -824,13 +805,11 @@ internal static unsafe class ConsoleAppShortcutService
                     _ = ((delegate* unmanaged[Stdcall]<nint, int>)stagingVtbl[15])(stagingBitmap); // Unmap
                 }
 
-                png = EncodeRgbaPng(rgba, size, size, includeConsoleMonitorBadge ? ConsoleOsIconStyleTag : null);
-                return png.Length >= 33;
+                rgba = pixels;
+                return true;
             }
             finally
             {
-                if (badgeSvgDoc != 0) Marshal.Release(badgeSvgDoc);
-                if (badgeStream != 0) Marshal.Release(badgeStream);
                 if (svgDoc != 0) Marshal.Release(svgDoc);
                 if (stream != 0) Marshal.Release(stream);
                 if (stagingBitmap != 0) Marshal.Release(stagingBitmap);
@@ -874,83 +853,6 @@ internal static unsafe class ConsoleAppShortcutService
 
             return tag;
         }, 1);
-    }
-
-    private static byte[] EncodeRgbaPng(byte[] rgba, int width, int height, string? styleTag = null)
-    {
-        using var output = new MemoryStream(width * height);
-        output.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-
-        byte[] ihdr = new byte[13];
-        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(0, 4), width);
-        BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4, 4), height);
-        ihdr[8] = 8; // bit depth
-        ihdr[9] = 6; // RGBA
-        ihdr[10] = 0; // deflate
-        ihdr[11] = 0; // adaptive filtering
-        ihdr[12] = 0; // non-interlaced
-        WritePngChunk(output, "IHDR"u8, ihdr);
-
-        if (!string.IsNullOrEmpty(styleTag))
-        {
-            byte[] marker = Encoding.ASCII.GetBytes("ExHyperVStyle\0" + styleTag);
-            WritePngChunk(output, "tEXt"u8, marker);
-        }
-
-        byte[] idat;
-        using (var compressed = new MemoryStream())
-        {
-            using (var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
-            {
-                int rowBytes = width * 4;
-                for (int y = 0; y < height; y++)
-                {
-                    zlib.WriteByte(0); // filter type None
-                    zlib.Write(rgba, y * rowBytes, rowBytes);
-                }
-            }
-            idat = compressed.ToArray();
-        }
-        WritePngChunk(output, "IDAT"u8, idat);
-        WritePngChunk(output, "IEND"u8, ReadOnlySpan<byte>.Empty);
-        return output.ToArray();
-    }
-
-    private static void WritePngChunk(Stream stream, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
-    {
-        Span<byte> lenBuf = stackalloc byte[4];
-        BinaryPrimitives.WriteInt32BigEndian(lenBuf, data.Length);
-        stream.Write(lenBuf);
-        stream.Write(type);
-        if (!data.IsEmpty) stream.Write(data);
-
-        uint crc = 0xFFFFFFFFu;
-        crc = UpdateCrc32(crc, type);
-        crc = UpdateCrc32(crc, data);
-        crc ^= 0xFFFFFFFFu;
-        Span<byte> crcBuf = stackalloc byte[4];
-        BinaryPrimitives.WriteUInt32BigEndian(crcBuf, crc);
-        stream.Write(crcBuf);
-    }
-
-    private static uint[] BuildCrc32Table()
-    {
-        var table = new uint[256];
-        for (uint n = 0; n < 256; n++)
-        {
-            uint c = n;
-            for (int k = 0; k < 8; k++)
-                c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-            table[n] = c;
-        }
-        return table;
-    }
-
-    private static uint UpdateCrc32(uint crc, ReadOnlySpan<byte> data)
-    {
-        foreach (byte b in data)
-            crc = Crc32Table[(crc ^ b) & 0xFF] ^ (crc >> 8);
-        return crc;
     }
 
     private static void SetStoreString(nint store, PropertyKey key, string value)

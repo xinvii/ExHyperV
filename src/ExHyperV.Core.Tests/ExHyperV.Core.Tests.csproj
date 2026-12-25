@@ -29,7 +29,7 @@
     <Compile Include="../ExHyperV.App/UI/Pages/VirtualMachines/Settings/Network/VmNetworkPolicyDraft.cs" Link="Scenarios/VmNetworkPolicyDraft.cs" />
     <Compile Include="../ExHyperV.App/DesktopJson.cs" Link="Scenarios/%(Filename)%(Extension)" />
     <Compile Include="../ExHyperV.App/UI/Shared/ByteSizeFormatter.cs" Link="Scenarios/%(Filename)%(Extension)" />
-    <Compile Include="../ExHyperV.App/UI/Shared/CustomOsIcons.Shared.cs" Link="Scenarios/%(Filename)%(Extension)" />
+    <Compile Include="../ExHyperV.App/UI/Shared/CustomOsIcons.Shared.cs;../ExHyperV.App/UI/Shared/IconImaging.cs" Link="Scenarios/%(Filename)%(Extension)" />
     <Compile Include="../ExHyperV.App/UI/Shared/Appearance/AppearancePreferences.cs" Link="Scenarios/%(Filename)%(Extension)" />
     <Compile Include="../ExHyperV.App/UI/Shared/Feedback/NoticeQueue.cs" Link="Scenarios/%(Filename)%(Extension)" />
     <Compile Include="../ExHyperV.App/UI/Shared/Appearance/StartupRegistration.cs" Link="Scenarios/%(Filename)%(Extension)" />

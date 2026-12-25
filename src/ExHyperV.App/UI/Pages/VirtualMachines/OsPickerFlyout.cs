@@ -21,11 +21,12 @@ internal sealed class OsPickerFlyout
     private readonly bool allowCustom;
     private readonly Action<string>? onError;
     private readonly Action<string>? onDeleted;
+    private readonly Action<string>? onWarning;
     private readonly TextBox searchBox;
     private readonly Grid itemsGrid;
 
     public OsPickerFlyout(Func<string, Brush> brush, Func<string?> selectedProvider, Action<string> onPicked,
-        bool allowCustom = false, Action<string>? onError = null, Action<string>? onDeleted = null)
+        bool allowCustom = false, Action<string>? onError = null, Action<string>? onDeleted = null, Action<string>? onWarning = null)
     {
         this.brush = brush;
         this.selectedProvider = selectedProvider;
@@ -33,6 +34,7 @@ internal sealed class OsPickerFlyout
         this.allowCustom = allowCustom;
         this.onError = onError;
         this.onDeleted = onDeleted;
+        this.onWarning = onWarning;
 
         searchBox = new TextBox
         {
@@ -237,10 +239,14 @@ internal sealed class OsPickerFlyout
         try
         {
             if (await StoragePickers.OpenAsync(CustomOsIcons.PickerExtensions) is not { } path) return;
-            var (token, error) = await CustomOsIcons.ImportAsync(path,
+            var (token, error, warning) = await CustomOsIcons.ImportAsync(path,
                 svg => ConsoleAppShortcutService.TryRasterizeSvgToPng(svg, 32, out _));
             if (error != null) onError?.Invoke(error);
-            else if (token != null) onPicked(token);
+            else if (token != null)
+            {
+                onPicked(token);
+                if (warning != null) onWarning?.Invoke(warning);
+            }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

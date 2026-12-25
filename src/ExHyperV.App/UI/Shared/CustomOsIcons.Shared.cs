@@ -34,6 +34,9 @@ internal static partial class CustomOsIcons
     internal static string? GetPath(string? token) =>
         GetFileName(token) is { } fileName ? Path.Combine(RootDirectory, fileName) : null;
 
+    /// <summary>导入多尺寸 ICO 时，与 PNG 同名保存的原 ICO 文件；任务栏图标直接使用其中的各个尺寸。</summary>
+    internal static string GetIcoLayersPath(string imagePath) => Path.ChangeExtension(imagePath, ".ico");
+
     internal static bool Exists(string? token) => GetPath(token) is { } path && File.Exists(path);
 
     internal static bool IsSvg(string? token) =>

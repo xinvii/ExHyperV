@@ -965,7 +965,9 @@
     <value>自定义…</value>
   </data>
   <data name="Dash_CustomOsIconAddTooltip" xml:space="preserve">
-    <value>导入本地图片作为此虚拟机的图标（PNG、JPG、BMP、GIF、ICO、SVG）。只在本机生效，不修改系统类型。</value>
+    <value>导入本地图片作为此虚拟机的图标，只在本机生效，不修改系统类型。
+推荐：SVG、包含多种尺寸的 ICO，或 256×256 以上的正方形透明 PNG。
+也支持 JPG、BMP、GIF。</value>
   </data>
   <data name="Dash_CustomOsIconDelete" xml:space="preserve">
     <value>从图标库删除</value>
@@ -981,6 +983,9 @@
   </data>
   <data name="Dash_CustomOsIconTooLarge" xml:space="preserve">
     <value>图片文件太大，不能超过 {0}。</value>
+  </data>
+  <data name="Dash_CustomOsIconSmallImage" xml:space="preserve">
+    <value>已导入，但图片只有 {0}×{1}，放大后可能模糊。建议换用 256×256 以上的图片或 SVG。</value>
   </data>
   <data name="Dash_CustomOsIconImportFailed" xml:space="preserve">
     <value>导入自定义图标失败：{0}</value>

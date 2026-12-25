@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using ExHyperV.App;
 using ExHyperV.App.UI.Pages.VirtualMachines.Console;
+using ExHyperV.App.UI.Shared;
 using ExHyperV.App.UI.Shared.Appearance;
 using ExHyperV.App.Backend;
 using ExHyperV.App.Backend.Local;
@@ -1650,18 +1651,6 @@ public sealed class DesktopConsoleTests
                 }
             }
             Assert.IsTrue(opaqueColored > 40, $"Expected visible colored pixels in rasterized SVG: {svg}");
-
-            Assert.IsTrue(ConsoleAppShortcutService.TryRasterizeConsoleOsIconToPng(svg, 256, out byte[] badgedPng), $"Console badged SVG rasterization failed for {svg}");
-            using var badgedMs = new MemoryStream(badgedPng);
-            using var badgedBmp = new System.Drawing.Bitmap(badgedMs);
-            Assert.AreEqual(256, badgedBmp.Width);
-            Assert.AreEqual(256, badgedBmp.Height);
-            var badgeCenter = badgedBmp.GetPixel(190, 185);
-            Assert.IsTrue(badgeCenter.A > 220 && badgeCenter.R < 80 && badgeCenter.G < 90 && badgeCenter.B < 110,
-                $"Expected dark circular monitor badge interior at (190,185) for {svg}, got {badgeCenter}");
-            var monitorStroke = badgedBmp.GetPixel(190, 164);
-            Assert.IsTrue(monitorStroke.A > 220 && monitorStroke.R > 210 && monitorStroke.G > 210 && monitorStroke.B > 210,
-                $"Expected bright white mini-monitor bezel at (190,164) for {svg}, got {monitorStroke}");
         }
 
         string tempRoot = Path.Combine(Path.GetTempPath(), "ExHyperV.ConsoleShortcutTests." + Guid.NewGuid().ToString("N"));
@@ -1671,11 +1660,14 @@ public sealed class DesktopConsoleTests
             string iconDir = Path.Combine(tempRoot, "os-icons");
             Directory.CreateDirectory(iconDir);
             string legacyIcoPath = Path.Combine(iconDir, "Ubuntu.ico");
-            // Seed a stale unbadged legacy ICO with a newer timestamp to ensure style-tag + content-hash caching bypasses old caches.
+            // Seed stale single-size ICOs with a newer timestamp: caches from older versions must be rebuilt, not reused.
             Assert.IsTrue(ConsoleAppShortcutService.TryRasterizeSvgToPng(Path.Combine(osDir, "Ubuntu.svg"), 256, out byte[] legacyPng));
             Assert.IsTrue(ConsoleAppShortcutService.TryBuildIcoFromPng(legacyPng, out byte[] legacyIco));
             File.WriteAllBytes(legacyIcoPath, legacyIco);
             File.SetLastWriteTimeUtc(legacyIcoPath, DateTime.UtcNow.AddDays(1));
+            string oldVersionedPath = Path.Combine(iconDir, "Ubuntu.0A1B2C3D.ico");
+            File.WriteAllBytes(oldVersionedPath, legacyIco);
+            File.SetLastWriteTimeUtc(oldVersionedPath, DateTime.UtcNow.AddDays(1));
 
             string lnkPath = Path.Combine(tempRoot, "UbuntuDev.lnk");
             string created = ConsoleAppShortcutService.CreateConsoleShortcut(
@@ -1693,20 +1685,91 @@ public sealed class DesktopConsoleTests
             byte[] icoBytes = File.ReadAllBytes(expectedIco);
             Assert.IsTrue(icoBytes.Length > 100);
             Assert.AreEqual(1, icoBytes[2]); // ICON type
-            Assert.AreEqual(0, icoBytes[6]); // 256 encoded as 0 in ICO header
-            Assert.AreEqual(0, icoBytes[7]);
-            Assert.IsFalse(icoBytes.AsSpan().SequenceEqual(legacyIco), "Stale unbadged cached .ico must be regenerated with the mini-monitor badge.");
+            CollectionAssert.AreEqual(IconImaging.IcoSizes, IconImaging.ReadIcoLayers(icoBytes).Keys.Order().ToArray(),
+                "The taskbar icon must carry every size Windows asks for.");
+            foreach (int size in IconImaging.IcoSizes)
+            {
+                // LoadImage rather than System.Drawing.Icon, which never picks a 256 layer (stored as 0 in the header).
+                nint icon = TestLoadImage(0, expectedIco, 1, size, size, 0x10); // IMAGE_ICON, LR_LOADFROMFILE
+                Assert.AreNotEqual(0, icon, $"Windows could not load the {size} px layer.");
+                try
+                {
+                    using var bitmap = System.Drawing.Icon.FromHandle(icon).ToBitmap();
+                    Assert.AreEqual((size, size), (bitmap.Width, bitmap.Height), "Windows must be able to load each layer at its own size.");
+                }
+                finally { TestDestroyIcon(icon); }
+            }
             Assert.IsTrue(File.ReadAllBytes(legacyIcoPath).AsSpan().SequenceEqual(icoBytes), "Existing legacy .ico must also be updated in-place for older shortcuts.");
-            using var icoPngStream = new MemoryStream(icoBytes, 22, icoBytes.Length - 22);
-            using var icoBmp = new System.Drawing.Bitmap(icoPngStream);
-            var cachedMonitorStroke = icoBmp.GetPixel(190, 164);
-            Assert.IsTrue(cachedMonitorStroke.A > 220 && cachedMonitorStroke.R > 210 && cachedMonitorStroke.G > 210 && cachedMonitorStroke.B > 210,
-                $"Expected regenerated cached .ico to include mini-monitor badge stroke, got {cachedMonitorStroke}");
+            Assert.IsTrue(File.ReadAllBytes(oldVersionedPath).AsSpan().SequenceEqual(icoBytes), "Shortcuts pointing at an older versioned .ico must get the new image.");
+            Assert.AreEqual(expectedIco, ConsoleAppShortcutService.EnsureOsIconFile("Ubuntu", iconDir, appRoot), "The refreshed older file must not be picked as current.");
         }
         finally
         {
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
+    }
+
+    [TestMethod]
+    public void IconDownscaleKeepsEdgeColorAndPngRoundTrips()
+    {
+        // Left half opaque blue, right half transparent white: no white may leak into the half-covered edge.
+        var pixels = new byte[6 * 6 * 4];
+        for (int i = 0; i < 36; i++)
+        {
+            bool opaque = i % 6 < 3;
+            pixels[i * 4] = pixels[i * 4 + 1] = (byte)(opaque ? 0 : 255);
+            pixels[i * 4 + 2] = 255;
+            pixels[i * 4 + 3] = (byte)(opaque ? 255 : 0);
+        }
+        byte[] half = IconImaging.Downscale(pixels, 6, 6, 3, 3);
+        CollectionAssert.AreEqual(new byte[] { 0, 0, 255, 255, 0, 0, 255, 128, 0, 0, 0, 0 }, half[..12]);
+        byte[] uneven = IconImaging.Downscale(pixels, 6, 6, 4, 4);
+        CollectionAssert.AreEqual(new byte[] { 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 0, 0 }, uneven[..12]);
+
+        Assert.IsTrue(IconImaging.TryDecodePng(IconImaging.EncodePng(pixels, 6, 6), out byte[] decoded, out int width, out int height));
+        Assert.AreEqual((6, 6), (width, height));
+        CollectionAssert.AreEqual(pixels, decoded);
+
+        // Filtered rows, as written by other PNG encoders.
+        using var bitmap = new System.Drawing.Bitmap(40, 40, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        for (int y = 0; y < 40; y++)
+            for (int x = 0; x < 40; x++) bitmap.SetPixel(x, y, System.Drawing.Color.FromArgb(255 - x * y / 8, x * 6, y * 6, (x + y) * 3));
+        using var stream = new MemoryStream();
+        bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+        Assert.IsTrue(IconImaging.TryDecodePng(stream.ToArray(), out decoded, out width, out height));
+        for (int y = 0; y < 40; y++)
+            for (int x = 0; x < 40; x++)
+            {
+                var expected = bitmap.GetPixel(x, y);
+                int at = (y * width + x) * 4;
+                Assert.AreEqual(expected, System.Drawing.Color.FromArgb(decoded[at + 3], decoded[at], decoded[at + 1], decoded[at + 2]));
+            }
+    }
+
+    [TestMethod]
+    public void IcoKeepsImportedLayersAndNeverUpscales()
+    {
+        static byte[] Solid(int size, byte red)
+        {
+            var pixels = new byte[size * size * 4];
+            for (int i = 0; i < pixels.Length; i += 4) { pixels[i] = red; pixels[i + 3] = 255; }
+            return pixels;
+        }
+        var handDrawn = IconImaging.ReadIcoLayers(IconImaging.BuildIco(Solid(24, 200), 24));
+        CollectionAssert.AreEqual(new[] { 16, 20, 24 }, handDrawn.Keys.Order().ToArray());
+
+        var merged = IconImaging.ReadIcoLayers(IconImaging.BuildIco(Solid(48, 10), 48, handDrawn));
+        CollectionAssert.AreEqual(new[] { 16, 20, 24, 28, 30, 32, 36, 40, 48 }, merged.Keys.Order().ToArray());
+        CollectionAssert.AreEqual(handDrawn[24], merged[24]);
+        CollectionAssert.AreNotEqual(handDrawn[24], merged[28]);
+
+        // A size outside the standard list is kept as the largest layer.
+        CollectionAssert.AreEqual(new[] { 16, 20, 24, 28, 30, 32, 36, 40, 48, 50 },
+            IconImaging.ReadIcoLayers(IconImaging.BuildIco(Solid(50, 10), 50)).Keys.Order().ToArray());
+
+        byte[] truncated = IconImaging.BuildIco(Solid(24, 200), 24)[..^10];
+        CollectionAssert.AreEqual(new[] { 16, 20 }, IconImaging.ReadIcoLayers(truncated).Keys.Order().ToArray());
+        Assert.AreEqual(0, IconImaging.ReadIcoLayers([0, 0, 1, 0, 5, 0]).Count);
     }
 
     [TestMethod]
@@ -2028,6 +2091,10 @@ public sealed class DesktopConsoleTests
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("user32.dll", EntryPoint = "CreateIconIndirect")]
     private static extern nint TestCreateIconIndirect(ref TestIconInfo piconinfo);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll", EntryPoint = "LoadImageW", CharSet = CharSet.Unicode)]
+    private static extern nint TestLoadImage(nint instance, string name, uint type, int cx, int cy, uint flags);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("user32.dll", EntryPoint = "CopyImage")]

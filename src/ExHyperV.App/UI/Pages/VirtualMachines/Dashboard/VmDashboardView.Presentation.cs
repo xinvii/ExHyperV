@@ -368,7 +368,8 @@ public sealed partial class VmDashboardView
         if (current == null || stopped) return;
         osPickerFlyout ??= new OsPickerFlyout(Brush, () => current?.OsIconName ?? OsText.Text,
             name => _ = TrackDashboardWork(PersistPickedOperatingSystemAsync(name)),
-            allowCustom: true, onError: message => ShowError(message), onDeleted: OnCustomOsIconDeleted);
+            allowCustom: true, onError: message => ShowError(message), onDeleted: OnCustomOsIconDeleted,
+            onWarning: message => ShowError(message, InfoBarSeverity.Warning));
         osPickerFlyout.ShowAt(OsBadgeButton);
     }
 
